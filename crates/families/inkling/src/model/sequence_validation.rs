@@ -563,6 +563,8 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
             );
             assert_eq!(foreign.len, 0);
             let mut sequence_checks = 0;
+            let mut actual_prompt_logits = Vec::<Vec<f32>>::new();
+            let mut actual_continuation_logits = Vec::<Vec<f32>>::new();
             let mut logit_metrics = ErrorMetrics::default();
             let mut state_metrics = ErrorMetrics {
                 audit_only: !strict_cache,
@@ -601,6 +603,10 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
                     .flatten()
                     .copied()
                     .collect();
+                if capture_actual_states {
+                    actual_prompt_logits
+                        .extend(values.chunks_exact(vocabulary).map(<[f32]>::to_vec));
+                }
                 boundary += chunk;
                 logit_metrics.compare(
                     &values,
@@ -666,6 +672,9 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
                     model.step_array_with_cancel(token, &mut cache, op.0, &mut || false)?;
                 assert_eq!(output.shape(), [vocabulary]);
                 let values = mlx_ffi::ops::to_vec_f32(&output, op.0)?;
+                if capture_actual_states {
+                    actual_continuation_logits.push(values.clone());
+                }
                 logit_metrics.compare(
                     &values,
                     &reference.continuation_logits[index],
@@ -725,6 +734,10 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
                     "maximum_pointwise_relative": state_metrics.maximum_relative,
                     "state_errors": state_metrics.audit_tensors,
                     "actual_state_values_captured": capture_actual_states,
+                    "tokens": reference.tokens,
+                    "continuation_tokens": reference.continuation_tokens,
+                    "actual_prompt_logits": actual_prompt_logits,
+                    "actual_continuation_logits": actual_continuation_logits,
                     "actual_state_layout_note": "Optional diagnostic snapshots preserve the complete native physical KV ring backing and K-1 convolution history; F32 materializations include exact bit patterns. No new pass/fail policy.",
                     "actual_state_tensors": state_metrics.actual_state_tensors,
                 });
