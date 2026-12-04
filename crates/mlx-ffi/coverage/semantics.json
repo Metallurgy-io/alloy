@@ -4579,7 +4579,7 @@
       "symbols": [
         "mlx::core::from_fp8",
         "mlx.core.from_fp8",
-        "binding:from_fp8"
+        "binding:ops.from_fp8"
       ],
       "c_abi": [
         "mlx_from_fp8"
@@ -4597,24 +4597,26 @@
         "broadcasting": "Unary conversion preserves geometry.",
         "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
         "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
-        "transformations": "Not yet independently qualified.",
-        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open."
+        "transformations": "Independent CPU/Metal fixtures qualify exact compiled output and native unsupported vmap/JVP/VJP errors for F32/F16/BF16. Compiled closure retains dropped source callback.",
+        "backends": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open. Explicit MACOSX_DEPLOYMENT_TARGET=15.0 enables upstream CPU F64 and passes independent all-code and midpoint parity; default14 preserves unsupported errors."
       },
       "conformance_tests": [
         "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal",
-        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results"
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results",
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_compilation_and_transform_refusals_match_independent_mlx"
       ],
       "coverage_status": "implemented_subset",
       "remaining": [
-        "F64 numerical parity: native macOS-14 deployment disables CPU double kernels; Python reference supports them",
-        "Transforms, compilation and export"
+        "Export/import round-trip",
+        "Broader compilation retracing and composed transformations",
+        "Runtime capability reporting of build-dependent F64 kernels"
       ]
     },
     {
       "symbols": [
         "mlx::core::to_fp8",
         "mlx.core.to_fp8",
-        "binding:to_fp8"
+        "binding:ops.to_fp8"
       ],
       "c_abi": [
         "mlx_to_fp8"
@@ -4632,17 +4634,19 @@
         "broadcasting": "Unary conversion preserves geometry.",
         "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
         "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
-        "transformations": "Not yet independently qualified.",
-        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open."
+        "transformations": "Independent CPU/Metal fixtures qualify exact compiled output and native unsupported vmap/JVP/VJP errors for F32/F16/BF16. Compiled closure retains dropped source callback.",
+        "backends": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open. Explicit MACOSX_DEPLOYMENT_TARGET=15.0 enables upstream CPU F64 and passes independent all-code and midpoint parity; default14 preserves unsupported errors."
       },
       "conformance_tests": [
         "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal",
-        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results"
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results",
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_compilation_and_transform_refusals_match_independent_mlx"
       ],
       "coverage_status": "implemented_subset",
       "remaining": [
-        "F64 numerical parity: native macOS-14 deployment disables CPU double kernels; Python reference supports them",
-        "Transforms, compilation and export"
+        "Export/import round-trip",
+        "Broader compilation retracing and composed transformations",
+        "Runtime capability reporting of build-dependent F64 kernels"
       ]
     }
   ]

@@ -22,7 +22,7 @@ def main():
         if backend == 'Gpu' and not mx.metal.is_available():
             raise RuntimeError('Metal required')
         with mx.stream(mx.new_stream(device)):
-            for dtype in ('float32', 'float16', 'bfloat16'):
+            for dtype in ('float32', 'float16', 'bfloat16') + (('float64',) if backend == 'Cpu' else ()):
                 decoded = mx.from_fp8(mx.array(list(range(256)), dtype=mx.uint8), dtype=getattr(mx, dtype))
                 encoded = mx.to_fp8(decoded)
                 mx.eval(decoded, encoded)
@@ -64,7 +64,7 @@ def main():
     extra = ('\n'.join(extended) + '\n').encode()
     (args.output / 'mlx0325-fp8-boundaries.tsv').write_bytes(extra)
     provenance = {
-        'mlx_version': mx.__version__, 'cases': 6, 'codes_per_case': 256,
+        'mlx_version': mx.__version__, 'cases': len(rows) - 1, 'codes_per_case': 256,
         'comparison': 'exact finite values, signed zero, NaN classification and output bytes',
         'fixture_sha256': hashlib.sha256(data).hexdigest(),
         'boundary_fixture_sha256': hashlib.sha256(extra).hexdigest(),

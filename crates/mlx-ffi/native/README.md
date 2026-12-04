@@ -34,6 +34,14 @@ exception-forwarding forms. CMake substitutes the generated source files and
 adds the supplemental implementation. Native dependencies remain local through
 the existing disconnected FetchContent configuration.
 
+The native macOS deployment baseline defaults to 14.0. An explicitly supplied
+`MACOSX_DEPLOYMENT_TARGET` (14.0 or newer) is forwarded to CMake and recorded as
+`ALLOY_MLX_MACOS_DEPLOYMENT_TARGET` in the crate build. For example, building
+with `MACOSX_DEPLOYMENT_TARGET=15.0` enables upstream CPU FP8 F64 kernels; MLX
+deliberately disables those kernels for deployment targets below 15.0. Such a
+build requires the selected newer macOS baseline. The default is not raised,
+and unsupported double conversion is never replaced with a float32 cast.
+
 `scripts/bindgen_check.sh --test` uses the pinned bindgen/Clang builder to compare
 checked-in bindings with regeneration and compare two regenerations. Its input
 copy excludes `.local-runner`; scratch defaults outside the checkout under
