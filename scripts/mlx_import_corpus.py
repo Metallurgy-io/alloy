@@ -107,6 +107,23 @@ def main():
     for arity in (0,1,3):
         replacement = struct.pack('<Q',arity) + struct.pack('<Q',input_id)*arity
         save(f'wrong-input-arity-{arity}',data[:fields['node_1_inputs_count']]+replacement+data[fields['node_1_stream']:],'Invalid elementwise primitive arity')
+    # Replace the stateless Add node with stateful native nodes. No candidate
+    # operation is evaluated; these files exercise metadata checks before use.
+    one_input = data[:fields['node_1_inputs_count']] + struct.pack('<QQ',1,input_id)
+    stream_data = data[fields['node_1_stream']:fields['node_1_name_length']]
+    output_data = data[fields['node_1_siblings']:]
+    for name, primitive, state, expected in [
+        ('transpose-out-of-range','Transpose',struct.pack('<Qi',1,1),'Invalid transpose axes'),
+        ('transpose-negative','Transpose',struct.pack('<Qi',1,-1),'Invalid transpose axes'),
+        ('transpose-wrong-rank','Transpose',struct.pack('<Qii',2,0,0),'Invalid transpose axes'),
+        ('reshape-negative','Reshape',struct.pack('<Qi',1,-2),'Invalid reshape dimensions'),
+        ('reshape-double-infer','Reshape',struct.pack('<Qii',2,-1,-1),'Invalid reshape dimensions'),
+        ('reshape-overflow','Reshape',struct.pack('<Qiii',3,2**31-1,2**31-1,2**31-1),'Invalid or overflowing shape'),
+        ('reshape-size-mismatch','Reshape',struct.pack('<Qi',1,5),'Cannot reshape array'),
+        ('astype-output-mismatch','AsType',struct.pack('<iB',3,4),'Inconsistent stateful output metadata'),
+    ]:
+        encoded_name = primitive.encode()
+        save(name,one_input+stream_data+struct.pack('<Q',len(encoded_name))+encoded_name+state+output_data,expected)
     mutate('duplicate-tape','node_1_id','Q',input_id,'Duplicate tape identity')
     input_spec = data[fields['input_0_shape_count']:fields['output_ids_count']]
     duplicate_inputs = struct.pack('<QQQ',2,input_id,input_id) + struct.pack('<Q',2) + input_spec*2

@@ -92,6 +92,45 @@ void alloy_import_elementwise(Primitive& primitive, const std::vector<array>& in
   }
 }
 
+void alloy_import_stateful(Primitive& primitive, const std::vector<array>& inputs,
+    const std::vector<Shape>& shapes, const std::vector<Dtype>& types) {
+  auto* transpose = dynamic_cast<Transpose*>(&primitive);
+  auto* reshape = dynamic_cast<Reshape*>(&primitive);
+  auto* cast = dynamic_cast<AsType*>(&primitive);
+  if (!transpose && !reshape && !cast) return;
+  if (inputs.size() != 1 || shapes.size() != 1 || types.size() != 1) {
+    throw std::runtime_error("[import_function] Invalid stateful primitive arity.");
+  }
+  if (transpose) {
+    auto axes = transpose->state();
+    if (axes.size() != inputs[0].ndim()) {
+      throw std::runtime_error("[import_function] Invalid transpose axes.");
+    }
+    std::unordered_set<int> seen;
+    for (auto axis : axes) {
+      if (axis < 0 || static_cast<size_t>(axis) >= inputs[0].ndim() || !seen.insert(axis).second) {
+        throw std::runtime_error("[import_function] Invalid transpose axes.");
+      }
+    }
+  }
+  if (reshape) {
+    auto dimensions = reshape->state();
+    bool inferred = false;
+    for (auto& dimension : dimensions) {
+      if (dimension == -1 && !inferred) { inferred = true; dimension = 1; }
+      else if (dimension < 0) {
+        throw std::runtime_error("[import_function] Invalid reshape dimensions.");
+      }
+    }
+    alloy_import_shape(dimensions, inputs[0].dtype());
+  }
+  auto expected = primitive.output_shapes(inputs);
+  auto output_type = cast ? cast->state() : inputs[0].dtype();
+  if (shapes != expected || types[0] != output_type) {
+    throw std::runtime_error("[import_function] Inconsistent stateful output metadata.");
+  }
+}
+
 template <typename T>
 T deserialize(Reader& is) {"#,
         1,
@@ -237,6 +276,7 @@ T deserialize(Reader& is) {"#,
         &mut source,
         "          tape.emplace_back(\n              std::move(shape), type, std::move(prim), std::move(inputs));",
         r#"          alloy_import_elementwise(*prim, inputs, {shape}, {type});
+          alloy_import_stateful(*prim, inputs, {shape}, {type});
           tape.emplace_back(
               std::move(shape), type, std::move(prim), std::move(inputs));"#,
         1,
@@ -275,6 +315,7 @@ T deserialize(Reader& is) {"#,
             alloy_import_shape(shapes[sibling], types[sibling]);
           }
           alloy_import_elementwise(*prim, inputs, shapes, types);
+          alloy_import_stateful(*prim, inputs, shapes, types);
           auto arrays = array::make_arrays("#,
         1,
     )?;

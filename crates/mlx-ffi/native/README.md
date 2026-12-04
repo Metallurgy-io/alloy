@@ -54,6 +54,12 @@ metadata produced by MLX's public constructors. Stored output shapes and dtypes
 must agree with that native contract. Other primitives remain outside this
 bounded validation, and valid-file execution coverage does not imply complete
 malformed-state coverage for all primitives.
+Transpose, Reshape and AsType also receive bounded state validation: unary
+arity and one output, a complete normalized transpose permutation, at most one
+reshape inference dimension with checked nonnegative dimension products, native
+reshape size validation, and matching inferred output shapes/dtypes. Native
+shape inference runs only after those preconditions. Independent fixtures cover
+inferred/empty reshapes, transposes and F16/BF16/Int32 casts on CPU and Metal.
 
 These are bounded parser repairs, not a complete safe-import proof. Primitive
 state, graph-shape consistency, data-dependent index constraints, complete graph

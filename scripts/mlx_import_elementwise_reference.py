@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent MLX0.32.5 elementwise export/import conformance fixtures."""
+"""Independent MLX0.32.5 elementwise/view export/import conformance fixtures."""
 import argparse
 import hashlib
 import importlib.metadata
@@ -29,6 +29,13 @@ def main():
         'Negative':lambda x:-x, 'Sign':lambda x:mx.sign(x),
         'Square':lambda x:mx.square(x), 'Copy':lambda x:mx.asarray(x,copy=True),
         'StopGradient':lambda x:mx.stop_gradient(x), 'Conjugate':lambda x:mx.conjugate(x),
+        'ReshapeInfer':lambda x:x.reshape(-1,2),
+        'ReshapeEmpty':lambda x:x[:0].reshape(0,2),
+        'Transpose':lambda x:x.reshape(2,2).transpose(1,0),
+        'TransposeNegative':lambda x:x.reshape(2,2).transpose(-1,-2),
+        'AsTypeF16':lambda x:x.astype(mx.float16),
+        'AsTypeBF16':lambda x:x.astype(mx.bfloat16),
+        'AsTypeInt32':lambda x:x.astype(mx.int32),
     }
     args.output.mkdir(parents=True)
     rows = []
@@ -42,7 +49,9 @@ def main():
                 mx.export_function(str(path),function,x)
                 ys = mx.import_function(str(path))(x)
                 mx.eval(*ys)
-                encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+','.join(repr(v) for v in y.astype(mx.float32).tolist()) for y in ys)
+                encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+
+                                   (','.join(map(str,y.shape)) or '-')+':'+
+                                   (','.join(repr(v) for v in y.astype(mx.float32).reshape(-1).tolist()) or '-') for y in ys)
                 rows.append('\t'.join([path.name,encoded]))
     data = ('\n'.join(rows)+'\n').encode()
     (args.output/'outputs.tsv').write_bytes(data)

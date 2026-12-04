@@ -66,17 +66,31 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
         let expected: Vec<_> = expected.split(';').collect();
         assert_eq!(outputs.len(), expected.len());
         for (output, encoded) in outputs.iter().zip(expected) {
-            let (dtype, values) = encoded.split_once(':').unwrap();
+            let parts: Vec<_> = encoded.split(':').collect();
+            assert_eq!(parts.len(), 3);
+            let (dtype, shape, values) = (parts[0], parts[1], parts[2]);
             assert_eq!(
                 output.dtype(),
                 match dtype {
                     "float32" => DType::Float32,
+                    "float16" => DType::Float16,
+                    "bfloat16" => DType::BFloat16,
+                    "int32" => DType::Int32,
                     "bool" | "bool_" => DType::Bool,
                     _ => panic!("unexpected dtype {dtype}"),
                 }
             );
-            assert_eq!(output.shape(), vec![4]);
-            let values: Vec<f32> = values.split(',').map(|v| v.parse().unwrap()).collect();
+            let shape: Vec<usize> = if shape == "-" {
+                vec![]
+            } else {
+                shape.split(',').map(|v| v.parse().unwrap()).collect()
+            };
+            assert_eq!(output.shape(), shape);
+            let values: Vec<f32> = if values == "-" {
+                vec![]
+            } else {
+                values.split(',').map(|v| v.parse().unwrap()).collect()
+            };
             let actual = ops::to_vec_f32(
                 &ops::astype(output, DType::Float32, &readback).unwrap(),
                 &readback,
@@ -89,7 +103,7 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
         }
         count += 1;
     }
-    assert_eq!(count, 48);
+    assert_eq!(count, 62);
 }
 
 #[test]
