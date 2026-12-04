@@ -4598,16 +4598,15 @@
         "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
         "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
         "transformations": "Not yet independently qualified.",
-        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16."
+        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open."
       },
       "conformance_tests": [
-        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal"
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal",
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results"
       ],
       "coverage_status": "implemented_subset",
       "remaining": [
-        "Rounding midpoints and overflow/nonfinite encode inputs beyond decoded storage codes",
-        "Strided, scalar and empty arrays",
-        "F64 backend capability",
+        "F64 numerical parity: native macOS-14 deployment disables CPU double kernels; Python reference supports them",
         "Transforms, compilation and export"
       ]
     },
@@ -4634,16 +4633,15 @@
         "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
         "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
         "transformations": "Not yet independently qualified.",
-        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16."
+        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16. Additional independent fixtures cover all positive adjacent-code midpoints with both signs, above/below ties, saturation, infinities, NaN, scalar/empty/transposed inputs. F64 CPU native capability differs at macOS-14 deployment and remains explicitly open."
       },
       "conformance_tests": [
-        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal"
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal",
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_boundaries_geometry_and_f64_match_independent_native_results"
       ],
       "coverage_status": "implemented_subset",
       "remaining": [
-        "Rounding midpoints and overflow/nonfinite encode inputs beyond decoded storage codes",
-        "Strided, scalar and empty arrays",
-        "F64 backend capability",
+        "F64 numerical parity: native macOS-14 deployment disables CPU double kernels; Python reference supports them",
         "Transforms, compilation and export"
       ]
     }
