@@ -4574,6 +4574,78 @@
         "vmap and unavailable backend conformance",
         "Broad special-value and long-width kernel coverage"
       ]
+    },
+    {
+      "symbols": [
+        "mlx::core::from_fp8",
+        "mlx.core.from_fp8",
+        "binding:from_fp8"
+      ],
+      "c_abi": [
+        "mlx_from_fp8"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fp8.rs",
+          "function": "from_fp8"
+        }
+      ],
+      "semantics": {
+        "shape": "Preserves input shape; native striding and empty shape semantics.",
+        "dtype": "from_fp8 requires uint8 and real floating output; to_fp8 requires real floating input and returns uint8 E4M3 storage. Native validation and backend errors are preserved.",
+        "promotion": "No Rust casts or promotion.",
+        "broadcasting": "Unary conversion preserves geometry.",
+        "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
+        "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
+        "transformations": "Not yet independently qualified.",
+        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Rounding midpoints and overflow/nonfinite encode inputs beyond decoded storage codes",
+        "Strided, scalar and empty arrays",
+        "F64 backend capability",
+        "Transforms, compilation and export"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::to_fp8",
+        "mlx.core.to_fp8",
+        "binding:to_fp8"
+      ],
+      "c_abi": [
+        "mlx_to_fp8"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fp8.rs",
+          "function": "to_fp8"
+        }
+      ],
+      "semantics": {
+        "shape": "Preserves input shape; native striding and empty shape semantics.",
+        "dtype": "from_fp8 requires uint8 and real floating output; to_fp8 requires real floating input and returns uint8 E4M3 storage. Native validation and backend errors are preserved.",
+        "promotion": "No Rust casts or promotion.",
+        "broadcasting": "Unary conversion preserves geometry.",
+        "execution_context": "Borrows caller stream; MLX owns placement and lazy execution.",
+        "ownership": "Native graph retains input; pending output uses shared RAII cleanup.",
+        "transformations": "Not yet independently qualified.",
+        "backend": "Independent CPU and Metal references cover all 256 storage codes across F32/F16/BF16."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fp8.rs::fp8_matches_all_independent_storage_codes_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Rounding midpoints and overflow/nonfinite encode inputs beyond decoded storage codes",
+        "Strided, scalar and empty arrays",
+        "F64 backend capability",
+        "Transforms, compilation and export"
+      ]
     }
   ]
 }

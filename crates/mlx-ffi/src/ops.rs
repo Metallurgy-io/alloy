@@ -32,6 +32,7 @@ pub mod matrix;
 pub mod native;
 /// Shared native normalization with upstream dtype promotion and affine terms.
 pub mod normalization;
+pub mod fp8;
 /// Explicit original block-scaled activation quantization compositions.
 pub mod quantization;
 /// Explicit-key native random operations without global RNG mutation.

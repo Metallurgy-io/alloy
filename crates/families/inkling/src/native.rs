@@ -240,8 +240,7 @@ pub fn tensor_with_cancel(
     };
     let a = upload(&bytes, &info.shape, dtype)?;
     if info.dtype == "F8_E4M3" {
-        // SAFETY: FP8 storage bytes and live stream; the native conversion validates shape/type.
-        call(|out| unsafe { sys::mlx_from_fp8(out, a.as_raw(), DType::Float32 as u32, s.as_raw()) })
+        Ok(mlx_ffi::ops::fp8::from_fp8(&a, DType::Float32, s)?)
     } else {
         Ok(a)
     }
