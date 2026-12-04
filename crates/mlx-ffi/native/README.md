@@ -29,6 +29,26 @@ The supplemental error accessor returns borrowed thread-local storage. Rust
 copies it before another native operation. Successful supplemental operations
 clear that thread's error; successful legacy operations do not.
 
+`import_validation.rs` generates a replacement `export.cpp` in Cargo `OUT_DIR`.
+CMake requires exactly one pinned serialization translation unit and substitutes
+that generated file without changing `vendor/`. Each replacement rejects source
+drift. The adapter bounds file-controlled container/tape/function counts, checks
+Boolean and dtype encodings, rejects negative/overflowing shapes, checks sibling
+IDs/shapes/types before native array creation, verifies keyword metadata, and
+checks constant payload length before seeking. Reader short reads already throw.
+Valid file encoding and upstream numerical operations remain unchanged.
+
+These are bounded parser repairs, not a complete safe-import proof. Primitive
+state, graph-shape consistency, data-dependent index constraints, duplicate graph
+IDs, stream metadata and shapeless execution need further validation before an
+arbitrary serialized file can be exposed as a safe Rust imported function.
+The maintained raw-import regression is deliberately ignored by default because
+it requires an external corpus. Generate that corpus with
+`scripts/mlx_import_corpus.py --input <independent-Add-export> --output <external-dir>`;
+optional `--additional-valid` exports add every truncation plus a valid recovery
+case. Run `native_import_validation` explicitly with `ALLOY_MLX_IMPORT_CORPUS`
+set to that directory and `--ignored --test-threads=1`.
+
 Generators reject unrecognized attention signatures, default-handler bodies and
 exception-forwarding forms. CMake substitutes the generated source files and
 adds the supplemental implementation. Native dependencies remain local through

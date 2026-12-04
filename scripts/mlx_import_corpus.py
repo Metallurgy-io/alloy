@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Build bounded malformed-import fixtures from an independently exported Add."""
+import argparse
+import hashlib
+import json
+import struct
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--additional-valid', type=Path, action='append', default=[],
+                        help='additional independent valid exports, each also tested at every truncation')
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    if args.output.exists() or args.output.resolve().is_relative_to(root):
+        parser.error('requires a new external output directory')
+    data = args.input.read_bytes()
+    offset = 0
+    fields = {}
+
+    def read(kind, name):
+        nonlocal offset
+        fields[name] = offset
+        value = struct.unpack_from('<' + kind, data, offset)[0]
+        offset += struct.calcsize('<' + kind)
+        return value
+
+    def string(name):
+        nonlocal offset
+        length = read('Q', name + '_length')
+        value = data[offset:offset + length].decode()
+        offset += length
+        return value
+
+    def vector(kind, name):
+        return [read(kind, f'{name}_{i}') for i in range(read('Q', name + '_count'))]
+
+    def array(name):
+        return vector('i', name + '_shape'), read('i', name + '_dtype'), read('B', name + '_dtype_size')
+
+    assert string('version') == '0.32.5'
+    assert read('i', 'function_count') == 1
+    assert read('B', 'shapeless') == 0
+    assert string('metadata') == ''
+    assert read('Q', 'kwargs_count') == 0
+    assert len(vector('Q', 'input_ids')) == 1
+    assert read('Q', 'inputs_count') == 1
+    assert array('input_0') == ([4], 10, 4)
+    assert len(vector('Q', 'output_ids')) == 1
+    assert read('Q', 'tape_size') == 2
+    for i in range(2):
+        read('Q', f'node_{i}_id')
+        primitive = read('B', f'node_{i}_primitive')
+        assert primitive == i
+        if primitive:
+            assert len(vector('Q', f'node_{i}_inputs')) == 2
+            for field in ('stream', 'device', 'device_index'):
+                read('i', f'node_{i}_{field}')
+            assert string(f'node_{i}_name') == 'Add'
+            assert read('Q', f'node_{i}_siblings') == 0
+            assert array(f'node_{i}_output') == ([4], 10, 4)
+        else:
+            assert read('B', f'node_{i}_constant') == 0
+    assert offset == len(data)
+    args.output.mkdir(parents=True)
+    manifest = []
+
+    def save(name, contents, expected):
+        (args.output / (name + '.mlxfn')).write_bytes(contents)
+        manifest.append({'name': name, 'expected': expected, 'sha256': hashlib.sha256(contents).hexdigest()})
+
+    def mutate(name, field, kind, value, expected):
+        contents = bytearray(data)
+        struct.pack_into('<' + kind, contents, fields[field], value)
+        save(name, contents, expected)
+
+    for length in range(len(data)):
+        save(f'truncated-{length}', data[:length], 'ERROR')
+    for name, field, kind, value, expected in [
+        ('bad-bool','shapeless','B',2,'Invalid Boolean encoding'),
+        ('negative-count','function_count','i',-1,'Invalid function count'),
+        ('huge-count','function_count','i',2**31-1,'Invalid function count'),
+        ('huge-vector','inputs_count','Q',2**64-1,'Invalid container size'),
+        ('negative-shape','input_0_shape_0','i',-1,'Invalid or overflowing shape'),
+        ('bad-dtype','input_0_dtype','i',99,'Invalid dtype encoding'),
+        ('bad-dtype-size','input_0_dtype_size','B',0,'Invalid dtype encoding'),
+        ('huge-tape','tape_size','Q',2**64-1,'Invalid tape size'),
+        ('bad-node-bool','node_1_primitive','B',2,'Invalid Boolean encoding'),
+    ]:
+        mutate(name, field, kind, value, expected)
+    overflow_shape = struct.pack('<Qiii', 3, 2**31-1, 2**31-1, 2**31-1)
+    save('overflow-shape', data[:fields['input_0_shape_count']] + overflow_shape + data[fields['input_0_dtype']:], 'Invalid or overflowing shape')
+    primary = struct.unpack_from('<Q', data, fields['node_1_id'])[0]
+    shape, dtype = struct.pack('<Qi', 1, 4), struct.pack('<iB', 10, 4)
+    for name, ids, shapes, types in [
+        ('sibling-ids',[primary],[shape,shape],[dtype,dtype]),
+        ('sibling-shapes',[primary,primary+1],[shape],[dtype,dtype]),
+        ('sibling-types',[primary,primary+1],[shape,shape],[dtype]),
+        ('sibling-duplicate',[primary,primary],[shape,shape],[dtype,dtype]),
+        ('sibling-missing-primary',[primary+1,primary+2],[shape,shape],[dtype,dtype]),
+    ]:
+        suffix = struct.pack('<QQ', 1, len(ids)) + b''.join(struct.pack('<Q', i) for i in ids)
+        suffix += struct.pack('<Q', len(shapes)) + b''.join(shapes)
+        suffix += struct.pack('<Q', len(types)) + b''.join(types)
+        save(name, data[:fields['node_1_siblings']] + suffix, 'Inconsistent sibling metadata')
+    save('valid', data, 'OK')
+    for index, path in enumerate(args.additional_valid):
+        contents = path.read_bytes()
+        for length in range(len(contents)):
+            save(f'additional-{index}-truncated-{length}', contents[:length], 'ERROR')
+        save(f'valid-additional-{index}', contents, 'OK')
+    (args.output/'manifest.tsv').write_text(''.join(row['name']+'\t'+row['expected']+'\n' for row in manifest))
+    (args.output/'manifest.json').write_text(json.dumps({'input_sha256':hashlib.sha256(data).hexdigest(),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'cases':manifest},indent=2)+'\n')
+    print(json.dumps({'cases':len(manifest),'output':str(args.output)}))
+
+
+if __name__ == '__main__':
+    main()

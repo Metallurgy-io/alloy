@@ -33,6 +33,8 @@
 // Canonical container regeneration is driven by
 // scripts/bindgen_check.sh.
 
+#[path = "native/import_validation.rs"]
+mod import_validation;
 #[path = "native/generator.rs"]
 mod native_adapter;
 
@@ -171,11 +173,16 @@ fn build_and_link(mlx_c: &Path, vendor: &Path, target_os: &str) {
         PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("safe-error-sources");
     native_adapter::generate_safe_errors(mlx_c, &safe_errors)
         .expect("generate pinned literal-exception adapters");
+    let import_compat =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("import_compat.cpp");
+    import_validation::generate(&vendor.join("mlx"), &import_compat)
+        .expect("generate pinned native import validation");
     let mut cfg = cmake::Config::new(&native);
     cfg.define("ALLOY_MLX_C_SOURCE", mlx_c)
         .define("ALLOY_MLX_FAST_COMPAT", &generated)
         .define("ALLOY_MLX_ERROR_COMPAT", &generated_error)
-        .define("ALLOY_MLX_SAFE_ERRORS", &safe_errors);
+        .define("ALLOY_MLX_SAFE_ERRORS", &safe_errors)
+        .define("ALLOY_MLX_IMPORT_COMPAT", &import_compat);
 
     cfg.define("MLX_C_BUILD_EXAMPLES", "OFF")
         .define("BUILD_SHARED_LIBS", "OFF");

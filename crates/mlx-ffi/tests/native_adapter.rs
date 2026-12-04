@@ -3,10 +3,21 @@ use mlx_ffi::{Array, Device, DeviceType, Stream, bindings as sys};
 
 #[path = "../native/generator.rs"]
 mod generator;
+#[path = "../native/import_validation.rs"]
+mod import_validation;
 
 #[test]
 fn generates_from_the_pinned_vendor_sources() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let import_output =
+        std::env::temp_dir().join(format!("alloy-import-{}.cpp", std::process::id()));
+    import_validation::generate(&root.join("vendor/mlx"), &import_output).unwrap();
+    assert!(
+        std::fs::read_to_string(&import_output)
+            .unwrap()
+            .contains("Inconsistent sibling metadata")
+    );
+    std::fs::remove_file(import_output).unwrap();
     let output = std::env::temp_dir().join(format!("alloy-attention-{}.cpp", std::process::id()));
     generator::generate(
         &root.join("vendor/mlx-c"),
