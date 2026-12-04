@@ -94,6 +94,86 @@ T deserialize(Reader& is) {"#,
   return types[index];"#,
         1,
     )?;
+    replace(
+        &mut source,
+        "  return Stream(stream_index, Device(device_type, device_index));",
+        r#"  if (stream_index < 0 || device_index < 0 ||
+      (device_type != Device::cpu && device_type != Device::gpu)) {
+    throw std::runtime_error("[import_function] Invalid stream/device metadata.");
+  }
+  Device device(device_type, device_index);
+  if (!is_available(device)) {
+    throw std::runtime_error("[import_function] Serialized device is unavailable.");
+  }
+  return Stream(stream_index, device);"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "    if (auto it = stream_map.find(stream.index); it != stream_map.end()) {\n      return it->second;",
+        r#"    if (auto it = stream_map.find(stream.index); it != stream_map.end()) {
+      if (it->second.device != stream.device) {
+        throw std::runtime_error("[import_function] Serialized stream identity changes device.");
+      }
+      return it->second;"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "    std::unordered_map<uint64_t, array> array_map;",
+        r#"    std::unordered_map<uint64_t, array> array_map;
+    auto resolve_id = [&array_map](uint64_t id) -> array {
+      auto found = array_map.find(id);
+      if (found == array_map.end()) {
+        throw std::runtime_error("[import_function] Undefined graph identity.");
+      }
+      return found->second;
+    };
+    std::unordered_set<uint64_t> tape_ids;"#,
+        1,
+    )?;
+    replace(&mut source, "array_map.at(id)", "resolve_id(id)", 3)?;
+    replace(
+        &mut source,
+        "      array_map.emplace(trace_input_ids[i], trace_inputs[i]);",
+        r#"      if (!array_map.emplace(trace_input_ids[i], trace_inputs[i]).second) {
+        throw std::runtime_error("[import_function] Duplicate input identity.");
+      }"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "          // Load constant\n          if (auto it = constants.find(id); it != constants.end()) {",
+        r#"          // Load constant
+          if (array_map.find(id) != array_map.end()) {
+            throw std::runtime_error("[import_function] Constant identity collides with an existing array.");
+          }
+          if (auto it = constants.find(id); it != constants.end()) {"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "          // Function inputs are in the map\n          tape.push_back(resolve_id(id));",
+        r#"          // Function inputs are in the map
+          if (std::find(trace_input_ids.begin(), trace_input_ids.end(), id) == trace_input_ids.end()) {
+            throw std::runtime_error("[import_function] Invalid placeholder identity.");
+          }
+          tape.push_back(resolve_id(id));"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "      auto id = deserialize<uint64_t>(is);\n      if (deserialize<bool>(is)) {",
+        r#"      auto id = deserialize<uint64_t>(is);
+      if (!tape_ids.insert(id).second) {
+        throw std::runtime_error("[import_function] Duplicate tape identity.");
+      }
+      if (deserialize<bool>(is)) {
+        if (array_map.find(id) != array_map.end()) {
+          throw std::runtime_error("[import_function] Primitive identity collides with an existing array.");
+        }"#,
+        1,
+    )?;
     // These three forms have different indentation in the pinned source.
     for indent in ["  ", "          ", "            "] {
         let old = format!("{indent}auto type = deserialize<Dtype>(is);");
@@ -129,6 +209,9 @@ T deserialize(Reader& is) {"#,
             throw std::runtime_error("[import_function] Inconsistent sibling metadata.");
           }
           for (size_t sibling = 0; sibling < shapes.size(); ++sibling) {
+            if (array_map.find(ids[sibling]) != array_map.end()) {
+              throw std::runtime_error("[import_function] Sibling identity collides with an existing array.");
+            }
             alloy_import_shape(shapes[sibling], types[sibling]);
           }
           auto arrays = array::make_arrays("#,

@@ -89,11 +89,23 @@ def main():
         ('bad-dtype-size','input_0_dtype_size','B',0,'Invalid dtype encoding'),
         ('huge-tape','tape_size','Q',2**64-1,'Invalid tape size'),
         ('bad-node-bool','node_1_primitive','B',2,'Invalid Boolean encoding'),
+        ('negative-stream','node_1_stream','i',-1,'Invalid stream/device metadata'),
+        ('bad-device-type','node_1_device','i',99,'Invalid stream/device metadata'),
+        ('negative-device-index','node_1_device_index','i',-1,'Invalid stream/device metadata'),
+        ('unavailable-device-index','node_1_device_index','i',2**31-1,'Serialized device is unavailable'),
+        ('undefined-primitive-input','node_1_inputs_0','Q',2**64-1,'Undefined graph identity'),
+        ('undefined-output','output_ids_0','Q',2**64-1,'Undefined graph identity'),
+        ('invalid-placeholder','node_0_id','Q',2**64-1,'Invalid placeholder identity'),
     ]:
         mutate(name, field, kind, value, expected)
     overflow_shape = struct.pack('<Qiii', 3, 2**31-1, 2**31-1, 2**31-1)
     save('overflow-shape', data[:fields['input_0_shape_count']] + overflow_shape + data[fields['input_0_dtype']:], 'Invalid or overflowing shape')
     primary = struct.unpack_from('<Q', data, fields['node_1_id'])[0]
+    input_id = struct.unpack_from('<Q', data, fields['input_ids_0'])[0]
+    mutate('duplicate-tape','node_1_id','Q',input_id,'Duplicate tape identity')
+    input_spec = data[fields['input_0_shape_count']:fields['output_ids_count']]
+    duplicate_inputs = struct.pack('<QQQ',2,input_id,input_id) + struct.pack('<Q',2) + input_spec*2
+    save('duplicate-input',data[:fields['input_ids_count']]+duplicate_inputs+data[fields['output_ids_count']:],'Duplicate input identity')
     shape, dtype = struct.pack('<Qi', 1, 4), struct.pack('<iB', 10, 4)
     for name, ids, shapes, types in [
         ('sibling-ids',[primary],[shape,shape],[dtype,dtype]),
@@ -106,7 +118,10 @@ def main():
         suffix += struct.pack('<Q', len(shapes)) + b''.join(shapes)
         suffix += struct.pack('<Q', len(types)) + b''.join(types)
         save(name, data[:fields['node_1_siblings']] + suffix, 'Inconsistent sibling metadata')
+    suffix = struct.pack('<QQQQ',1,2,primary,input_id) + struct.pack('<Q',2) + shape*2 + struct.pack('<Q',2) + dtype*2
+    save('sibling-input-collision',data[:fields['node_1_siblings']]+suffix,'Sibling identity collides')
     save('valid', data, 'OK')
+    mutate('valid-large-stream','node_1_stream','i',2**31-1,'OK')
     for index, path in enumerate(args.additional_valid):
         contents = path.read_bytes()
         for length in range(len(contents)):

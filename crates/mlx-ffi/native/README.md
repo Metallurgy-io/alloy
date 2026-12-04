@@ -36,11 +36,17 @@ drift. The adapter bounds file-controlled container/tape/function counts, checks
 Boolean and dtype encodings, rejects negative/overflowing shapes, checks sibling
 IDs/shapes/types before native array creation, verifies keyword metadata, and
 checks constant payload length before seeking. Reader short reads already throw.
+Imported streams must have nonnegative identifiers and available, valid device
+metadata; reusing one serialized stream identity for a different device rejects.
+Large nonnegative stream identifiers retain upstream remapping semantics.
+Input and tape IDs must be unique, primitive/constant/sibling IDs cannot collide
+with existing arrays, placeholders must refer to trace inputs, and undefined
+graph references return explicit errors before native primitive construction.
 Valid file encoding and upstream numerical operations remain unchanged.
 
 These are bounded parser repairs, not a complete safe-import proof. Primitive
-state, graph-shape consistency, data-dependent index constraints, duplicate graph
-IDs, stream metadata and shapeless execution need further validation before an
+state, graph-shape consistency, data-dependent index constraints, complete graph
+invariants and shapeless execution need further validation before an
 arbitrary serialized file can be exposed as a safe Rust imported function.
 The maintained raw-import regression is deliberately ignored by default because
 it requires an external corpus. Generate that corpus with
