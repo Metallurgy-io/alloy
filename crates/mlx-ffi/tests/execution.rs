@@ -16,6 +16,13 @@ fn inspection_reports_linked_version_and_resolved_stream_without_changing_defaul
     let context = ExecutionContext::for_device(&cpu).unwrap();
     let info = context.inspect().unwrap();
     assert_eq!(info.mlx_version, "0.32.5");
+    assert_eq!(
+        info.macos_deployment_target.as_deref(),
+        option_env!("ALLOY_MLX_MACOS_DEPLOYMENT_TARGET")
+    );
+    let bytes = Array::from_u8_slice(&[56], &[1]).unwrap();
+    let double = ops::fp8::from_fp8(&bytes, mlx_ffi::DType::Float64, context.stream()).unwrap();
+    assert_eq!(double.eval().is_ok(), info.cpu_fp8_f64_compiled);
     assert_eq!(info.device_kind, DeviceType::Cpu);
     assert_eq!(info.device_index, 0);
     assert!(info.stream_index >= 0);

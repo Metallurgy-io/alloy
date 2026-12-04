@@ -67,6 +67,7 @@ use bindings as sys;
 pub mod attention;
 /// Worker-local execution contexts using MLX defaults or explicit streams.
 pub mod execution;
+pub mod serialization;
 pub mod interop;
 /// MLX allocator observations, limits, and explicit cache reclamation.
 pub mod memory;

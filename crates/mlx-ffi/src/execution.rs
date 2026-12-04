@@ -40,6 +40,12 @@ impl DistributedBackend {
 pub struct ExecutionInfo {
     /// Version reported by the linked native MLX library, not a Rust constant.
     pub mlx_version: String,
+    /// Native macOS deployment baseline selected when building this crate.
+    /// None on non-macOS targets; this is build metadata, not the running OS.
+    pub macos_deployment_target: Option<String>,
+    /// Whether this build includes upstream CPU FP8 F64 kernels. Metal does
+    /// not support F64; this does not promise other F64 operations are present.
+    pub cpu_fp8_f64_compiled: bool,
     /// Actual device of this context's stream.
     pub device_kind: DeviceType,
     /// Actual device index of this context's stream.
@@ -148,6 +154,12 @@ impl ExecutionContext {
         .collect::<Result<Vec<_>>>()?;
         Ok(ExecutionInfo {
             mlx_version: runtime_version()?,
+            macos_deployment_target: option_env!("ALLOY_MLX_MACOS_DEPLOYMENT_TARGET")
+                .map(str::to_owned),
+            cpu_fp8_f64_compiled: !cfg!(target_os = "macos")
+                || option_env!("ALLOY_MLX_MACOS_DEPLOYMENT_TARGET")
+                    .and_then(|version| version.split('.').next()?.parse::<u32>().ok())
+                    .is_some_and(|major| major >= 15),
             device_kind: device.kind()?,
             device_index: device.index()?,
             stream_index,
