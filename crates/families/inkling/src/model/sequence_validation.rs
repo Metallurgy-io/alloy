@@ -426,6 +426,362 @@ fn full_incremental_and_chunked_frozen_logits_with_cache_error_audit() -> Result
     run_frozen_sequence_validation(false)
 }
 
+#[derive(Deserialize)]
+struct MlxDecoderReference {
+    backend: String,
+    mode: String,
+    tokens: Vec<u32>,
+    continuation_tokens: Vec<u32>,
+    prompt_logits: Vec<Vec<f32>>,
+    continuation_logits: Vec<Vec<f32>>,
+    snapshots: Vec<MlxSnapshot>,
+}
+#[derive(Deserialize)]
+struct MlxSnapshot {
+    length: usize,
+    kv_layout: String,
+    conv_layout: String,
+    layers: Vec<MlxLayer>,
+}
+#[derive(Deserialize)]
+struct MlxLayer {
+    application: usize,
+    physical_layer: usize,
+    reference_slot: usize,
+    keys: ReferenceTensor,
+    values: ReferenceTensor,
+    conv: BTreeMap<String, ReferenceTensor>,
+}
+
+/// Matching-MLX evidence subcheck of the unified original-source contract.
+/// It cannot waive the unchanged required original Torch comparisons above.
+#[test]
+#[ignore = "MLX evidence subcheck; requires pinned manifest/checkpoint and CPU/Metal; unified qualification also requires original evidence"]
+fn full_incremental_and_chunked_decoder_match_independent_mlx_all48_states() -> Result<()> {
+    use std::collections::BTreeSet;
+    const CONFIG_SHA: &str = "65694768c523a8f3142b800bec4237ef8af832a5102aa9f0bce32f4e004c0eda";
+    const MAPPING_SHA: &str = "ef3df91dd3774525fa58bce43e5164331121d897dedfa4eff297de28915e1e1d";
+    let directory =
+        std::path::PathBuf::from(std::env::var("ALLOY_INKLING_MLX_DECODER_REFERENCE_DIR")?);
+    let directory = directory.canonicalize()?;
+    let checkpoint =
+        std::path::PathBuf::from(std::env::var("ALLOY_INKLING_ORIGINAL_REFERENCE_DIR")?);
+    let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    assert_eq!(
+        hash(&std::fs::read(checkpoint.join("config.json"))?),
+        CONFIG_SHA
+    );
+    assert_eq!(
+        hash(&std::fs::read(
+            checkpoint.join("model-00001-of-00001.safetensors")
+        )?),
+        CHECKPOINT_SHA
+    );
+    let manifest_bytes = std::fs::read(directory.join("decoder_manifest.json"))?;
+    assert_eq!(
+        hash(&manifest_bytes),
+        "6e60c5332d9ee70a965f960453fc5348da13aad370606f05bb80b32403e3af43",
+        "frozen manifest, generator identities and operator policy"
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest_bytes)?;
+    for (key, expected) in [
+        ("reference_kind", "independent_original_mlx"),
+        ("mlx_version", "0.32.5"),
+        ("checkpoint_sha256", CHECKPOINT_SHA),
+        ("config_sha256", CONFIG_SHA),
+        ("architecture_sha256", ARCHITECTURE_SHA),
+        ("name_mapping_sha256", MAPPING_SHA),
+        ("milestone", "complete"),
+    ] {
+        assert_eq!(
+            manifest[key].as_str(),
+            Some(expected),
+            "independent MLX manifest {key}"
+        );
+    }
+    assert_eq!(mlx_ffi::execution::runtime_version()?, "0.32.5");
+    // The frozen policy is recorded with the independent oracle. This gate
+    // does not infer source equivalence merely from matching floating results.
+    assert!(manifest["operator_policy"].is_object());
+    for key in ["generator_sha256", "quantization_helper_sha256"] {
+        let value = manifest[key]
+            .as_str()
+            .ok_or("missing reference generator identity")?;
+        assert_eq!(value.len(), 64);
+        assert!(value.bytes().all(|v| v.is_ascii_hexdigit()));
+    }
+    let files = manifest["files"]
+        .as_array()
+        .ok_or("missing independent MLX references")?;
+    assert_eq!(files.len(), 10);
+    let mut seen = BTreeSet::new();
+    for file in files {
+        let backend = file["backend"].as_str().ok_or("missing MLX backend")?;
+        let mode = file["mode"].as_str().ok_or("missing MLX mode")?;
+        assert!(["Cpu", "Gpu"].contains(&backend));
+        assert!(["incremental", "full", "chunk2", "chunk3", "chunk5"].contains(&mode));
+        assert!(
+            seen.insert((backend.to_owned(), mode.to_owned())),
+            "duplicate MLX reference identity"
+        );
+    }
+    let backend_filter =
+        std::env::var("ALLOY_INKLING_SEQUENCE_BACKEND").unwrap_or_else(|_| "both".into());
+    assert!(["cpu", "metal", "both"].contains(&backend_filter.as_str()));
+    let mode_filter = std::env::var("ALLOY_INKLING_SEQUENCE_MODE").ok();
+    if let Some(mode) = &mode_filter {
+        assert!(["incremental", "full", "chunk2", "chunk3", "chunk5"].contains(&mode.as_str()));
+    }
+    let mut combinations = 0;
+    let mut total_state_values = 0;
+    let mut total_state_differences = 0;
+    for file in files {
+        let backend = file["backend"].as_str().unwrap();
+        let mode = file["mode"].as_str().unwrap();
+        let path = directory
+            .join(file["path"].as_str().ok_or("missing MLX reference path")?)
+            .canonicalize()?;
+        assert!(
+            path.starts_with(&directory),
+            "reference path escapes pinned manifest"
+        );
+        let bytes = std::fs::read(path)?;
+        assert_eq!(
+            Some(hash(&bytes).as_str()),
+            file["sha256"].as_str(),
+            "MLX reference digest"
+        );
+        if (backend_filter == "cpu" && backend == "Gpu")
+            || (backend_filter == "metal" && backend == "Cpu")
+            || mode_filter.as_ref().is_some_and(|filter| filter != mode)
+        {
+            continue;
+        }
+        let reference: MlxDecoderReference = serde_json::from_slice(&bytes)?;
+        assert_eq!(reference.backend, backend);
+        assert_eq!(reference.mode, mode);
+        assert_eq!(reference.tokens, [1, 17, 3, 42, 5, 23, 8, 31]);
+        assert_eq!(reference.continuation_tokens, [1, 17]);
+        assert_eq!(reference.prompt_logits.len(), 8);
+        assert_eq!(reference.continuation_logits.len(), 2);
+        assert!(
+            reference
+                .prompt_logits
+                .iter()
+                .chain(&reference.continuation_logits)
+                .all(|row| row.len() == 64)
+        );
+        let size = match mode {
+            "incremental" => 1,
+            "full" => 8,
+            "chunk2" => 2,
+            "chunk3" => 3,
+            "chunk5" => 5,
+            _ => unreachable!(),
+        };
+        let boundaries: Vec<usize> = (0..8)
+            .step_by(size)
+            .map(|start| (start + size).min(8))
+            .chain([9, 10])
+            .collect();
+        assert_eq!(
+            reference
+                .snapshots
+                .iter()
+                .map(|snapshot| snapshot.length)
+                .collect::<Vec<_>>(),
+            boundaries
+        );
+        let device = mlx_ffi::Device::new(
+            if backend == "Cpu" {
+                mlx_ffi::DeviceType::Cpu
+            } else {
+                mlx_ffi::DeviceType::Gpu
+            },
+            0,
+        )?;
+        assert!(
+            device.is_available()?,
+            "required independent MLX backend unavailable"
+        );
+        let context = Rc::new(mlx_ffi::execution::ExecutionContext::for_device(&device)?);
+        let model = Model::load_original_with_cancel(&checkpoint, context.clone(), &mut || false)?;
+        let op = model.operations(context.stream());
+        let mut cache = model.new_cache(10)?;
+        let mut state_metrics = ErrorMetrics::default();
+        let mut logit_metrics = ErrorMetrics::default();
+        let mut boundary = 0;
+        for snapshot in &reference.snapshots {
+            let values;
+            let expected;
+            if boundary < 8 {
+                let end = snapshot.length;
+                assert!(end <= 8 && end > boundary);
+                if mode == "incremental" {
+                    values = mlx_ffi::ops::to_vec_f32(
+                        &model.step_array_with_cancel(
+                            reference.tokens[boundary],
+                            &mut cache,
+                            op.0,
+                            &mut || false,
+                        )?,
+                        op.0,
+                    )?;
+                } else {
+                    let requested: Vec<usize> = (0..end - boundary).collect();
+                    values = mlx_ffi::ops::to_vec_f32(
+                        &model.sequence_array_with_cancel(
+                            &reference.tokens[boundary..end],
+                            &mut cache,
+                            op.0,
+                            &mut || false,
+                            &requested,
+                        )?,
+                        op.0,
+                    )?;
+                }
+                expected = reference.prompt_logits[boundary..end]
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<_>>();
+            } else {
+                let index = boundary - 8;
+                values = mlx_ffi::ops::to_vec_f32(
+                    &model.step_array_with_cancel(
+                        reference.continuation_tokens[index],
+                        &mut cache,
+                        op.0,
+                        &mut || false,
+                    )?,
+                    op.0,
+                )?;
+                expected = reference.continuation_logits[index].clone();
+            }
+            logit_metrics.compare(
+                &values,
+                &expected,
+                &format!("MLX {backend} {mode} length={} logits", snapshot.length),
+            );
+            compare_mlx_snapshot(&model, &cache, snapshot, &op, &mut state_metrics)?;
+            boundary = snapshot.length;
+        }
+        eprintln!(
+            "independent MLX {backend} {mode}: applications=48 snapshots={} state_tensors={} state_values={} state_differing_values={} state_max_abs={} state_max_relative={} logit_max_abs={} logit_max_relative={}; unified qualification also requires original evidence",
+            reference.snapshots.len(),
+            state_metrics.tensors,
+            state_metrics.values,
+            state_metrics.differing_values,
+            state_metrics.maximum_absolute,
+            state_metrics.maximum_relative,
+            logit_metrics.maximum_absolute,
+            logit_metrics.maximum_relative
+        );
+        total_state_values += state_metrics.values;
+        total_state_differences += state_metrics.differing_values;
+        combinations += 1;
+    }
+    assert_eq!(
+        combinations,
+        (if backend_filter == "both" { 2 } else { 1 })
+            * (if mode_filter.is_none() { 5 } else { 1 })
+    );
+    eprintln!(
+        "MLX evidence subcheck only: combinations={combinations} state_values={total_state_values} state_differing_values={total_state_differences}; unchanged abs<{ABSOLUTE} AND relative<{RELATIVE}"
+    );
+    Ok(())
+}
+
+fn compare_mlx_snapshot(
+    model: &Model,
+    cache: &Cache,
+    snapshot: &MlxSnapshot,
+    op: &TensorOps<'_>,
+    metrics: &mut ErrorMetrics,
+) -> Result<()> {
+    assert_eq!(cache.len, snapshot.length);
+    assert_eq!(snapshot.kv_layout, "batch-head-time-channel-chronological");
+    assert_eq!(
+        snapshot.conv_layout,
+        "future-required-time-channel-K-minus-1"
+    );
+    assert_eq!(snapshot.layers.len(), 48);
+    assert_eq!(cache.layers.len(), 48);
+    let execution = model.config.execution_layers();
+    let mut visits = [0usize; 24];
+    let mut slots = std::collections::BTreeSet::new();
+    for (application, (reference, actual)) in snapshot.layers.iter().zip(&cache.layers).enumerate()
+    {
+        let physical = execution[application];
+        let visit = visits[physical];
+        visits[physical] += 1;
+        let slot = if visit == 0 {
+            physical
+        } else {
+            24 + (visit - 1) * 12 + physical - 6
+        };
+        assert_eq!(
+            (
+                reference.application,
+                reference.physical_layer,
+                reference.reference_slot
+            ),
+            (application, physical, slot)
+        );
+        assert!(slots.insert(slot));
+        for (name, expected, storage) in [
+            ("keys", &reference.keys, actual.keys.as_ref()),
+            ("values", &reference.values, actual.values.as_ref()),
+        ] {
+            let storage = storage.ok_or("missing maintained KV state")?;
+            let retained = if model.config.text_config.local_layer_ids.contains(&physical) {
+                cache.len.min(3)
+            } else {
+                cache.len
+            };
+            assert_eq!(expected.dtype, "BF16");
+            assert_eq!(expected.shape, [1, 2, retained, 8]);
+            assert!(expected.values.iter().all(|v| v.to_bits() & 0xffff == 0));
+            assert_eq!(storage.dtype(), DType::BFloat16);
+            assert_eq!(storage.shape(), [actual.kv_capacity, 2, 8]);
+            let indices: Vec<u32> = (cache.len - retained..cache.len)
+                .map(|position| u32::try_from(position % actual.kv_capacity).unwrap())
+                .collect();
+            let indices =
+                mlx_ffi::ops::indexing::Indices::from_u32_slice(&indices, actual.kv_capacity)?;
+            let rows = mlx_ffi::ops::indexing::take(storage, &indices, Some(0), op.0)?;
+            let rows = op.transpose(&rows, &[1, 0, 2])?;
+            let values = mlx_ffi::ops::to_vec_f32(&op.f32(&rows)?, op.0)?;
+            metrics.compare(
+                &values,
+                &expected.values,
+                &format!(
+                    "MLX length={} application={application} reference_slot={slot} {name}",
+                    cache.len
+                ),
+            );
+        }
+        assert_eq!(reference.conv.len(), 4);
+        for index in 0..4 {
+            let expected = reference
+                .conv
+                .get(&index.to_string())
+                .ok_or("missing MLX convolution state")?;
+            let actual = actual.conv[index]
+                .as_ref()
+                .ok_or("missing maintained convolution state")?;
+            assert_eq!(expected.dtype, "F32");
+            assert_eq!(expected.shape, [3, if index < 2 { 16 } else { 32 }]);
+            assert_eq!(actual.shape(), expected.shape);
+            assert_eq!(actual.dtype(), DType::Float32);
+            let values = mlx_ffi::ops::to_vec_f32(actual, op.0)?;
+            metrics.compare(&values, &expected.values, &format!("MLX length={} application={application} reference_slot={slot} convolution={index}", cache.len));
+        }
+    }
+    assert_eq!(slots, (0..48).collect());
+    Ok(())
+}
+
 fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
     // Additional evidence only: neither this switch nor snapshot equality
     // changes the existing frozen original-reference acceptance thresholds.

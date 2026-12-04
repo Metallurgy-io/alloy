@@ -1,8 +1,11 @@
 """Reject incomplete, mismatched or numerically failing decoder evidence."""
 import copy
+import contextlib
+import io
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     'inkling_mlx_decoder_compare', Path(__file__).resolve().parents[1] / 'inkling_mlx_decoder_compare.py')
@@ -38,6 +41,25 @@ def audit(ref):
 
 
 class DecoderComparisonTests(unittest.TestCase):
+    def test_canonical_cli_cannot_omit_original_evidence(self):
+        with patch('sys.argv', ['compare', '--references', 'unused', '--audits', 'unused', '--output', 'unused']):
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    compare.main()
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_unified_outcome_requires_every_reference_and_backend(self):
+        complete = [dict(backend=backend, mode=mode, passed=True)
+                    for backend in ('Cpu', 'Gpu') for mode in compare.MODES]
+        self.assertTrue(all(compare.unified_verdict(complete, complete, complete)))
+        for index in range(3):
+            reports = [copy.deepcopy(complete) for _ in range(3)]
+            reports[index][0]['passed'] = False
+            self.assertFalse(all(compare.unified_verdict(*reports)))
+            reports[index] = []
+            with self.assertRaisesRegex(ValueError, 'requires all original and MLX evidence'):
+                compare.unified_verdict(*reports)
+
     def test_complete_matching_states_and_logits(self):
         ref = reference()
         result = compare.compare(ref, audit(ref))

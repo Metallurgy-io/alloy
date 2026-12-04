@@ -259,12 +259,24 @@ def compare(reference, audit):
                 passed=all(x['passed'] for x in results), tensors=results)
 
 
+def unified_verdict(mlx_results, original_results, original_native_results):
+    """All mandatory evidence must cover the same backends and modes."""
+    expected = {(backend, mode) for backend in ('Cpu', 'Gpu') for mode in MODES}
+    verdicts = []
+    for results in (mlx_results, original_results, original_native_results):
+        identities = [(item['backend'], item['mode']) for item in results]
+        require(len(identities) == len(expected) and set(identities) == expected,
+                'unified qualification requires all original and MLX evidence on both backends')
+        verdicts.append(all(item['passed'] for item in results))
+    return tuple(verdicts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--references', type=Path, required=True, help='Independent decoder_manifest.json')
     parser.add_argument('--audits', type=Path, required=True, help='One fresh native capture per backend/mode')
-    parser.add_argument('--original-references', type=Path,
-                        help='Preserved original-reference root; report its separate unchanged strict checks too')
+    parser.add_argument('--original-references', type=Path, required=True,
+                        help='Required preserved original references; the unified outcome includes their unchanged checks')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     require(not args.output.exists(), 'comparison output must be new')
@@ -298,27 +310,22 @@ def main():
         require((reference['backend'], reference['mode']) == identity, 'reference identity differs from manifest')
         audit_path, audit = audits[identity]
         results.append(compare(reference, audit))
-        if args.original_references:
-            original = original_reference(args.original_references, reference['mode'], reference['backend'])
-            original_results.append(compare_reference_pair(original, reference))
-            original_native_results.append(compare(original, audit))
+        original = original_reference(args.original_references, reference['mode'], reference['backend'])
+        original_results.append(compare_reference_pair(original, reference))
+        original_native_results.append(compare(original, audit))
         identities.append(dict(reference=str(path), reference_sha256=digest(path),
                                audit=str(audit_path), audit_sha256=digest(audit_path)))
     require(seen == expected, 'independent references must cover all ten backend/mode combinations')
-    mlx_passed = all(x['passed'] for x in results)
-    original_passed = all(x['passed'] for x in original_results) if original_results else None
-    original_native_passed = all(x['passed'] for x in original_native_results) if original_native_results else None
-    passed = mlx_passed and original_passed is not False and original_native_passed is not False
+    mlx_passed, original_passed, original_native_passed = unified_verdict(results, original_results, original_native_results)
+    passed = mlx_passed and original_passed and original_native_passed
     output = dict(status='PASSED' if passed else 'FAILED',
-                  scope='Independent MLX comparison only; original Torch state qualification remains a separate unchanged gate',
+                  scope='One unified original-source contract; all original and MLX evidence required on CPU and Metal',
                   absolute_error_exclusive=ABSOLUTE, pointwise_relative_error_exclusive=RELATIVE,
                   manifest_sha256=digest(args.references), generator_sha256=digest(Path(__file__)),
                   identities=identities, comparisons=results,
                   mlx_status='PASSED' if mlx_passed else 'FAILED',
-                  original_reference_status=('NOT_CHECKED' if original_passed is None else
-                                             'PASSED' if original_passed else 'FAILED'),
-                  original_native_status=('NOT_CHECKED' if original_native_passed is None else
-                                          'PASSED' if original_native_passed else 'FAILED'),
+                  original_reference_status='PASSED' if original_passed else 'FAILED',
+                  original_native_status='PASSED' if original_native_passed else 'FAILED',
                   independent_mlx_vs_original=original_results,
                   native_vs_original=original_native_results)
     args.output.parent.mkdir(parents=True, exist_ok=True)

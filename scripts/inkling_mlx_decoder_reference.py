@@ -33,7 +33,7 @@ OPERATOR_POLICY = {
     'convolution': 'Original static depthwise convolution via MLX conv1d; dynamic source lag windows/taps with F32 products and native F32 reduction; original F32 residual/divisor then input dtype',
     'routing': 'Original sigmoid+bias expert selection with low-index stable tie keys; log-sigmoid normalized F32 route weights',
     'experts': 'Pinned original GPU-F32 source algebra/quantization helper; no PTX approximation emulation or GPU hardware measurement',
-    'qualification': 'Policy fixed before comparing candidate results; no changes to historical Torch references or numerical gates',
+    'qualification': 'Frozen before this conformance comparison, generated after existing Rust implementation; original before-replacement calibration chronology not established; historical Torch references and numerical gates unchanged',
 }
 
 
@@ -428,6 +428,7 @@ def main():
     version = importlib.metadata.version('mlx')
     if version != '0.32.5' or mx.__version__ != version:
         raise ValueError('requires pinned distribution/native MLX0.32.5')
+    import inkling_precision_contract as precision
     helper_provenance = quant.source_provenance(args.vllm_source, args.fouroversix_source, args.quant_metadata)
     mappings = json.loads(mapping.read_text())['mappings']
     args.output.mkdir(parents=True)
@@ -438,6 +439,8 @@ def main():
         generator_sha256=sha(Path(__file__)), quantization_helper_sha256=sha(Path(quant.__file__)),
         original_source_path=str(args.original_source), helper_provenance=helper_provenance,
         tokens=TOKENS, continuation_tokens=CONTINUATION, operator_policy=OPERATOR_POLICY,
+        precision_contract_policy=precision.POLICY,
+        precision_contract_generator_sha256=sha(Path(precision.__file__)),
         reference_operand_lineage='Frozen original checkpoint/config and explicit archived token IDs only; no Rust captures or candidate numerical arrays read',
         cache_contract=dict(application_order='original execution schedule with explicit original reference_slot identity',
             kv_layout='batch-head-time-channel-chronological; local retains window-1',
