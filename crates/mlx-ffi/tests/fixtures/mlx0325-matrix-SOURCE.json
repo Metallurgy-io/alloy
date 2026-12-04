@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 1304,
+  "fixture_sha256": "08651b13da374984c9d0101359561822caae6bbc876889c15f44770f8ce3b04d",
+  "generator_sha256": "0ce33a6a5b701490ed79e41a503f5f708593902181307dbf2b68cf5505038c2f",
+  "scope": "Selected scalar/vector/matrix/batch/empty,mixed dtype,complex conjugation,matrix errors and composed JVP/VJP. Unsafe native out-of-bounds tensor axes and overflow are tested only through Rust guards."
+}

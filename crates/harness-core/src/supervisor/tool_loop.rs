@@ -181,6 +181,9 @@ impl<E: Engine> Supervisor<E> {
                     |event| {
                         live(store, session, cancel, config.round.deadline)?;
                         let (name, body) = match event {
+                            GenerationEvent::ThinkingDelta { text } => {
+                                ("thinking_delta", json!({"text":text}))
+                            }
                             GenerationEvent::TextDelta { text } => {
                                 let next = streamed_bytes
                                     .checked_add(text.len())

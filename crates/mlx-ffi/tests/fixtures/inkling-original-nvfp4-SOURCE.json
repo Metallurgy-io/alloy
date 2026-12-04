@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/mit-han-lab/fouroversix",
+  "revision": "dadfad6901d473a734fe71e0b082e70ee993e23a",
+  "torch_version": "2.15.0",
+  "metadata_sha256": "7c656207d3ce37879c7be209a036b0dde43bf01f78159bff06880b868ed57143",
+  "script_sha256": "bcaf40a833534c16539964cc58ffb9417975a74627e75e6f062c0f9da3fffa7d",
+  "source_sha256": {
+    "src/fouroversix/diffusers/utils.py": "6891519ea3e02fd6a9e43aacca9c9541033e2d9a612da20038d71c7914a2b83f",
+    "src/fouroversix/kernels/constants.py": "58829ef745e6bfaa510f0384e82d81fd94849f2ebe40d738f1e5d52bf0e2bb1d",
+    "src/fouroversix/kernels/triton/constants.py": "cfb4965c299535a09c4b361510ebdebb058bdde0f05c985edbea03181cfdc033",
+    "src/fouroversix/kernels/triton/fp6.py": "3356263569db7b7e8d88180a9f8346ccec6dad32b01e5afb0314ba13eafe7682",
+    "src/fouroversix/quantize/pytorch/fp6.py": "39008c8e031636c274f5d83045f749399a3e23829929584b3926f54c89c12d94",
+    "src/fouroversix/quantize/pytorch/reference.py": "a953d69aa757cd0e64d9b78a0fb2f101254872bc4b4aba55c091584b10faba60",
+    "src/fouroversix/quantize/utils.py": "5ee154c2f6570e5df4285d6f63f8a5d441b7e9d2b7f325ef24c8f95cbc7154a6",
+    "src/fouroversix/utils.py": "1793f341117668564ed7ab492c9bea7adbb9a578a54195d54e937a5d361fee64"
+  },
+  "fixture_sha256": "cdd30db006fce07f45902708416537ff6f7a503d3ad04c0eb0ebd7ac43e396d0",
+  "cases": 60,
+  "tsv_sha256": "38b8aea85c11e4f101fc5fc4f85dd82107507c19b37f5ac1f52ec9b7cfa8060e",
+  "scope": "Independent NVFP4 activation reference; no candidate conformance or model qualification asserted",
+  "mxfp8": "Unverified: pinned Four Over Six reference has no MXFP8 data type"
+}

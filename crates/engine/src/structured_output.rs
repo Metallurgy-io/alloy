@@ -516,6 +516,32 @@ impl JsonConstraint {
             .ok_or_else(|| failed("no finite token satisfies the JSON constraint"))
     }
 
+    /// Build grammar eligibility metadata without observing numerical logits.
+    /// Native execution applies this mask and performs selection on arrays.
+    pub(crate) fn eligibility_mask(
+        &self,
+        control: &ExecutionControl,
+    ) -> Result<Vec<u32>, EngineError> {
+        let mut mask = Vec::new();
+        mask.try_reserve_exact(self.pieces.len())
+            .map_err(|_| EngineError::AllocationFailed {
+                operation: "grammar token mask",
+                requested_bytes: self
+                    .pieces
+                    .len()
+                    .checked_mul(std::mem::size_of::<u32>())
+                    .and_then(|n| u64::try_from(n).ok()),
+            })?;
+        for id in 0..self.pieces.len() {
+            if id % 256 == 0 {
+                control.check_cancelled()?;
+            }
+            mask.push(u32::from(self.advance(id).is_some()));
+        }
+        control.check_cancelled()?;
+        Ok(mask)
+    }
+
     /// Commit exactly the token that successfully executed in the native model.
     pub fn consume(&mut self, token: u32) -> Result<(), EngineError> {
         self.state = self

@@ -69,6 +69,120 @@ pub enum AttentionMask {
     },
 }
 
+/// Native MLX attention visibility. Array masks broadcast to the attention
+/// scores; Boolean masks select entries and floating masks add score bias.
+#[derive(Clone, Copy, Default)]
+pub enum NativeAttentionMask<'a> {
+    /// All supplied keys are visible.
+    #[default]
+    Full,
+    /// MLX's lower-right causal alignment for a cached query suffix.
+    Causal,
+    /// A borrowed Boolean or additive floating mask, including relative bias.
+    Array(&'a Array),
+}
+
+/// Options for the MLX 0.32.5 attention operation.
+///
+/// No dtype conversion, fallback, or processor selection occurs here. MLX
+/// validates shapes, broadcasting, dtype promotion, sinks, and backend support.
+#[derive(Clone, Copy)]
+pub struct NativeAttentionOptions<'a> {
+    /// Score multiplier applied before softmax. Nonfinite values retain native
+    /// MLX behavior; this general interface adds no finite-only policy.
+    pub scale: f32,
+    /// Native window size; `None` forwards -1 (unbounded). Positive values
+    /// restrict distance according to MLX, independently of causal masking.
+    pub window_size: Option<std::num::NonZeroU32>,
+    /// Visibility or additive score bias.
+    pub mask: NativeAttentionMask<'a>,
+    /// Optional per-query-head sink logits, as specified by MLX.
+    pub sinks: Option<&'a Array>,
+    /// Require the native fused implementation; unsupported inputs return an error.
+    pub force_fused: bool,
+}
+
+impl NativeAttentionOptions<'_> {
+    /// Unbounded, unmasked attention with the supplied score multiplier.
+    pub fn new(scale: f32) -> Self {
+        Self {
+            scale,
+            window_size: None,
+            mask: NativeAttentionMask::Full,
+            sinks: None,
+            force_fused: false,
+        }
+    }
+}
+
+/// Safe dtype-general access to MLX 0.32.5 scaled dot product attention.
+///
+/// Q/K/V are rank-four MLX arrays. Unlike the legacy F32 helpers, this entry
+/// point delegates dtype support and promotion to MLX without casting inputs.
+/// Output owns a native graph reference and can outlive all borrowed inputs.
+/// Native errors propagate; no host numerical implementation is substituted.
+pub fn scaled_dot_product_attention(
+    queries: &Array,
+    keys: &Array,
+    values: &Array,
+    options: NativeAttentionOptions<'_>,
+    stream: &Stream,
+) -> OperationResult<Array> {
+    for array in [queries, keys, values] {
+        if array.ndim() != 4 || array.shape()[1] == 0 {
+            return Err(OperationError::InvalidInput(
+                "native attention requires rank four and nonzero head counts",
+            ));
+        }
+    }
+    let window = options.window_size.map_or(Ok(-1), |n| {
+        c_int::try_from(n.get())
+            .map_err(|_| OperationError::InvalidInput("attention window exceeds C int"))
+    })?;
+    let absent = sys::mlx_array {
+        ctx: ptr::null_mut(),
+    };
+    let (mode, mask) = match options.mask {
+        NativeAttentionMask::Full => (c"".as_ptr(), absent),
+        NativeAttentionMask::Causal => (c"causal".as_ptr(), absent),
+        NativeAttentionMask::Array(array) => (c"array".as_ptr(), array.as_raw()),
+    };
+    let mut output = PendingArray::new();
+    // SAFETY: all borrowed handles remain live during the call. MLX retains
+    // graph dependencies; PendingArray frees any output on a failed call.
+    let status = unsafe {
+        sys::mlx_fast_scaled_dot_product_attention_windowed(
+            &mut output.raw,
+            queries.as_raw(),
+            keys.as_raw(),
+            values.as_raw(),
+            options.scale,
+            window,
+            mode,
+            mask,
+            options.sinks.map_or(absent, Array::as_raw),
+            options.force_fused,
+            stream.as_raw(),
+        )
+    };
+    output.finish(status)
+}
+
+/// Copy the current thread's last native ABI error message.
+///
+/// An empty string means the most recent supplemental operation succeeded.
+/// Read immediately after an error, before another supplemental operation.
+/// The returning default mlx-c handler also records failures here. Successful
+/// legacy calls do not clear it. Explicit raw error-handler overrides retain
+/// their own behavior.
+pub fn native_error_message() -> String {
+    // SAFETY: the native function returns a non-null thread-local C string.
+    // Copy it before this thread can invoke another supplemental operation.
+    unsafe { std::ffi::CStr::from_ptr(sys::mlx_alloy_last_error()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
 struct PendingArray {
     raw: sys::mlx_array,
 }
@@ -93,7 +207,8 @@ impl PendingArray {
                 ctx: ptr::null_mut(),
             },
         );
-        Array::from_raw(raw).map_err(OperationError::from)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }.map_err(OperationError::from)
     }
 }
 

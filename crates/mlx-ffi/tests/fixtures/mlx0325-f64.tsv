@@ -1,0 +1,53 @@
+# backend	op	output_or_ERROR	diagnostic
+cpu	abs	float64:2,2:1.0000000000000002,2.0,3.0,4.000000000000001	-
+cpu	negative	float64:2,2:-1.0000000000000002,-2.0,-3.0,-4.000000000000001	-
+cpu	sin	float64:2,2:0.8414709848078966,0.9092974268256817,0.1411200080598672,-0.7568024953079289	-
+cpu	exp	float64:2,2:2.718281828459046,7.38905609893065,20.085536923187668,54.598150033144286	-
+cpu	log	float64:2,2:2.2204460492503126e-16,0.6931471805599453,1.0986122886681096,1.3862943611198908	-
+cpu	sqrt	float64:2,2:1.0,1.4142135623730951,1.7320508075688772,2.0	-
+cpu	add	float64:2,2:3.0,2.5,4.0,6.000000000000001	-
+cpu	multiply	float64:2,2:2.0000000000000004,1.0,3.0,8.000000000000002	-
+cpu	divide	float64:2,2:0.5000000000000001,4.0,3.0,2.0000000000000004	-
+cpu	matmul	float64:2,2:4.0,4.5,10.0,9.500000000000002	-
+cpu	sum	float64:2:3.0,7.000000000000001	-
+cpu	mean	float64:2:1.5,3.5000000000000004	-
+cpu	logsumexp	float64:2:2.313261687518223,4.3132616875182235	-
+cpu	cumsum	float64:2,2:1.0000000000000002,3.0,3.0,7.000000000000001	-
+cpu	cumprod	float64:2,2:1.0000000000000002,2.0000000000000004,3.0,12.000000000000004	-
+cpu	var	float64:2:0.2499999999999999,0.25000000000000044	-
+cpu	std	float64:2:0.4999999999999999,0.5000000000000004	-
+cpu	det	float64:-:-1.9999999999999982	-
+cpu	inv	float64:2,2:-2.000000000000002,1.0000000000000009,1.5000000000000013,-0.5000000000000006	-
+cpu	qr	float64:2,2:-0.316227766016838,-0.9486832980505138,-0.9486832980505138,0.31622776601683805;float64:2,2:-3.1622776601683795,-4.427188724235731,0.0,-0.6324555320336746	-
+cpu	eigh	float64:2:-0.8541019662496845,5.854101966249685;float64:2,2:-0.8506508083520399,0.5257311121191335,0.5257311121191335,0.8506508083520399	-
+cpu	svd	float64:2,2:-0.4045535848337571,0.9145142956773045,-0.9145142956773045,-0.4045535848337571;float64:2:5.464985704219043,0.36596619062625724;float64:2,2:-0.5760484367663204,-0.8174155604703632,-0.8174155604703633,0.5760484367663207	-
+cpu	transpose	float64:2,2:1.0000000000000002,3.0,2.0,4.000000000000001	-
+cpu	reshape	float64:4:1.0000000000000002,2.0,3.0,4.000000000000001	-
+cpu	arange	float64:4:0.0,0.25,0.5,0.75	-
+cpu	linspace	float64:5:0.0,0.25,0.5,0.75,1.0	-
+gpu	abs	ERROR	float64 is not supported on the GPU
+gpu	negative	ERROR	float64 is not supported on the GPU
+gpu	sin	ERROR	float64 is not supported on the GPU
+gpu	exp	ERROR	float64 is not supported on the GPU
+gpu	log	ERROR	float64 is not supported on the GPU
+gpu	sqrt	ERROR	float64 is not supported on the GPU
+gpu	add	ERROR	float64 is not supported on the GPU
+gpu	multiply	ERROR	float64 is not supported on the GPU
+gpu	divide	ERROR	float64 is not supported on the GPU
+gpu	matmul	ERROR	float64 is not supported on the GPU
+gpu	sum	ERROR	float64 is not supported on the GPU
+gpu	mean	ERROR	float64 is not supported on the GPU
+gpu	logsumexp	ERROR	float64 is not supported on the GPU
+gpu	cumsum	ERROR	float64 is not supported on the GPU
+gpu	cumprod	ERROR	float64 is not supported on the GPU
+gpu	var	ERROR	float64 is not supported on the GPU
+gpu	std	ERROR	float64 is not supported on the GPU
+gpu	det	ERROR	[linalg::det] This op is not yet supported on the GPU. Explicitly pass a CPU stream to run it.
+gpu	inv	ERROR	[linalg::inv] This op is not yet supported on the GPU. Explicitly pass a CPU stream to run it.
+gpu	qr	ERROR	[linalg::qr] This op is not yet supported on the GPU. Explicitly pass a CPU stream to run it.
+gpu	eigh	ERROR	[linalg::eigh] This op is not yet supported on the GPU. Explicitly pass a CPU stream to run it.
+gpu	svd	ERROR	[linalg::svd] This op is not yet supported on the GPU. Explicitly pass a CPU stream to run it.
+gpu	transpose	ERROR	float64 is not supported on the GPU
+gpu	reshape	ERROR	float64 is not supported on the GPU
+gpu	arange	ERROR	float64 is not supported on the GPU
+gpu	linspace	ERROR	float64 is not supported on the GPU

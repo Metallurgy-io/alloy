@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/vllm-project/vllm",
+  "revision": "0c1634b03aa5c6976f098485b0da6050db7c4514",
+  "source": "tests/models/inkling2/test_moe.py::_torch_select_experts",
+  "source_sha256": "86bc14c8929c8fe8a99436bd47dbaf37e43c5fc5534a16579ab3e6effd57ce89",
+  "cases": 28,
+  "tie_adapter": "Stable low-index topk, as required by pinned test_routing_matches_torch_and_breaks_ties_low; unchanged normalization body",
+  "script_sha256": "4f77ef43e57028f9f7650bf88afa556751b9bb96a0b2e54c44eb27bcd5791f44",
+  "fixture_sha256": "df2db287ec8bc3fe2379e30f67173eb08b7a8589de4f5976dc17a6fc7f42db07",
+  "scope": "CPU reference normalization and declared original tie policy; actual CUDA router/model remain unverified"
+}

@@ -640,7 +640,15 @@ impl Registry {
         } else {
             object
         };
-        let declared_context_limit_tokens = if family == "gemma3" {
+        let declared_context_limit_tokens = if family == "inkling" {
+            // Original Inkling declares model_max_length rather than the
+            // rotary-model max_position_embeddings field. Reuse the family's
+            // validated contract; do not rewrite checkpoint metadata.
+            inkling::config::Config::from_json(&bytes)
+                .map_err(|error| artifact_validation(&id, error.to_string()))?
+                .text_config
+                .model_max_length
+        } else if family == "gemma3" {
             // The pinned MLX Gemma dialect permits omitted context metadata.
             // Reuse its validated configuration instead of applying a generic
             // fallback to unrelated families or claiming extended context.

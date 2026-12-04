@@ -1,0 +1,22 @@
+{
+  "upstream_repository": "huggingface/transformers",
+  "upstream_revision": "4d486205a390655c6e9706e7ad2ecb70c6433a6e",
+  "generator": "../../../fixture/gen_vision_reference.py",
+  "seed": 2718,
+  "original_names_conversion": "Reverse pinned conversion_mapping inkling2 vision renames only; unchanged tensor dtype, shape, offsets and payload bytes",
+  "license": "Apache-2.0",
+  "files": {
+    "tiny_vision_weights.safetensors": {
+      "bytes": 137000,
+      "sha256": "249116a2db581d4ac8807f3ab1024e722cdd46e49f86aada9e1fd06e223db8c3"
+    },
+    "tiny_vision_original_names.safetensors": {
+      "bytes": 137840,
+      "sha256": "224ead87a2dbe1f62ca5049aa8c860c65d6042c402b9528fc285b074633873ed"
+    },
+    "tiny_vision_reference.json": {
+      "bytes": 2715773,
+      "sha256": "49d6231a0690e50bbc998fa37f399a1af6f814f5d005b86361598f8a943fa6b3"
+    }
+  }
+}

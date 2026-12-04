@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/vllm-project/vllm",
+  "revision": "0c1634b03aa5c6976f098485b0da6050db7c4514",
+  "decode_source": "tests/models/inkling2/test_moe.py",
+  "decode_source_sha256": "86bc14c8929c8fe8a99436bd47dbaf37e43c5fc5534a16579ab3e6effd57ce89",
+  "activation_fixture_sha256": {
+    "inkling-original-nvfp4-activation.tsv": "38b8aea85c11e4f101fc5fc4f85dd82107507c19b37f5ac1f52ec9b7cfa8060e",
+    "inkling-original-mxfp8-activation.tsv": "bf136412fd9e9faeda4dbce8b284bf91f25dfe690612b3257f57e80d4a4cdfb7"
+  },
+  "script_sha256": "9281f089fcfc58d61e485c2fc3a34b73acce88656eb26eb8723a3d4f84caec60",
+  "fixture_sha256": "fb7110001b66cb0a2015e6a054aba0c8ffa1f7582b495128a44eaddcb48b694e",
+  "torch_version": "2.15.0",
+  "cases": 12,
+  "projection_tolerance": {
+    "atol_times_max_abs": 0.001,
+    "rtol": 0.01,
+    "source": "Pinned test_moe.py::test_bmm_matches_dequantized_matmul, fixed before candidate comparison"
+  },
+  "scope": "Synthetic original-format logical packed decoding and selected-expert projections; not actual checkpoint payload or full-model qualification"
+}

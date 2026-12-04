@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 186,
+  "fixture_sha256": "3a4270a505ecbfc38a1027f3f4a0b1b477da472c5ac9624eb83ff2b25b911401",
+  "script_sha256": "9c043ce93eed2e58010487e493293c1702b99239890b36b8f3661878f0e7ebe1",
+  "scope": "Selected shape and softmax contracts; full API/dtypes/transforms remain open"
+}

@@ -54,6 +54,7 @@ struct ArtifactData {
     specification: Qwen3Artifact,
     config: BackendConfig,
     tokenizer: Arc<PinnedTokenizer>,
+    ordinary_tokenizer: Option<Arc<tokenizers::Tokenizer>>,
     special_tokens: Arc<BTreeSet<u32>>,
     byte_decoder: Arc<BTreeMap<char, u8>>,
     gemma_decoder: bool,
@@ -63,6 +64,7 @@ struct ArtifactData {
     source_bytes: u64,
     resident_bound: u64,
     decoded_bound: u64,
+    inkling_load_peak: Option<u64>,
     checksums: BTreeMap<PathBuf, [u8; 32]>,
 }
 

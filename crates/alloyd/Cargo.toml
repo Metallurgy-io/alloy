@@ -12,6 +12,7 @@ name = "alloyd"
 path = "src/main.rs"
 
 [dependencies]
+inkling = { path = "../families/inkling" }
 smollm = { path = "../families/smollm" }
 llama3 = { path = "../families/llama3" }
 engine = { path = "../engine" }

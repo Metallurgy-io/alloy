@@ -282,7 +282,7 @@ pub fn gated_delta_update(
     }
     // SAFETY: new returns an owned vector. The RAII wrapper also frees it if
     // the native operation fails after partially constructing its results.
-    let mut output = VectorArray::from_raw(unsafe { sys::mlx_vector_array_new() })?;
+    let mut output = unsafe { VectorArray::from_raw(sys::mlx_vector_array_new()) }?;
     let null = sys::mlx_array {
         ctx: ptr::null_mut(),
     };

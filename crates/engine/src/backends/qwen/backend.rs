@@ -185,6 +185,13 @@ pub struct Qwen3Backend {
 }
 
 impl Qwen3Backend {
+    /// Native looped Inkling text execution with original packed expert weights.
+    pub fn new_inkling(specifications:Vec<Qwen3Artifact>,limits:Qwen3BackendLimits,execution:Qwen3Execution)->Result<Self,EngineError> {
+        if execution!=Qwen3Execution::MlxMetal {
+            return Err(EngineError::unsupported("Inkling device","NVFP4 routed global scaling requires Metal"));
+        }
+        Self::new_family(specifications,limits,execution,BackendFamily::Inkling)
+    }
     /// Native routed Qwen3-Coder backend.
     pub fn new_qwen3_coder(
         specifications: Vec<Qwen3Artifact>,
@@ -356,6 +363,8 @@ impl Qwen3Backend {
             let config_value =
                 parse_json(&specification.directory.join("config.json"), &config_bytes)?;
             let config = match family {
+                BackendFamily::Inkling => BackendConfig::Inkling(Box::new(inkling::config::Config::from_json(&config_bytes)
+                    .map_err(|e|execution_error("validate Inkling config",e.to_string()))?)),
                 BackendFamily::Ministral3 => BackendConfig::Transformer(
                     inference_infra::decoder::ministral3::MinistralConfig::from_json(&config_value)
                         .and_then(|config| config.decoder_config())
@@ -401,7 +410,15 @@ impl Qwen3Backend {
             let declares_quantization = ["quantization", "quantization_config"]
                 .iter()
                 .any(|key| config_value.get(*key).is_some_and(|value| !value.is_null()));
+            let mut inkling_load_peak = None;
             let (decoded_bound, resident_payload_bound) = match &config {
+                BackendConfig::Inkling(c) => {
+                    let inventory = inkling::checkpoint::Checkpoint::open(&specification.directory.join("model-00001-of-00001.safetensors"))
+                        .and_then(|checkpoint| checkpoint.validate_model(c))
+                        .map_err(|e| execution_error("validate Inkling tensor inventory", e.to_string()))?;
+                    inkling_load_peak = Some(sum(&[inventory.loading_payload_allowance, limits.loader_headroom_bytes])?);
+                    (inventory.resident_payload_allowance, inventory.resident_payload_allowance)
+                },
                 BackendConfig::Gemma4(c) => {
                     let p = c
                         .weight_payload_plan()
@@ -449,6 +466,12 @@ impl Qwen3Backend {
                 &specification.directory.join("tokenizer.json"),
                 &tokenizer_bytes,
             )?;
+            let ordinary_tokenizer=if family==BackendFamily::Inkling {
+                let mut ordinary=tokenizer_value.clone();
+                ordinary["added_tokens"]=serde_json::json!([]);
+                let bytes=serde_json::to_vec(&ordinary).map_err(|e|execution_error("Inkling ordinary tokenizer",e.to_string()))?;
+                Some(Arc::new(tokenizers::Tokenizer::from_bytes(&bytes).map_err(|e|execution_error("Inkling ordinary tokenizer",e.to_string()))?))
+            }else{None};
             let gemma_decoder = matches!(family, BackendFamily::Gemma3 | BackendFamily::Gemma4);
             output::validate_tokenizer_decoder(&tokenizer_value, gemma_decoder)?;
             let tokenizer_pin = specification.files.get("tokenizer.json").ok_or_else(|| {
@@ -660,6 +683,7 @@ impl Qwen3Backend {
                 specification,
                 config,
                 tokenizer,
+                ordinary_tokenizer,
                 special_tokens: Arc::new(specials),
                 byte_decoder: Arc::clone(&inverse),
                 gemma_decoder,
@@ -669,6 +693,7 @@ impl Qwen3Backend {
                 source_bytes,
                 resident_bound,
                 decoded_bound,
+                inkling_load_peak,
                 checksums,
             };
             artifacts.insert(data.specification.id.clone(), data);
@@ -974,6 +999,8 @@ include!("hybrid_loading.rs");
 include!("phi_loading.rs");
 include!("gemma3_loading.rs");
 include!("gemma4_loading.rs");
+include!("inkling_loading.rs");
+include!("inkling_protocol.rs");
 
 impl RuntimeBackend for Qwen3Backend {
     fn supports_json_output(&self) -> bool {
@@ -1021,6 +1048,30 @@ impl RuntimeBackend for Qwen3Backend {
         registry: &Registry,
         projection: crate::api::ProjectedToolRender<'_>,
     ) -> Result<usize, EngineError> {
+        if self.family==BackendFamily::Inkling {
+            let rendered=projection.rendered;
+            let artifact=registry.resolve_profile(rendered.profile_id())?.artifact();
+            let data=self.data(artifact)?;
+            let renderer=rendered.renderer();
+            if rendered.artifact_id()!=artifact.id()
+                || rendered.tokenizer_id()!=data.tokenizer.identity()
+                || rendered.template_hash()!=&data.specification.template_sha256
+                || renderer.implementation!="inkling-tml-v0"
+                || renderer.version!="1;golden=tml-renderers-0.5.0" {
+                return Err(EngineError::invalid_request("Inkling projection","skeleton identity does not match the typed renderer/profile"));
+            }
+            let required_bytes=rendered.text().len().checked_add(projection.additional_rendered_bytes)
+                .ok_or_else(||EngineError::invalid_request("Inkling projection","byte arithmetic overflow"))?;
+            if required_bytes>self.limits.max_rendered_bytes || projection.input_bytes>self.limits.max_input_bytes {
+                return Err(EngineError::invalid_request("Inkling projection","projected input/render byte limit exceeded"));
+            }
+            // The skeleton already frames every empty result using separate
+            // structural IDs. Filling its ordinary body cannot merge across
+            // those IDs; H200k uses at most one token per added UTF-8 byte.
+            // An error changes TEXT to TOOL_ERROR, still one structural ID.
+            return rendered.token_count().checked_add(projection.additional_rendered_bytes)
+                .ok_or_else(||EngineError::invalid_request("Inkling projection","token arithmetic overflow"));
+        }
         let rendered = projection.rendered;
         let artifact = registry.resolve_profile(rendered.profile_id())?.artifact();
         let data = self.data(artifact)?;
@@ -1143,6 +1194,9 @@ impl RuntimeBackend for Qwen3Backend {
         context: ContextSnapshot,
     ) -> EngineFuture<'a, RenderedContext> {
         Box::pin(async move {
+            if self.family == BackendFamily::Inkling {
+                return self.render_inkling(registry, context);
+            }
             let resolved = registry.resolve_profile(context.profile_id())?;
             let data = self.data(resolved.artifact())?;
             let profile = resolved.profile();
@@ -1249,11 +1303,17 @@ impl RuntimeBackend for Qwen3Backend {
                 )?,
                 // Prefill cannot process more tokens than this request
                 // supplies. Keep a one-token allowance for decode work.
-                temporary_bytes: data.config.workspace_bound(
-                    capacity,
-                    chunk_tokens.min(input_tokens.max(1)),
-                    self.limits.max_token_bytes,
-                )?,
+                temporary_bytes: sum(&[
+                    data.config.workspace_bound(
+                        capacity,
+                        chunk_tokens.min(input_tokens.max(1)),
+                        self.limits.max_token_bytes,
+                    )?,
+                    // Runtime token sampling owns one (index, f64 probability)
+                    // per vocabulary entry. Admit it before the worker allocates.
+                    product(as_u64(data.config.vocabulary())?, as_u64(std::mem::size_of::<(usize, f64)>())?)?,
+                    if self.family == BackendFamily::Inkling { self.inkling_parser_scratch_bound()? } else { 0 },
+                ])?,
                 output_bytes: self.planned_output_bytes()?,
                 headroom_bytes: self.limits.execution_headroom_bytes,
                 prefill_chunk_tokens,
@@ -1326,6 +1386,9 @@ impl RuntimeBackend for Qwen3Backend {
         registry: &Registry,
         profile: &ModelProfileId,
     ) -> Result<Box<dyn TextDecoder>, EngineError> {
+        if self.family == BackendFamily::Inkling {
+            return self.inkling_decoder(registry, profile, None);
+        }
         if self.tool_call_parsing {
             return Err(EngineError::unsupported(
                 "admitted parser storage",
@@ -1453,6 +1516,9 @@ impl RuntimeBackend for Qwen3Backend {
         profile: &ModelProfileId,
         allocation: Option<ParserAllocation>,
     ) -> Result<Box<dyn TextDecoder>, EngineError> {
+        if self.family == BackendFamily::Inkling {
+            return self.inkling_decoder(registry, profile, allocation);
+        }
         if self.family.xml_tools() && self.tool_call_parsing {
             return Err(EngineError::invalid_request(
                 "tool schemas",
@@ -1598,6 +1664,7 @@ fn registration_for(
     let ministral = family == BackendFamily::Ministral3;
     let phi = family == BackendFamily::Phi;
     let gemma = family == BackendFamily::Gemma3;
+    let inkling = family == BackendFamily::Inkling;
     let mut representations = vec![
         WeightRepresentation::F32,
         WeightRepresentation::Affine4 {
@@ -1618,6 +1685,7 @@ fn registration_for(
             group_size: NonZeroUsize::new(64).unwrap(),
         }];
     }
+    if inkling {representations=vec![WeightRepresentation::Nvfp4Mxfp8];}
     FamilyRegistration::new(
         // Packed vocabulary lookup and quantized output projection change
         // numerical execution. Old native/disk state must miss this version.
@@ -1634,7 +1702,9 @@ fn registration_for(
             5,
             u32::from(gemma || llama || coder), // Revised KV layouts or single-call tool protocol.
         ),
-        (if coder {
+        (if inkling {
+            &["Inkling2LoopForConditionalGeneration"][..]
+        } else if coder {
             &["Qwen3MoeForCausalLM"][..]
         } else if ministral {
             &["Mistral3ForConditionalGeneration"][..]
@@ -1658,7 +1728,9 @@ fn registration_for(
         .collect(),
         Capabilities {
             task: "text-generation".to_owned(),
-            family: if coder {
+            family: if inkling {
+                "inkling"
+            } else if coder {
                 "qwen3-coder"
             } else if ministral {
                 "ministral3"
@@ -1684,8 +1756,8 @@ fn registration_for(
             context_limit_tokens: context_limit,
             supports_streaming: true,
             supports_incremental_kv: true,
-            supports_prefix_reuse: !gemma && !gemma4,
-            decoding_modes: vec![DecodingCapability::Greedy],
+            supports_prefix_reuse: !gemma && !gemma4 && !inkling,
+            decoding_modes: if inkling {vec![DecodingCapability::Greedy,DecodingCapability::Sampling]}else{vec![DecodingCapability::Greedy]},
         },
     )
 }
@@ -1995,6 +2067,7 @@ mod dense_weight_planning_regressions;
 
 fn family_template(family: BackendFamily, tools: bool) -> &'static str {
     match (family, tools) {
+        (BackendFamily::Inkling, _) => inkling::template::CHAT_TEMPLATE,
         (BackendFamily::Qwen3Coder, false) => QWEN3_CODER_TEXT_TEMPLATE,
         (BackendFamily::Qwen3Coder, true) => QWEN3_CODER_TOOL_TEMPLATE,
         (BackendFamily::Ministral3, false) => MINISTRAL3_TEXT_TEMPLATE,
@@ -2018,6 +2091,9 @@ fn family_template(family: BackendFamily, tools: bool) -> &'static str {
     }
 }
 fn family_cache_mode(family: BackendFamily) -> Result<CacheMode, EngineError> {
+    if family==BackendFamily::Inkling {
+        return Ok(CacheMode{representation:CacheRepresentationId::new("inkling.mlx-bf16.ring-kv-f32-conv.v2")?,kind:CacheKind::Mixed});
+    }
     if family == BackendFamily::Qwen3Coder {
         return Ok(CacheMode {
             representation: CacheRepresentationId::new("qwen3-coder.mlx-f32.full.bhtd.v1")?,

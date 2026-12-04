@@ -175,7 +175,8 @@ fn lazy_eval_and_synchronize() {
     // SAFETY: `res` is a valid out-target; inputs and stream are valid.
     let status = unsafe { sys::mlx_add(&mut res, a.as_raw(), b.as_raw(), stream.as_raw()) };
     assert_eq!(status, 0, "mlx_add failed");
-    let c = Array::from_raw(res).expect("adopt lazy result");
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let c = unsafe { Array::from_raw(res) }.expect("adopt lazy result");
 
     // Lazy: the op result is not available, and the safe accessor
     // refuses to read it.

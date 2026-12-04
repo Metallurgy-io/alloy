@@ -5503,3 +5503,37 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn mlx_version(str_: *mut mlx_string) -> ::std::os::raw::c_int;
 }
+unsafe extern "C" {
+    pub fn mlx_alloy_last_error() -> *const ::std::os::raw::c_char;
+}
+unsafe extern "C" {
+    pub fn mlx_alloy_distributed_is_available(
+        result: *mut bool,
+        backend: *const ::std::os::raw::c_char,
+    ) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
+    pub fn mlx_alloy_vmap(
+        result: *mut mlx_closure,
+        function: mlx_closure,
+        in_axes: *const ::std::os::raw::c_int,
+        in_axes_len: usize,
+        out_axes: *const ::std::os::raw::c_int,
+        out_axes_len: usize,
+    ) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
+    pub fn mlx_fast_scaled_dot_product_attention_windowed(
+        result: *mut mlx_array,
+        queries: mlx_array,
+        keys: mlx_array,
+        values: mlx_array,
+        scale: f32,
+        window_size: ::std::os::raw::c_int,
+        mask_mode: *const ::std::os::raw::c_char,
+        mask: mlx_array,
+        sinks: mlx_array,
+        force_fused: bool,
+        stream: mlx_stream,
+    ) -> ::std::os::raw::c_int;
+}

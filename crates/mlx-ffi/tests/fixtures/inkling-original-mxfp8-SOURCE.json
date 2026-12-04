@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/vllm-project/vllm",
+  "revision": "0c1634b03aa5c6976f098485b0da6050db7c4514",
+  "kernel_source": "vllm/models/inkling2/nvidia/ops/mxfp8.py",
+  "kernel_sha256": "58431169170558babc59b193eecfa94ddc57d4bfd89d02c5fab20698decc7799",
+  "fixture_sha256": "bf136412fd9e9faeda4dbce8b284bf91f25dfe690612b3257f57e80d4a4cdfb7",
+  "script_sha256": "9643bf3da71e32b112ecda155310822881fe32ca1bbe7e30e4e284e66d00cc8e",
+  "torch_version": "2.15.0",
+  "cases": 64,
+  "scope": "Unchanged upstream block body executed through CPU tensor adapter; actual GPU kernel, routing, projections and full model remain unverified"
+}

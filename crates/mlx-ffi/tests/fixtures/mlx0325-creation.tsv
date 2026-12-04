@@ -1,0 +1,247 @@
+# op	dtype	arguments	output_dtype	output_shape	values_or_error
+zeros	float32	-	float32	-	0.0
+zeros	float32	2,3	float32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	float32	0,3	float32	0,3	-
+zeros	float32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	float32	-	float32	-	1.0
+ones	float32	2,3	float32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	float32	0,3	float32	0,3	-
+ones	float32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	float32	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	float32	2,3	float32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+full	float32	0,3	float32	0,3	-
+full	float32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	float32	-	float32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+zeros_like	float32	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	float32	explicit	float32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	float32	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	float32	explicit	float32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	float32	0,5,1	float32	5	0.0,1.0,2.0,3.0,4.0
+arange	float32	5,0,-2	float32	3	5.0,3.0,1.0
+arange	float32	2,0,1	float32	0	-
+arange	float32	0,1,0.2	float32	5	0.0,0.20000000298023224,0.4000000059604645,0.6000000238418579,0.800000011920929
+arange	float32	0,1,0	ERROR	-	[arange] step must be nonzero.
+arange	float32	nan,2,1	ERROR	-	[arange] Cannot compute length.
+arange	float32	0,2,inf	float32	1	0.0
+linspace	float32	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	float32	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	float32	-1,2,0,0	float32	0	-
+linspace	float32	-1,2,0,1	float32	0	-
+linspace	float32	-1,2,1,0	float32	1	-1.0
+linspace	float32	-1,2,1,1	float32	1	-1.0
+linspace	float32	-1,2,5,0	float32	5	-1.0,-0.4000000059604645,0.19999998807907104,0.8000000715255737,1.4000000953674316
+linspace	float32	-1,2,5,1	float32	5	-1.0,-0.25,0.5,1.25,2.0
+eye	float32	2,3,0	float32	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	float32	3,2,1	float32	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	float32	3,2,-1	float32	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	float32	0,3,0	float32	0,3	-
+eye	float32	2,3,99	float32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	float32	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	float32	0	float32	0,0	-
+identity	float32	3	float32	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	float32	-1	ERROR	-	[eye] N and M must be positive integers.
+zeros	float16	-	float16	-	0.0
+zeros	float16	2,3	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	float16	0,3	float16	0,3	-
+zeros	float16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	float16	-	float16	-	1.0
+ones	float16	2,3	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	float16	0,3	float16	0,3	-
+ones	float16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	float16	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	float16	2,3	float16	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+full	float16	0,3	float16	0,3	-
+full	float16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	float16	-	float16	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+zeros_like	float16	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	float16	explicit	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	float16	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	float16	explicit	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	float16	0,5,1	float16	5	0.0,1.0,2.0,3.0,4.0
+arange	float16	5,0,-2	float16	3	5.0,3.0,1.0
+arange	float16	2,0,1	float16	0	-
+arange	float16	0,1,0.2	float16	5	0.0,0.199951171875,0.39990234375,0.599609375,0.7998046875
+arange	float16	0,1,0	ERROR	-	[arange] step must be nonzero.
+arange	float16	nan,2,1	ERROR	-	[arange] Cannot compute length.
+arange	float16	0,2,inf	float16	1	0.0
+linspace	float16	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	float16	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	float16	-1,2,0,0	float16	0	-
+linspace	float16	-1,2,0,1	float16	0	-
+linspace	float16	-1,2,1,0	float16	1	-1.0
+linspace	float16	-1,2,1,1	float16	1	-1.0
+linspace	float16	-1,2,5,0	float16	5	-1.0,-0.39990234375,0.199951171875,0.7998046875,1.400390625
+linspace	float16	-1,2,5,1	float16	5	-1.0,-0.25,0.5,1.25,2.0
+eye	float16	2,3,0	float16	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	float16	3,2,1	float16	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	float16	3,2,-1	float16	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	float16	0,3,0	float16	0,3	-
+eye	float16	2,3,99	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	float16	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	float16	0	float16	0,0	-
+identity	float16	3	float16	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	float16	-1	ERROR	-	[eye] N and M must be positive integers.
+zeros	bfloat16	-	bfloat16	-	0.0
+zeros	bfloat16	2,3	bfloat16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	bfloat16	0,3	bfloat16	0,3	-
+zeros	bfloat16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	bfloat16	-	bfloat16	-	1.0
+ones	bfloat16	2,3	bfloat16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	bfloat16	0,3	bfloat16	0,3	-
+ones	bfloat16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	bfloat16	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	bfloat16	2,3	bfloat16	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+full	bfloat16	0,3	bfloat16	0,3	-
+full	bfloat16	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	bfloat16	-	bfloat16	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+zeros_like	bfloat16	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	bfloat16	explicit	bfloat16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	bfloat16	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	bfloat16	explicit	bfloat16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	bfloat16	0,5,1	bfloat16	5	0.0,1.0,2.0,3.0,4.0
+arange	bfloat16	5,0,-2	bfloat16	3	5.0,3.0,1.0
+arange	bfloat16	2,0,1	bfloat16	0	-
+arange	bfloat16	0,1,0.2	bfloat16	5	0.0,0.2001953125,0.400390625,0.6015625,0.80078125
+arange	bfloat16	0,1,0	ERROR	-	[arange] step must be nonzero.
+arange	bfloat16	nan,2,1	ERROR	-	[arange] Cannot compute length.
+arange	bfloat16	0,2,inf	bfloat16	1	0.0
+linspace	bfloat16	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	bfloat16	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	bfloat16	-1,2,0,0	bfloat16	0	-
+linspace	bfloat16	-1,2,0,1	bfloat16	0	-
+linspace	bfloat16	-1,2,1,0	bfloat16	1	-1.0
+linspace	bfloat16	-1,2,1,1	bfloat16	1	-1.0
+linspace	bfloat16	-1,2,5,0	bfloat16	5	-1.0,-0.400390625,0.2001953125,0.80078125,1.3984375
+linspace	bfloat16	-1,2,5,1	bfloat16	5	-1.0,-0.25,0.5,1.25,2.0
+eye	bfloat16	2,3,0	bfloat16	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	bfloat16	3,2,1	bfloat16	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	bfloat16	3,2,-1	bfloat16	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	bfloat16	0,3,0	bfloat16	0,3	-
+eye	bfloat16	2,3,99	bfloat16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	bfloat16	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	bfloat16	0	bfloat16	0,0	-
+identity	bfloat16	3	bfloat16	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	bfloat16	-1	ERROR	-	[eye] N and M must be positive integers.
+zeros	int32	-	int32	-	0.0
+zeros	int32	2,3	int32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	int32	0,3	int32	0,3	-
+zeros	int32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	int32	-	int32	-	1.0
+ones	int32	2,3	int32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	int32	0,3	int32	0,3	-
+ones	int32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	int32	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	int32	2,3	int32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+full	int32	0,3	int32	0,3	-
+full	int32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	int32	-	int32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+zeros_like	int32	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	int32	explicit	int32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	int32	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	int32	explicit	int32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	int32	0,5,1	int32	5	0.0,1.0,2.0,3.0,4.0
+arange	int32	5,0,-2	int32	3	5.0,3.0,1.0
+arange	int32	2,0,1	int32	0	-
+arange	int32	0,1,0.2	int32	5	0.0,0.0,0.0,0.0,0.0
+arange	int32	0,1,0	ERROR	-	[arange] step must be nonzero.
+arange	int32	nan,2,1	ERROR	-	[arange] Cannot compute length.
+arange	int32	0,2,inf	int32	1	0.0
+linspace	int32	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	int32	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	int32	-1,2,0,0	int32	0	-
+linspace	int32	-1,2,0,1	int32	0	-
+linspace	int32	-1,2,1,0	int32	1	-1.0
+linspace	int32	-1,2,1,1	int32	1	-1.0
+linspace	int32	-1,2,5,0	int32	5	-1.0,0.0,0.0,0.0,1.0
+linspace	int32	-1,2,5,1	int32	5	-1.0,0.0,0.0,1.0,2.0
+eye	int32	2,3,0	int32	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	int32	3,2,1	int32	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	int32	3,2,-1	int32	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	int32	0,3,0	int32	0,3	-
+eye	int32	2,3,99	int32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	int32	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	int32	0	int32	0,0	-
+identity	int32	3	int32	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	int32	-1	ERROR	-	[eye] N and M must be positive integers.
+zeros	uint32	-	uint32	-	0.0
+zeros	uint32	2,3	uint32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	uint32	0,3	uint32	0,3	-
+zeros	uint32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	uint32	-	uint32	-	1.0
+ones	uint32	2,3	uint32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	uint32	0,3	uint32	0,3	-
+ones	uint32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	uint32	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	uint32	2,3	uint32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+full	uint32	0,3	uint32	0,3	-
+full	uint32	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	uint32	-	uint32	2,3	1.0,2.0,3.0,1.0,2.0,3.0
+zeros_like	uint32	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	uint32	explicit	uint32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	uint32	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	uint32	explicit	uint32	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	uint32	0,5,1	uint32	5	0.0,1.0,2.0,3.0,4.0
+arange	uint32	5,0,-2	uint32	3	5.0,3.0,1.0
+arange	uint32	2,0,1	uint32	0	-
+arange	uint32	0,1,0.2	uint32	5	0.0,0.0,0.0,0.0,0.0
+arange	uint32	0,1,0	ERROR	-	[arange] step must be nonzero.
+arange	uint32	nan,2,1	ERROR	-	[arange] Cannot compute length.
+arange	uint32	0,2,inf	uint32	1	0.0
+linspace	uint32	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	uint32	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	uint32	-1,2,0,0	uint32	0	-
+linspace	uint32	-1,2,0,1	uint32	0	-
+linspace	uint32	-1,2,1,0	uint32	1	0.0
+linspace	uint32	-1,2,1,1	uint32	1	0.0
+linspace	uint32	-1,2,5,0	uint32	5	0.0,0.0,0.0,0.0,1.0
+linspace	uint32	-1,2,5,1	uint32	5	0.0,0.0,0.0,1.0,2.0
+eye	uint32	2,3,0	uint32	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	uint32	3,2,1	uint32	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	uint32	3,2,-1	uint32	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	uint32	0,3,0	uint32	0,3	-
+eye	uint32	2,3,99	uint32	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	uint32	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	uint32	0	uint32	0,0	-
+identity	uint32	3	uint32	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	uint32	-1	ERROR	-	[eye] N and M must be positive integers.
+zeros	bool	-	bool	-	0.0
+zeros	bool	2,3	bool	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros	bool	0,3	bool	0,3	-
+zeros	bool	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+ones	bool	-	bool	-	1.0
+ones	bool	2,3	bool	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones	bool	0,3	bool	0,3	-
+ones	bool	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full	bool	-	ERROR	-	Cannot broadcast array of shape (3) into shape ().
+full	bool	2,3	bool	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+full	bool	0,3	bool	0,3	-
+full	bool	-1,3	ERROR	-	[full] Negative dimensions not allowed.
+full_like	bool	-	bool	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+zeros_like	bool	preserve	float16	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+zeros_like	bool	explicit	bool	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+ones_like	bool	preserve	float16	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+ones_like	bool	explicit	bool	2,3	1.0,1.0,1.0,1.0,1.0,1.0
+arange	bool	0,5,1	ERROR	-	bool not supported for arange.
+arange	bool	5,0,-2	ERROR	-	bool not supported for arange.
+arange	bool	2,0,1	ERROR	-	bool not supported for arange.
+arange	bool	0,1,0.2	ERROR	-	bool not supported for arange.
+arange	bool	0,1,0	ERROR	-	bool not supported for arange.
+arange	bool	nan,2,1	ERROR	-	bool not supported for arange.
+arange	bool	0,2,inf	ERROR	-	bool not supported for arange.
+linspace	bool	-1,2,-1,0	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	bool	-1,2,-1,1	ERROR	-	[linspace] number of samples, -1, must be non-negative.
+linspace	bool	-1,2,0,0	bool	0	-
+linspace	bool	-1,2,0,1	bool	0	-
+linspace	bool	-1,2,1,0	bool	1	1.0
+linspace	bool	-1,2,1,1	bool	1	1.0
+linspace	bool	-1,2,5,0	bool	5	1.0,1.0,1.0,1.0,1.0
+linspace	bool	-1,2,5,1	bool	5	1.0,1.0,1.0,1.0,1.0
+eye	bool	2,3,0	bool	2,3	1.0,0.0,0.0,0.0,1.0,0.0
+eye	bool	3,2,1	bool	3,2	0.0,1.0,0.0,0.0,0.0,0.0
+eye	bool	3,2,-1	bool	3,2	0.0,0.0,1.0,0.0,0.0,1.0
+eye	bool	0,3,0	bool	0,3	-
+eye	bool	2,3,99	bool	2,3	0.0,0.0,0.0,0.0,0.0,0.0
+eye	bool	-1,3,0	ERROR	-	[eye] N and M must be positive integers.
+identity	bool	0	bool	0,0	-
+identity	bool	3	bool	3,3	1.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,1.0
+identity	bool	-1	ERROR	-	[eye] N and M must be positive integers.

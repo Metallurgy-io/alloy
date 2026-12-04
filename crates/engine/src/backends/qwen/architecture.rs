@@ -1,6 +1,7 @@
 // Adapter dispatch is separate from the homogeneous decoder's family enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BackendFamily {
+    Inkling,
     Qwen3,
     Qwen3Coder,
     Llama3,
@@ -35,6 +36,7 @@ fn dense_cache_mode(
 }
 
 enum BackendConfig {
+    Inkling(Box<inkling::config::Config>),
     Transformer(Qwen3Config),
     Hybrid(inference_infra::decoder::qwen35::config::Qwen35Config),
     Phi(inference_infra::decoder::phi::PhiConfig),
@@ -44,6 +46,7 @@ enum BackendConfig {
 impl BackendConfig {
     fn vocabulary(&self) -> usize {
         match self {
+            Self::Inkling(c) => c.text_config.unpadded_vocab_size,
             Self::Transformer(c) => c.vocab_size,
             Self::Hybrid(c) => c.vocabulary,
             Self::Phi(c) => c.vocabulary,
@@ -53,6 +56,7 @@ impl BackendConfig {
     }
     fn context(&self) -> usize {
         match self {
+            Self::Inkling(c) => c.text_config.model_max_length,
             Self::Transformer(c) => c.max_context,
             Self::Hybrid(c) => c.context,
             Self::Phi(c) => c.context,
@@ -65,7 +69,11 @@ impl BackendConfig {
             Self::Transformer(c)
                 if c.family == inference_infra::decoder::config::DecoderFamily::Qwen3Moe =>
             {
-                configured.min(if c.tiled_routed_prefill(capacity) { 128 } else { 32 })
+                configured.min(if c.tiled_routed_prefill(capacity) {
+                    128
+                } else {
+                    32
+                })
             }
             Self::Transformer(_) | Self::Phi(_) | Self::Gemma3(_) if capacity > 16_384 => {
                 configured.min(32)
@@ -75,6 +83,9 @@ impl BackendConfig {
     }
     fn cache_bound(&self, capacity: usize, chunk: usize) -> Result<u64, EngineError> {
         match self {
+            Self::Inkling(c) => c
+                .cache_bound(capacity)
+                .map_err(|e| execution_error("plan Inkling cache", e.to_string())),
             Self::Transformer(c) => cache_bound(c, capacity),
             Self::Phi(c) => phi_cache_bound(c, capacity),
             Self::Gemma4(c) => c
@@ -97,6 +108,10 @@ impl BackendConfig {
         token_bytes: usize,
     ) -> Result<u64, EngineError> {
         match self {
+            Self::Inkling(c) => c
+                .sequence_workspace_payload_plan(capacity, chunk)
+                .map(|plan| plan.total_bytes)
+                .map_err(|e| execution_error("plan Inkling sequence workspace", e.to_string())),
             Self::Transformer(c) => workspace_bound(c, capacity, chunk, token_bytes),
             Self::Gemma4(c) => sum(&[
                 c.workspace_bytes(chunk, capacity)
@@ -148,6 +163,13 @@ impl BackendConfig {
     }
     fn largest_upload(&self) -> Result<u64, EngineError> {
         match self {
+            Self::Inkling(c) => product(
+                product(
+                    as_u64(c.text_config.vocab_size)?,
+                    as_u64(c.text_config.hidden_size)?,
+                )?,
+                2,
+            ),
             Self::Transformer(c) => largest_upload_buffer_bound(c),
             Self::Gemma4(c) => c
                 .weight_payload_plan()

@@ -747,6 +747,11 @@ pub enum ReleaseOutcome {
 /// remains connected. No events may follow that terminal event.
 #[derive(Debug)]
 pub enum GenerationEvent {
+    /// Structured reasoning content, separate from the user-facing answer.
+    ThinkingDelta {
+        /// Newly decoded reasoning text. This grants no tool authority.
+        text: String,
+    },
     /// Incrementally detokenized model output.
     TextDelta {
         /// Newly decoded text, not the accumulated response.
@@ -898,6 +903,8 @@ pub enum ExecutionBackend {
 /// host/device f32 storage is reported as `F32`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WeightRepresentation {
+    /// Mixed resident NVFP4 and MXFP8 expert banks with BF16 dense matrices.
+    Nvfp4Mxfp8,
     /// IEEE 754 single-precision storage.
     F32,
     /// IEEE 754 half-precision storage.
@@ -1032,6 +1039,8 @@ impl ToolCallProposal {
 /// rules before publishing a proposal.
 #[derive(Clone, Debug, PartialEq)]
 pub enum GenerationOutputBlock {
+    /// Model reasoning, kept distinct from answer text and tool proposals.
+    Thinking(String),
     /// Assistant text with family control syntax already handled.
     Text(String),
     /// Complete untrusted name/arguments, with no daemon-issued call ID.

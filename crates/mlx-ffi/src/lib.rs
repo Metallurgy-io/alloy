@@ -65,28 +65,58 @@ use bindings as sys;
 
 /// Explicit-stream rotary position encoding and grouped-query attention.
 pub mod attention;
+/// Worker-local execution contexts using MLX defaults or explicit streams.
+pub mod execution;
+pub mod interop;
 /// MLX allocator observations, limits, and explicit cache reclamation.
 pub mod memory;
 /// Explicit-stream MLX operations used by native model implementations.
 pub mod ops;
+/// Owned native automatic-differentiation results and transformation interfaces.
+pub mod transforms;
 
 /// Errors surfaced by the mlx-c C API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
+    /// Shape is invalid, overflows, or does not match the supplied host buffer.
+    InvalidShape,
+    /// A typed data view was requested for a different array dtype.
+    DTypeMismatch,
+    /// A flat borrowed slice requires row-contiguous array storage.
+    NotContiguous,
+    /// An explicitly requested native device is unavailable; no fallback ran.
+    UnavailableDevice {
+        /// Requested native device kind.
+        kind: DeviceType,
+        /// Requested device index.
+        index: c_int,
+    },
     /// A C call returned a non-zero status code.
     Status(c_int),
     /// A constructor or out-parameter returned the empty (null) handle.
     NullHandle,
     /// The array has not been evaluated, so it has no data buffer yet.
     NotEvaluated,
+    /// Arbitrary shapeless graphs require per-application safety guarantees.
+    ShapelessRequiresUnsafeApplication,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::InvalidShape => write!(f, "array shape does not match its host buffer"),
+            Error::DTypeMismatch => write!(f, "array dtype does not match the requested data view"),
+            Error::NotContiguous => write!(f, "array storage is not row-contiguous"),
+            Error::UnavailableDevice { kind, index } => {
+                write!(f, "MLX device {kind:?}:{index} is unavailable")
+            }
             Error::Status(code) => write!(f, "mlx-c call failed with status {code}"),
             Error::NullHandle => write!(f, "mlx-c returned an empty (null) handle"),
             Error::NotEvaluated => write!(f, "array has not been evaluated"),
+            Error::ShapelessRequiresUnsafeApplication => write!(
+                f,
+                "use compile_shapeless and explicitly validate each unsafe application; Rust shape checks do not rerun on native cache hits"
+            ),
         }
     }
 }
@@ -191,10 +221,222 @@ pub struct Array {
     raw: sys::mlx_array,
 }
 
+fn validate_host_shape(elements: usize, shape: &[i32]) -> Result<()> {
+    if shape.len() > c_int::MAX as usize || shape.iter().any(|&d| d < 0) {
+        return Err(Error::InvalidShape);
+    }
+    let expected = shape
+        .iter()
+        .try_fold(1usize, |n, &d| n.checked_mul(d as usize));
+    if expected != Some(elements) {
+        return Err(Error::InvalidShape);
+    }
+    Ok(())
+}
+
+// The pointer adapters below preserve the generated native storage layouts.
+const _: () = {
+    assert!(mem::size_of::<sys::float16_t>() == mem::size_of::<u16>());
+    assert!(mem::align_of::<sys::float16_t>() == mem::align_of::<u16>());
+    assert!(mem::size_of::<sys::mlx_complex64_t>() == mem::size_of::<[f32; 2]>());
+    assert!(mem::align_of::<sys::mlx_complex64_t>() == mem::align_of::<[f32; 2]>());
+    assert!(mem::offset_of!(sys::mlx_complex64_t, re) == 0);
+    assert!(mem::offset_of!(sys::mlx_complex64_t, im) == mem::size_of::<f32>());
+};
+unsafe extern "C" fn f16_bits_data(array: sys::mlx_array) -> *const u16 {
+    // SAFETY: only called after dtype/evaluation/contiguity checks. The
+    // generated native half is repr(transparent) over u16, checked above.
+    unsafe { sys::mlx_array_data_float16(array).cast() }
+}
+unsafe extern "C" fn complex_pairs_data(array: sys::mlx_array) -> *const [f32; 2] {
+    // SAFETY: only called after dtype/evaluation/contiguity checks. The native
+    // interleaved pair size,alignment and component offsets are checked above.
+    unsafe { sys::mlx_array_data_complex64(array).cast() }
+}
+
 impl Array {
+    /// Copy raw Float16 bit patterns. Each u16 is one floating element;
+    /// this preserves bits rather than numerically converting integers.
+    pub fn from_f16_bits(data: &[u16], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: complete native 16-bit storage elements, validated shape;
+        // constructor copies synchronously and retains no host borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Float16 as u32,
+            )
+        };
+        // SAFETY: owned native constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy raw BFloat16 bit patterns. Each u16 is one floating element;
+    /// this preserves bits rather than numerically converting integers.
+    pub fn from_bf16_bits(data: &[u16], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: complete native 16-bit storage elements, validated shape;
+        // constructor copies synchronously and retains no host borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::BFloat16 as u32,
+            )
+        };
+        // SAFETY: owned native constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `bool` elements into native Bool storage.
+    pub fn from_bool_slice(data: &[bool], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete bool elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Bool as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `u8` elements into native Uint8 storage.
+    pub fn from_u8_slice(data: &[u8], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete u8 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Uint8 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `u16` elements into native Uint16 storage.
+    pub fn from_u16_slice(data: &[u16], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete u16 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Uint16 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `u64` elements into native Uint64 storage.
+    pub fn from_u64_slice(data: &[u64], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete u64 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Uint64 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `i8` elements into native Int8 storage.
+    pub fn from_i8_slice(data: &[i8], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete i8 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Int8 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `i16` elements into native Int16 storage.
+    pub fn from_i16_slice(data: &[i16], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete i16 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Int16 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `i32` elements into native Int32 storage.
+    pub fn from_i32_slice(data: &[i32], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete i32 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Int32 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major `i64` elements into native Int64 storage.
+    pub fn from_i64_slice(data: &[i64], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete i64 elements, matching native dtype and
+        // validated shape. Native copies synchronously and retains no borrow.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Int64 as u32,
+            )
+        };
+        // SAFETY: uniquely owned constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
+    /// Copy exact row-major F64 elements without narrowing through F32.
+    pub fn from_f64_slice(data: &[f64], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: readable complete f64 elements, validated shape and native
+        // synchronous copy. No host borrow is retained.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Float64 as u32,
+            )
+        };
+        // SAFETY: uniquely owned native constructor result, checked for null.
+        unsafe { Self::from_raw(raw) }
+    }
     /// New array from a buffer of `f32` elements (copied) with `shape`
     /// (row-major element counts per dimension).
     pub fn from_f32_slice(data: &[f32], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
         // SAFETY: `data`/`shape` are valid for the call and mlx-c copies
         // the buffer synchronously.
         let raw = unsafe {
@@ -205,11 +447,13 @@ impl Array {
                 DType::Float32 as u32,
             )
         };
-        Array::from_raw(raw)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }
     }
 
     /// New array from a buffer of `u32` elements (copied) with `shape`.
     pub fn from_u32_slice(data: &[u32], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
         // SAFETY: `data`/`shape` are valid for the call and mlx-c copies
         // the buffer synchronously.
         let raw = unsafe {
@@ -220,19 +464,51 @@ impl Array {
                 DType::Uint32 as u32,
             )
         };
-        Array::from_raw(raw)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }
+    }
+
+    /// Copy complex64 values from row-major `[real, imaginary]` pairs.
+    /// Shape counts complex elements, rather than individual components.
+    /// The source slice may be released as soon as this constructor returns.
+    pub fn from_complex64_slice(data: &[[f32; 2]], shape: &[i32]) -> Result<Self> {
+        validate_host_shape(data.len(), shape)?;
+        // SAFETY: contiguous real/imaginary f32 pairs have the interleaved
+        // representation required by MLX complex64 (std::complex<float>).
+        // Shape matches the number of complete pairs, and native copies data
+        // synchronously; no Rust borrow is retained by the array.
+        let raw = unsafe {
+            sys::mlx_array_new_data(
+                data.as_ptr().cast(),
+                shape.as_ptr(),
+                shape.len() as c_int,
+                DType::Complex64 as u32,
+            )
+        };
+        // SAFETY: uniquely owned native constructor result, checked for null.
+        unsafe { Array::from_raw(raw) }
     }
 
     /// New scalar `f32` array.
     pub fn from_f32(value: f32) -> Result<Self> {
         // SAFETY: plain constructor call.
         let raw = unsafe { sys::mlx_array_new_float32(value) };
-        Array::from_raw(raw)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }
     }
 
     /// Adopt an owned raw handle (e.g. an op out-parameter result).
-    /// The handle must not be owned by anyone else.
-    pub fn from_raw(raw: sys::mlx_array) -> Result<Self> {
+    ///
+    /// # Safety
+    /// A non-null handle must be valid and uniquely owned by the caller. This
+    /// call transfers that ownership; no other owner may free the same handle.
+    /// A null handle is allowed and returns [`Error::NullHandle`].
+    ///
+    /// ```compile_fail
+    /// let raw = mlx_ffi::bindings::mlx_array { ctx: std::ptr::null_mut() };
+    /// let _ = mlx_ffi::Array::from_raw(raw); // raw adoption requires unsafe
+    /// ```
+    pub unsafe fn from_raw(raw: sys::mlx_array) -> Result<Self> {
         if raw.ctx.is_null() {
             Err(Error::NullHandle)
         } else {
@@ -303,11 +579,97 @@ impl Array {
     /// The borrow is tied to `&self`: the underlying buffer lives as long
     /// as the array handle, and MLX arrays are immutable once evaluated.
     pub fn data_f32(&self) -> Result<&[f32]> {
+        self.contiguous_data(DType::Float32, sys::mlx_array_data_float32)
+    }
+
+    /// Borrow evaluated, row-contiguous F64 storage without numerical conversion.
+    pub fn data_f64(&self) -> Result<&[f64]> {
+        self.contiguous_data(DType::Float64, sys::mlx_array_data_float64)
+    }
+
+    /// Borrow evaluated, row-contiguous unsigned 32-bit integer storage.
+    pub fn data_u32(&self) -> Result<&[u32]> {
+        self.contiguous_data(DType::Uint32, sys::mlx_array_data_uint32)
+    }
+
+    /// Borrow evaluated, row-contiguous signed 32-bit integer storage.
+    pub fn data_i32(&self) -> Result<&[i32]> {
+        self.contiguous_data(DType::Int32, sys::mlx_array_data_int32)
+    }
+
+    /// Borrow evaluated, row-contiguous Boolean storage.
+    pub fn data_bool(&self) -> Result<&[bool]> {
+        self.contiguous_data(DType::Bool, sys::mlx_array_data_bool)
+    }
+
+    /// Borrow evaluated row-contiguous `u8` storage without conversion.
+    pub fn data_u8(&self) -> Result<&[u8]> {
+        self.contiguous_data(DType::Uint8, sys::mlx_array_data_uint8)
+    }
+    /// Borrow evaluated row-contiguous `u16` storage without conversion.
+    pub fn data_u16(&self) -> Result<&[u16]> {
+        self.contiguous_data(DType::Uint16, sys::mlx_array_data_uint16)
+    }
+    /// Borrow evaluated row-contiguous `u64` storage without conversion.
+    pub fn data_u64(&self) -> Result<&[u64]> {
+        self.contiguous_data(DType::Uint64, sys::mlx_array_data_uint64)
+    }
+    /// Borrow evaluated row-contiguous `i8` storage without conversion.
+    pub fn data_i8(&self) -> Result<&[i8]> {
+        self.contiguous_data(DType::Int8, sys::mlx_array_data_int8)
+    }
+    /// Borrow evaluated row-contiguous `i16` storage without conversion.
+    pub fn data_i16(&self) -> Result<&[i16]> {
+        self.contiguous_data(DType::Int16, sys::mlx_array_data_int16)
+    }
+    /// Borrow evaluated row-contiguous `i64` storage without conversion.
+    pub fn data_i64(&self) -> Result<&[i64]> {
+        self.contiguous_data(DType::Int64, sys::mlx_array_data_int64)
+    }
+    /// Borrow evaluated row-contiguous F16 bit patterns without conversion.
+    pub fn data_f16_bits(&self) -> Result<&[u16]> {
+        self.contiguous_data(DType::Float16, f16_bits_data)
+    }
+    /// Borrow evaluated row-contiguous BF16 bit patterns without conversion.
+    pub fn data_bf16_bits(&self) -> Result<&[u16]> {
+        self.contiguous_data(DType::BFloat16, sys::mlx_array_data_bfloat16)
+    }
+    /// Borrow evaluated row-contiguous complex64 as [real,imaginary] pairs.
+    pub fn data_complex64(&self) -> Result<&[[f32; 2]]> {
+        self.contiguous_data(DType::Complex64, complex_pairs_data)
+    }
+    fn contiguous_data<T>(
+        &self,
+        dtype: DType,
+        accessor: unsafe extern "C" fn(sys::mlx_array) -> *const T,
+    ) -> Result<&[T]> {
+        if self.dtype() != dtype {
+            return Err(Error::DTypeMismatch);
+        }
         if !self.is_available()? {
             return Err(Error::NotEvaluated);
         }
-        // SAFETY: valid, available handle.
-        let ptr = unsafe { sys::mlx_array_data_float32(self.raw) };
+        if self.size() == 0 {
+            return Ok(&[]);
+        }
+        let shape = self.shape();
+        // SAFETY: a valid array exposes ndim stride entries for its lifetime.
+        let strides = if shape.is_empty() {
+            &[]
+        } else {
+            // SAFETY: non-scalar valid array has ndim initialized stride entries.
+            unsafe { slice::from_raw_parts(sys::mlx_array_strides(self.raw), shape.len()) }
+        };
+        let mut expected = 1usize;
+        for (&dimension, &stride) in shape.iter().zip(strides).rev() {
+            if dimension > 1 && stride != expected {
+                return Err(Error::NotContiguous);
+            }
+            expected = expected.checked_mul(dimension).ok_or(Error::InvalidShape)?;
+        }
+        // SAFETY: valid, evaluated storage; the private callers pair T with
+        // its matching native dtype/accessor. Row-contiguity was checked.
+        let ptr = unsafe { accessor(self.raw) };
         if ptr.is_null() {
             return Err(Error::NullHandle);
         }
@@ -528,12 +890,21 @@ impl VectorArray {
         let raws: Vec<sys::mlx_array> = arrays.iter().map(|a| a.as_raw()).collect();
         // SAFETY: `raws` is a valid, length-matched buffer of handles.
         let raw = unsafe { sys::mlx_vector_array_new_data(raws.as_ptr(), raws.len()) };
-        VectorArray::from_raw(raw)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { VectorArray::from_raw(raw) }
     }
 
     /// Adopt an owned raw handle (e.g. an op out-parameter result).
-    /// The handle must not be owned by anyone else.
-    pub fn from_raw(raw: sys::mlx_vector_array) -> Result<Self> {
+    ///
+    /// # Safety
+    /// A non-null handle must be a valid, uniquely owned mlx_vector_array.
+    /// Ownership transfers to this wrapper. Null returns [`Error::NullHandle`].
+    ///
+    /// ```compile_fail
+    /// let raw = mlx_ffi::bindings::mlx_vector_array { ctx: std::ptr::null_mut() };
+    /// let _ = mlx_ffi::VectorArray::from_raw(raw);
+    /// ```
+    pub unsafe fn from_raw(raw: sys::mlx_vector_array) -> Result<Self> {
         if raw.ctx.is_null() {
             Err(Error::NullHandle)
         } else {
@@ -560,7 +931,8 @@ impl VectorArray {
         // SAFETY: valid out-target and handle; an out-of-range index is
         // reported through the status return.
         check(unsafe { sys::mlx_vector_array_get(&mut raw, self.raw, idx) })?;
-        Array::from_raw(raw)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }
     }
 
     /// Owned copies of all elements.
@@ -595,7 +967,7 @@ impl Drop for VectorArray {
 }
 
 /// The erased payload type behind [`Closure::wrap_fn`].
-type ClosurePayload = Box<dyn FnMut(&[Array]) -> Vec<Array>>;
+type ClosurePayload = std::cell::RefCell<Box<dyn FnMut(&[Array]) -> Vec<Array>>>;
 
 /// An owned MLX closure (`mlx_closure`), a callable over
 /// vector-of-arrays.
@@ -609,13 +981,14 @@ impl Closure {
     /// The boxed closure is owned by the MLX closure and freed with it
     /// (via the payload destructor). Panics inside `f` are caught at the
     /// FFI boundary and reported as a status error, never unwound into C.
+    /// Reentrant invocation of the same `FnMut` payload returns an error.
     pub fn wrap_fn<F>(f: F) -> Result<Self>
     where
         F: FnMut(&[Array]) -> Vec<Array> + 'static,
     {
         // Double-box: `Box<dyn FnMut>` is a fat pointer, so box it again to
         // get a thin pointer that survives a round trip through `void*`.
-        let payload: Box<ClosurePayload> = Box::new(Box::new(f));
+        let payload: Box<ClosurePayload> = Box::new(std::cell::RefCell::new(Box::new(f)));
 
         // SAFETY: the payload pointer comes from `Box::into_raw` and is
         // released by `payload_dtor`, which mlx-c calls when the closure
@@ -641,23 +1014,43 @@ impl Closure {
         // SAFETY: valid out-target and handles; `input` is borrowed
         // (const by value) and remains owned by the caller.
         check(unsafe { sys::mlx_closure_apply(&mut res, self.raw, input.as_raw()) })?;
-        VectorArray::from_raw(res)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { VectorArray::from_raw(res) }
     }
 
     /// Compile this closure with `mlx_compile` into an optimized
     /// equivalent (SPEC-1: the compiled-decode path's entry point).
-    /// `shapeless = true` compiles without shape specialization.
+    /// Shape specialization preserves callback shape checks by retracing for
+    /// new shapes. `shapeless = true` returns a typed error: use
+    /// [`Closure::compile_shapeless`] for the explicit native safety boundary.
     pub fn compile(&self, shapeless: bool) -> Result<Closure> {
-        let mut res = sys::mlx_closure {
-            ctx: std::ptr::null_mut(),
+        if shapeless {
+            return Err(Error::ShapelessRequiresUnsafeApplication);
+        }
+        self.compile_native(false)
+    }
+
+    /// Compile a native shape-polymorphic graph. Construction is safe, but
+    /// each application must uphold its graph's dynamic shape assumptions.
+    /// Native cache hits bypass the original Rust callback and its validators.
+    pub fn compile_shapeless(&self) -> Result<ShapelessClosure> {
+        self.compile_native(true)
+            .map(|inner| ShapelessClosure { inner })
+    }
+
+    fn compile_native(&self, shapeless: bool) -> Result<Closure> {
+        let mut output = Closure {
+            raw: sys::mlx_closure {
+                ctx: std::ptr::null_mut(),
+            },
         };
         // SAFETY: valid out-target; `self` is borrowed and remains owned
         // by the caller.
-        check(unsafe { sys::mlx_compile(&mut res, self.raw, shapeless) })?;
-        if res.ctx.is_null() {
+        check(unsafe { sys::mlx_compile(&mut output.raw, self.raw, shapeless) })?;
+        if output.raw.ctx.is_null() {
             return Err(Error::NullHandle);
         }
-        Ok(Closure { raw: res })
+        Ok(output)
     }
 
     /// Raw handle.
@@ -666,17 +1059,52 @@ impl Closure {
     }
 }
 
+/// Owned native shapeless compiled callable with explicit application safety.
+/// It cannot be converted into a safely applicable generic [`Closure`].
+pub struct ShapelessClosure {
+    inner: Closure,
+}
+
+impl ShapelessClosure {
+    /// Apply the native shapeless cache without retracing Rust validators.
+    ///
+    /// # Safety
+    /// The caller must ensure every operation in the traced graph is valid
+    /// for these actual input shapes, including captured index bounds,
+    /// slice dimensions, reshapes and custom primitive requirements. Checks
+    /// performed by the original callback on its first shape do not establish
+    /// validity for another shape. The native runtime only keys on rank/dtype.
+    ///
+    /// ```compile_fail
+    /// fn apply(f: &mlx_ffi::ShapelessClosure, input: &mlx_ffi::VectorArray) {
+    ///     let _ = f.apply(input);
+    /// }
+    /// ```
+    pub unsafe fn apply(&self, input: &VectorArray) -> Result<VectorArray> {
+        self.inner.apply(input)
+    }
+}
+
 impl Drop for Closure {
     fn drop(&mut self) {
         // SAFETY: owned handle; frees the Rust payload via its dtor.
-        unsafe { sys::mlx_closure_free(self.raw) };
+        if !self.raw.ctx.is_null() {
+            // SAFETY: this wrapper uniquely owns the non-null native closure.
+            unsafe { sys::mlx_closure_free(self.raw) };
+        }
     }
 }
 
 /// Payload destructor: drops the double-boxed Rust closure.
 unsafe extern "C" fn payload_dtor(payload: *mut c_void) {
     // SAFETY: `payload` was produced by `Box::into_raw` in `wrap_fn`.
-    drop(unsafe { Box::from_raw(payload as *mut ClosurePayload) });
+    // A captured user value may panic in Drop; never unwind through the C++
+    // shared_ptr destructor. The payload allocation is still consumed once.
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: payload was allocated once by wrap_fn and ownership transfers
+        // to this native destructor callback exactly once.
+        drop(unsafe { Box::from_raw(payload as *mut ClosurePayload) });
+    }));
 }
 
 /// Trampoline between mlx-c and a Rust closure.
@@ -691,7 +1119,10 @@ unsafe extern "C" fn trampoline(
     // Unwinding into C is undefined behavior: catch everything.
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<sys::mlx_vector_array> {
         // SAFETY: `payload` came from `wrap_fn`'s `Box::into_raw`.
-        let f = unsafe { &mut *(payload as *mut ClosurePayload) };
+        let cell = unsafe { &*(payload as *const ClosurePayload) };
+        // Shared Rust access to Closure::apply may reenter through a captured
+        // handle. Refuse that call before creating a second mutable F borrow.
+        let mut f = cell.try_borrow_mut().map_err(|_| Error::Status(1))?;
 
         // Borrowed input: wrap it, read it, then `forget` the wrapper so
         // `Drop` never frees a vector the caller still owns.

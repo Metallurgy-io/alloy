@@ -1,0 +1,11 @@
+{
+  "mlx_version": "0.32.5",
+  "cases": 52,
+  "fixture_sha256": "00469db8d07b3f2fee8e1e04bc0449198081cb381be9b90eefc01ced55d6c080",
+  "generator_sha256": "e5e451f13200c83880bbcc40a7488463ec88f99a841c250034458e4e52e9c6ea",
+  "scope": "26selected F64 operation contracts per available CPU/Metal backend; explicit refusals and native no-op/view behavior. Not blanket backend or full F64 qualification.",
+  "tolerance": {
+    "absolute": 2e-14,
+    "relative": 2e-13
+  }
+}

@@ -320,7 +320,7 @@ impl<E: Engine> Supervisor<E> {
                     Instant::now() + TURN_TIMEOUT
                 },
             )? {
-                if matches!(&event, GenerationEvent::TextDelta { .. }) {
+                if matches!(&event, GenerationEvent::TextDelta { .. } | GenerationEvent::ThinkingDelta { .. }) {
                     first_token_pending = false;
                 }
                 // The text-only supervisor must not forward tool proposals to
@@ -338,6 +338,7 @@ impl<E: Engine> Supervisor<E> {
                 on_event(&event)?;
                 match event {
                     GenerationEvent::TextDelta { text } => assistant.push_str(&text),
+                    GenerationEvent::ThinkingDelta { .. } => {},
                     GenerationEvent::GenerationCompleted { .. } => {
                         completed = true;
                         break;

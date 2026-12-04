@@ -1,0 +1,60 @@
+# MLX 0.32.5 compatibility boundary
+
+The vendored MLX core is pinned in `PINS.md` to version 0.32.5, commit
+`cfc675e9e59cb6ee29a647cf8fe87ef844eff879`. mlx-c remains the unchanged 0.8.0
+export. Its own dependency declaration does not establish compatibility with
+this newer core. The crate builds these adaptations reproducibly in Cargo
+`OUT_DIR` without editing vendored sources:
+
+1. `generator.rs` adds `window_size=-1` to the legacy attention forwarding call.
+   `bridge.h` exposes the additional windowed ABI. Legacy F32 helpers retain
+   their contracts; dtype-general attention exposes masks, sinks, window,
+   scale and the native fused requirement.
+2. The generated default mlx-c error handler records the diagnostic in shared
+   thread-local storage and returns. C wrappers then return their error status
+   instead of terminating the host process. Explicit raw error-handler overrides
+   remain available and retain their caller-defined behavior.
+3. Generated mlx-c translation units forward exception messages as `"%s"` data
+   to the printf-style error API. Filenames or compiler diagnostics containing
+   `%s` or `%n` survive literally, without consuming nonexistent arguments.
+   The attention adaptation receives the same transformation.
+4. `mlx_alloy_vmap` exposes the public native vector-of-arrays transformation.
+   mlx-c 0.8.0 only exposes its internal trace/replace pieces. The supplemental
+   callable copies the axis metadata and retains the source callback. Before
+   every application it rejects input axes outside `[-1, rank)`, where `-1`
+   means unmapped. Native 0.32.5's trace otherwise permits `axis == rank` before
+   an unchecked shape access. Other shape, dtype and vmap rules remain native.
+
+The supplemental error accessor returns borrowed thread-local storage. Rust
+copies it before another native operation. Successful supplemental operations
+clear that thread's error; successful legacy operations do not.
+
+Generators reject unrecognized attention signatures, default-handler bodies and
+exception-forwarding forms. CMake substitutes the generated source files and
+adds the supplemental implementation. Native dependencies remain local through
+the existing disconnected FetchContent configuration.
+
+`scripts/bindgen_check.sh --test` uses the pinned bindgen/Clang builder to compare
+checked-in bindings with regeneration and compare two regenerations. Its input
+copy excludes `.local-runner`; scratch defaults outside the checkout under
+`~/.codex/artifacts/alloy/bindgen`.
+
+Run the pin check, raw-binding inventory check and native adapter/error tests
+after changing this boundary. Their passing results establish those checks,
+not complete safe API coverage, model qualification or performance. The wider
+method inventory comes from `scripts/mlx_api_inventory.py`; partial semantic,
+shape/dtype and transformation coverage stays explicit in that matrix.
+
+Safe indexing uses owned range-proven indices because native gather kernels
+assume valid indices. Arbitrary integer arrays are checked with native
+comparisons and a reduced Boolean observation; native argsort-produced indices
+can stay lazy. Static slice metadata is checked before native zero-stride
+division or signed dimension overflow.
+
+Generic Rust callback shape checks are not rerun by a native shapeless cache.
+`Closure::compile(false)` remains safely shape-specialized; new shapes retrace.
+`Closure::compile(true)` returns `ShapelessRequiresUnsafeApplication` and points
+to `compile_shapeless()`. Its owned `ShapelessClosure` requires an unsafe
+application with explicit dynamic graph-shape guarantees. This preserves the
+native feature without treating a first-shape index proof as valid for every
+subsequent shape. General safe shape-polymorphic constraints remain open.

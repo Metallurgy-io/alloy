@@ -1,0 +1,12 @@
+{
+  "architecture_sha256": "6c2ea1859c77b8f255facaaa1ede45dc9d77ab4573a0fcc89c96f8b033eaddb5",
+  "torch_version": "2.15.0",
+  "script_sha256": "183ad2bcd0fa81da90146a98590169ebe39aeaf1ca4e901ded0b88ed27c7130f",
+  "fixture_sha256": "a6724dc7d65643101ef57f11add449e983b6799e7f3a666e731c715b0b87714a",
+  "cases": 72,
+  "atol": 1e-05,
+  "rtol": 0.016,
+  "state_comparison": "exact copied F32 values",
+  "contract": "Original static/dynamic short-convolution modules and DynamicCache;explicit BF16 output cast",
+  "scope": "Synthetic components;not trained-model or complete sequence qualification"
+}

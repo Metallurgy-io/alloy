@@ -88,6 +88,9 @@ fn loading_peak_bound(
     data: &ArtifactData,
     limits: &Qwen3BackendLimits,
 ) -> Result<u64, EngineError> {
+    if let Some(peak) = data.inkling_load_peak {
+        return Ok(peak);
+    }
     let host_limit = sum(&[data.decoded_bound, limits.loader_headroom_bytes])?;
     let workspace = qwen3::loader::streaming_workspace_bound(as_usize(data.source_bytes)?)
         .map_err(|error| model_error(error, "plan streaming Qwen loader"))?;

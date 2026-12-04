@@ -238,11 +238,12 @@ fn phi_engine_native_cache_lifecycle() {
         assert!(cache.kv_block_spec().is_some());
         let prompt = [3, 41, 7, 120];
         let first = model.prefill(&prompt, cache.as_mut(), &control).unwrap();
-        assert_eq!(first.logits().values().len(), 128);
+        assert_eq!(first.logits().host_values().unwrap().len(), 128);
         let decoded = model
             .decode(19, cache.as_mut(), &control)
             .unwrap()
-            .values()
+            .host_values()
+            .unwrap()
             .to_vec();
         assert_eq!(cache.len(), 5);
         assert!(cache.memory_usage().unwrap().used_bytes() > 0);
@@ -250,13 +251,18 @@ fn phi_engine_native_cache_lifecycle() {
         assert_eq!(cache.len(), 4);
         assert_eq!(
             decoded,
-            model.decode(19, cache.as_mut(), &control).unwrap().values()
+            model
+                .decode(19, cache.as_mut(), &control)
+                .unwrap()
+                .host_values()
+                .unwrap()
         );
         let block = cache.export_kv_block(0, cache.len()).unwrap();
         let continued = model
             .decode(13, cache.as_mut(), &control)
             .unwrap()
-            .values()
+            .host_values()
+            .unwrap()
             .to_vec();
         let mut second_load = load(&backend, &registry, &control);
         let second = second_load.autoregressive().unwrap();
@@ -267,27 +273,36 @@ fn phi_engine_native_cache_lifecycle() {
             second
                 .decode(13, restored.as_mut(), &control)
                 .unwrap()
-                .values()
+                .host_values()
+                .unwrap()
         );
         cache.reset().unwrap();
         assert_eq!(cache.len(), 0);
         let rebuilt = model.prefill(&prompt, cache.as_mut(), &control).unwrap();
-        assert_eq!(first.logits().values(), rebuilt.logits().values());
+        assert_eq!(
+            first.logits().host_values().unwrap(),
+            rebuilt.logits().host_values().unwrap()
+        );
         assert_eq!(
             decoded,
-            model.decode(19, cache.as_mut(), &control).unwrap().values()
+            model
+                .decode(19, cache.as_mut(), &control)
+                .unwrap()
+                .host_values()
+                .unwrap()
         );
         cache.reset().unwrap();
         let edited = [7, 41, 7];
         let changed = model.prefill(&edited, cache.as_mut(), &control).unwrap();
         let mut cold = model.allocate_cache(&plan.cache, &control).unwrap();
         assert_eq!(
-            changed.logits().values(),
+            changed.logits().host_values().unwrap(),
             model
                 .prefill(&edited, cold.as_mut(), &control)
                 .unwrap()
                 .logits()
-                .values()
+                .host_values()
+                .unwrap()
         );
     }
 }

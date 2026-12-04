@@ -1,0 +1,13 @@
+{
+  "scope": "Original NVFP4 MoE down input regression: physical layer9 second application, first synthetic cached token. Independent unchanged pinned vLLM CPU reference. Not trained checkpoint qualification.",
+  "vllm_revision": "0c1634b03aa5c6976f098485b0da6050db7c4514",
+  "reference_logits_sha256": "2b46eb36e802dd9af0a9559f22b36becbdf59e0ec9897bd98c6d46b3e58d6348",
+  "trace_sha256": "2f8530071b8b978bab8e196ab79605a1de70eb7a736c01671b5f428b7b66c194",
+  "generator_sha256": "8027e3197d7f14a437396bb1c9130d74a5bcd4183ced9f772664b84902910abf",
+  "tsv_sha256": "56e1a17791ced9a913792d9ad80f4e1ea988948e5eab7ccfa06ac3b20d34e44b",
+  "columns": [
+    "unquantized_bf16_input",
+    "original_f32_decoded_activation"
+  ],
+  "assertion": "exact F32 equality; preserves original block decode multiplied by separately rounded amax/1536"
+}

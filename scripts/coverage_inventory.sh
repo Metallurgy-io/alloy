@@ -78,20 +78,22 @@ generate() {
   if [ -f "$DIGEST_FILE" ]; then
     digest="$(tr -d '[:space:]' < "$DIGEST_FILE")"
   fi
-  perl - "$HEADERS_DIR" "$BINDINGS" "$digest" <<'PERL'
+  perl - "$HEADERS_DIR" "$BINDINGS" "$digest" "${INVENTORY_SUPPLEMENTAL_HEADER-$REPO_ROOT/crates/mlx-ffi/native/bridge.h}" <<'PERL'
 use strict;
 use warnings;
 
-my ($hdir, $bindings, $digest) = @ARGV;
+my ($hdir, $bindings, $digest, $supplemental) = @ARGV;
 
 opendir(my $dh, $hdir) or die "cannot open $hdir: $!\n";
 my @headers = sort grep { /\.h$/ && -f "$hdir/$_" } readdir $dh;
 closedir $dh;
+push @headers, $supplemental if $supplemental && -f $supplemental;
 
 # "kind\0name" => [first header, conditional?]
 my %hdr;
 for my $h (@headers) {
-    open my $fh, '<', "$hdir/$h" or die "cannot read $hdir/$h: $!\n";
+    my $path = $h =~ m{^/} ? $h : "$hdir/$h";
+    open my $fh, '<', $path or die "cannot read $hdir/$h: $!\n";
     my $src = do { local $/; <$fh> };
     close $fh;
 
@@ -123,7 +125,7 @@ for my $h (@headers) {
             if (exists $hdr{$key}) {
                 $hdr{$key}[1] = 0 unless $cond;   # any unconditional decl wins
             } else {
-                $hdr{$key} = [$h, $cond];
+                $hdr{$key} = [$h =~ m{^/} ? "alloy/bridge.h" : $h, $cond];
             }
         }
     }

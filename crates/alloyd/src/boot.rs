@@ -89,6 +89,7 @@ impl BootRequest {
                 | "qwen3.5-0.8b-4bit"
                 | "qwen3.5-9b-4bit"
                 | "qwen3.8-27b-4bit"
+                | "inkling-2-mini"
         ) {
             return Err(RpcError::invalid_params(format!(
                 "unsupported native profile {}",
@@ -146,6 +147,7 @@ pub fn boot_qwen3_with_context_limit(
     ) || is_ministral_profile(&request.profile_id)
         || is_hybrid_profile(&request.profile_id)
         || is_gemma_profile(&request.profile_id)
+        || request.profile_id == "inkling-2-mini"
     {
         return Err(RpcError::invalid_params(format!(
             "{} is not qualified for production: native agent conformance has not passed",
@@ -235,6 +237,7 @@ fn prepare_native_profile(
         )));
     }
 
+    let inkling = request.profile_id == "inkling-2-mini";
     let llama = request.profile_id.starts_with("llama-");
     let ministral = is_ministral_profile(&request.profile_id);
     let coder = request.profile_id == "qwen3-coder-30b-a3b-instruct-4bit";
@@ -256,7 +259,9 @@ fn prepare_native_profile(
         directory: request.artifact_dir.clone(),
         files,
         template_sha256: Sha256::digest(
-            if ministral {
+            if inkling {
+                inkling::template::CHAT_TEMPLATE
+            } else if ministral {
                 engine::backends::qwen::MINISTRAL3_TEXT_TEMPLATE
             } else if gemma4 {
                 engine::backends::qwen::GEMMA4_TEXT_TEMPLATE
@@ -286,7 +291,12 @@ fn prepare_native_profile(
         .map_err(|error| RpcError::internal(format!("read config.json: {error}")))?;
     let config: Value = serde_json::from_slice(&config_bytes)
         .map_err(|error| RpcError::internal(format!("parse config.json: {error}")))?;
-    let context_limit = if ministral {
+    let context_limit = if inkling {
+        inkling::config::Config::from_json(&config_bytes)
+            .map_err(|error| RpcError::invalid_params(format!("Inkling configuration: {error}")))?
+            .text_config
+            .model_max_length
+    } else if ministral {
         inference_infra::decoder::ministral3::MinistralConfig::from_json(&config)
             .map_err(|e| RpcError::invalid_params(e.to_string()))?
             .context
@@ -305,7 +315,12 @@ fn prepare_native_profile(
             .unwrap_or(40_960) as usize
     };
 
-    let profile_context_limit = context_override.unwrap_or(context_limit);
+    // A diagnostic starting point only; production remains qualification-gated.
+    let profile_context_limit = context_override.unwrap_or(if inkling {
+        context_limit.min(2048)
+    } else {
+        context_limit
+    });
     if profile_context_limit == 0 || profile_context_limit > context_limit {
         return Err(RpcError::invalid_params(
             "profile context limit exceeds model context",
@@ -317,7 +332,7 @@ fn prepare_native_profile(
         max_config_bytes: 8 * 1024 * 1024,
         max_tokenizer_bytes: if gemma {
             40 * 1024 * 1024
-        } else if smollm || hybrid || ministral {
+        } else if smollm || hybrid || ministral || inkling {
             32 * 1024 * 1024
         } else {
             16 * 1024 * 1024
@@ -334,7 +349,7 @@ fn prepare_native_profile(
         prefill_chunk_tokens: NonZeroUsize::new(if coder {
             // Short requests retain their 32-token limit in the backend plan.
             128
-        } else if hybrid || gemma {
+        } else if hybrid || gemma || inkling {
             32
         } else if request.tools_enabled || llama || smollm || phi || ministral {
             64
@@ -354,7 +369,9 @@ fn prepare_native_profile(
         Qwen3Execution::MlxCpu
     };
 
-    let backend = (if ministral {
+    let backend = (if inkling {
+        Qwen3Backend::new_inkling(vec![specification], limits, execution)
+    } else if ministral {
         Qwen3Backend::new_ministral3(vec![specification], limits, execution)
     } else if gemma4 {
         Qwen3Backend::new_gemma4(vec![specification], limits, execution)
@@ -571,7 +588,8 @@ fn is_gemma_profile(profile: &str) -> bool {
 }
 
 fn is_frozen_profile(profile: &str) -> bool {
-    profile.starts_with("llama-")
+    profile == "inkling-2-mini"
+        || profile.starts_with("llama-")
         || matches!(
             profile,
             "smollm3-3b-4bit"
@@ -626,6 +644,9 @@ fn load_expected_hashes(
     profile_id: &str,
 ) -> Result<BTreeMap<String, String>, RpcError> {
     let frozen: Option<&[u8]> = match profile_id {
+        "inkling-2-mini" => Some(include_bytes!(
+            "../../families/inkling/fixture/profile.json"
+        )),
         "qwen3-14b-4bit" => Some(include_bytes!(
             "../../families/qwen3/fixture/affine4_14b_profile.json"
         )),
@@ -946,6 +967,33 @@ mod qualification_boot_tests {
         for file in files {
             assert_eq!(pins[file["path"].as_str().unwrap()], file["sha256"]);
         }
+    }
+
+    #[test]
+    fn inkling_pins_original_snapshot_and_refuses_unqualified_production() {
+        let pins =
+            load_expected_hashes(Some(Path::new("/ignored/untrusted")), "inkling-2-mini").unwrap();
+        assert!(is_frozen_profile("inkling-2-mini"));
+        assert_eq!(pins.len(), 11);
+        assert_eq!(
+            pins["model-00001-of-00001.safetensors"],
+            "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
+        );
+        assert_eq!(
+            pins["tokenizer.json"],
+            "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6"
+        );
+        let metadata: Value = serde_json::from_slice(include_bytes!(
+            "../../families/inkling/fixture/profile.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            metadata["renderer"]["template_sha256"],
+            hex_encode(&Sha256::digest(inkling::template::CHAT_TEMPLATE.as_bytes()).into())
+        );
+        assert_eq!(metadata["artifact"]["representation"], "Nvfp4Mxfp8");
+        assert_eq!(metadata["qualification"]["status"], "unqualified");
+        assert_unqualified_production_refused("inkling-2-mini");
     }
 
     #[test]

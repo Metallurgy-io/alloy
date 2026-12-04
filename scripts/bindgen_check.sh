@@ -73,8 +73,9 @@ if [ "$MODE" = "--check" ] || [ "$MODE" = "--test" ]; then
 fi
 
 # Use a unique directory to avoid deleting another invocation's scratch files.
-mkdir -p "$REPO_ROOT/target"
-WORK="$(mktemp -d "$REPO_ROOT/target/bindgen-check.XXXXXX")"
+WORK_ROOT="${ALLOY_BINDGEN_WORK_ROOT:-$HOME/.codex/artifacts/alloy/bindgen}"
+mkdir -p "$WORK_ROOT"
+WORK="$(mktemp -d "$WORK_ROOT/bindgen-check.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 build_image() {
@@ -109,6 +110,7 @@ mkdir -p /work
 tar -C /src \
   --exclude=./target \
   --exclude=./.git \
+  --exclude=./.local-runner \
   -cf - . \
   | tar -C /work -xf -
 
