@@ -134,10 +134,16 @@ impl TensorOps<'_> {
     }
     pub fn norm(&self, a: &Array, weight: Option<&Array>, eps: f32) -> Result<Array> {
         let x = self.f32(a)?;
+        if self.is_original() {
+            return if let Some(weight) = weight {
+                Ok(ops::rms_norm(&x, &self.f32(weight)?, eps, self.0)?)
+            } else {
+                Ok(ops::rms_norm_unweighted(&x, eps, self.0)?)
+            };
+        }
         let var = self.mean(&self.mul(&x, &x)?, -1, true)?;
-        // The pinned CPU Transformers reference evaluates FP32 rsqrt as
-        // reciprocal(sqrt(x)). Metal rsqrt uses a different rounding at a
-        // BF16 midpoint; preserve the reference's two FP32 roundings.
+        // Preserve the historical diagnostic contract's explicit F32 sqrt
+        // and division roundings. Original inference delegates RMS to MLX.
         let inv = self.div(
             &self.scalar(1.)?,
             &self.sqrt(&self.add(&var, &self.scalar(eps)?)?)?,

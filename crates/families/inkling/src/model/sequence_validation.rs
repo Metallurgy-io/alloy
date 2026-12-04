@@ -46,7 +46,9 @@ struct ErrorMetrics {
     tensors: usize,
     differing_values: usize,
     audit_only: bool,
+    capture_actual_states: bool,
     audit_tensors: Vec<StateTensorErrors>,
+    actual_state_tensors: Vec<ActualStateTensor>,
 }
 #[derive(serde::Serialize)]
 struct StateTensorErrors {
@@ -54,7 +56,86 @@ struct StateTensorErrors {
     absolute_errors: Vec<f32>,
     relative_errors: Vec<f32>,
 }
+/// Optional diagnostic snapshots preserve signs and exact F32 bit patterns.
+/// KV snapshots include the entire native ring backing (including unused zero
+/// rows), rather than only the original reference's shorter required history.
+#[derive(serde::Serialize)]
+struct ActualStateTensor {
+    label: String,
+    shape: Vec<usize>,
+    source_dtype: String,
+    materialized_dtype: &'static str,
+    layout: &'static str,
+    values: Vec<f32>,
+    f32_bits: Vec<u32>,
+    reference_comparison: ReferenceStateComparison,
+}
+#[derive(serde::Serialize)]
+struct ReferenceStateComparison {
+    shape: Vec<usize>,
+    source_dtype: String,
+    layout: &'static str,
+    actual_values: Vec<f32>,
+    actual_f32_bits: Vec<u32>,
+    reference_values: Vec<f32>,
+    reference_f32_bits: Vec<u32>,
+}
+impl ReferenceStateComparison {
+    fn new(
+        shape: Vec<usize>,
+        dtype: &str,
+        layout: &'static str,
+        actual: &[f32],
+        reference: &[f32],
+    ) -> Self {
+        assert_eq!(actual.len(), reference.len());
+        assert_eq!(shape.iter().product::<usize>(), actual.len());
+        Self {
+            shape,
+            source_dtype: dtype.to_owned(),
+            layout,
+            actual_values: actual.to_vec(),
+            actual_f32_bits: actual.iter().map(|value| value.to_bits()).collect(),
+            reference_values: reference.to_vec(),
+            reference_f32_bits: reference.iter().map(|value| value.to_bits()).collect(),
+        }
+    }
+}
 impl ErrorMetrics {
+    #[allow(clippy::too_many_arguments)]
+    fn record_actual_state(
+        &mut self,
+        label: &str,
+        shape: &[usize],
+        dtype: DType,
+        layout: &'static str,
+        values: Vec<f32>,
+        reference_comparison: ReferenceStateComparison,
+    ) {
+        if !self.capture_actual_states {
+            return;
+        }
+        assert_eq!(
+            shape.iter().product::<usize>(),
+            values.len(),
+            "{label}: snapshot shape"
+        );
+        assert!(
+            values.iter().all(|value| value.is_finite()),
+            "{label}: nonfinite snapshot"
+        );
+        self.actual_state_tensors.push(ActualStateTensor {
+            label: label.to_owned(),
+            shape: shape.to_vec(),
+            source_dtype: format!("{dtype:?}"),
+            materialized_dtype: "Float32",
+            layout,
+            f32_bits: values.iter().map(|value| value.to_bits()).collect(),
+            values,
+            reference_comparison,
+        });
+    }
+
     fn compare(&mut self, actual: &[f32], expected: &[f32], label: &str) {
         assert_eq!(actual.len(), expected.len(), "{label}: number of values");
         let mut absolute = 0f32;
@@ -210,6 +291,21 @@ fn compare_kv(
         reference.shape.iter().product::<usize>()
     );
     metrics.compare(&actual, &reference.values, label);
+    if metrics.capture_actual_states {
+        let backing = mlx_ffi::ops::to_vec_f32(&op.f32(storage)?, op.0)?;
+        metrics.record_actual_state(
+            label,
+            &storage.shape(),
+            storage.dtype(),
+            "physical ring [capacity,heads,width]; row index is absolute token position modulo capacity; unused rows retained",
+            backing,
+            ReferenceStateComparison::new(
+                reference.shape.clone(), &reference.dtype,
+                "original future-required chronological [batch=1,heads,retained,width]",
+                &actual, &reference.values,
+            ),
+        );
+    }
     Ok(())
 }
 
@@ -292,7 +388,25 @@ fn compare_cache(
                 }
             }
             let values = mlx_ffi::ops::to_vec_f32(actual, op.0)?;
-            metrics.compare(&values, &tail, &format!("{base} convolution={slot}"));
+            let label = format!("{base} convolution={slot}");
+            metrics.compare(&values, &tail, &label);
+            if metrics.capture_actual_states {
+                let comparison = ReferenceStateComparison::new(
+                    actual.shape(),
+                    &expected.dtype,
+                    "original K-row channel-major cache trimmed/transposed to future-required [kernel-1,channels]",
+                    &values,
+                    &tail,
+                );
+                metrics.record_actual_state(
+                    &label,
+                    &actual.shape(),
+                    actual.dtype(),
+                    "oldest-to-newest future-required history [kernel-1,channels]",
+                    values,
+                    comparison,
+                );
+            }
         }
     }
     Ok(())
@@ -313,6 +427,14 @@ fn full_incremental_and_chunked_frozen_logits_with_cache_error_audit() -> Result
 }
 
 fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
+    // Additional evidence only: neither this switch nor snapshot equality
+    // changes the existing frozen original-reference acceptance thresholds.
+    let capture_actual_states = match std::env::var("ALLOY_INKLING_SEQUENCE_CAPTURE_ACTUAL_STATE") {
+        Ok(value) if value == "1" => !strict_cache,
+        Ok(value) if value == "0" => false,
+        Err(std::env::VarError::NotPresent) => false,
+        _ => return Err("ALLOY_INKLING_SEQUENCE_CAPTURE_ACTUAL_STATE must be 0 or 1".into()),
+    };
     let root = std::path::PathBuf::from(std::env::var("ALLOY_INKLING_SEQUENCE_REFERENCE_ROOT")?);
     let calibration: serde_json::Value = serde_json::from_slice(&std::fs::read(
         root.join("sequence-mode-reference-calibration.json"),
@@ -444,6 +566,7 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
             let mut logit_metrics = ErrorMetrics::default();
             let mut state_metrics = ErrorMetrics {
                 audit_only: !strict_cache,
+                capture_actual_states,
                 ..ErrorMetrics::default()
             };
             let mut boundary = 0;
@@ -585,7 +708,15 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
                 let path = directory.join(format!("{kind:?}-{mode}-{stamp}.json"));
                 let audit = serde_json::json!({
                     "status": "STATE NUMERICAL QUALIFICATION OPEN",
-                    "policy": "No separate frozen state numerical policy exists; errors are measured without state pass/fail thresholds. Frozen logits gates remain enforced.",
+                    "strict_state_diagnostic": {
+                        "absolute_error_exclusive": ABSOLUTE,
+                        "pointwise_relative_error_exclusive": RELATIVE,
+                        "absolute_pass": state_metrics.maximum_absolute < ABSOLUTE,
+                        "pointwise_relative_pass": state_metrics.maximum_relative < RELATIVE,
+                        "overall_pass": state_metrics.maximum_absolute < ABSOLUTE && state_metrics.maximum_relative < RELATIVE,
+                        "policy_status": "Existing conservative strict diagnostic thresholds retained unchanged; no separate independently frozen state policy is asserted. Audit does not turn unmet strict checks into a pass.",
+                    },
+                    "policy": "Existing conservative strict state diagnostic failures are reported nonfatally in this audit and remain unmet where indicated; no separate independently frozen state policy is asserted. Frozen logits gates remain enforced unchanged.",
                     "backend": format!("{kind:?}"), "mode": mode,
                     "snapshots": snapshots, "applications": 48,
                     "state_tensors": state_metrics.tensors, "state_values": state_metrics.values,
@@ -593,6 +724,9 @@ fn run_frozen_sequence_validation(strict_cache: bool) -> Result<()> {
                     "maximum_absolute": state_metrics.maximum_absolute,
                     "maximum_pointwise_relative": state_metrics.maximum_relative,
                     "state_errors": state_metrics.audit_tensors,
+                    "actual_state_values_captured": capture_actual_states,
+                    "actual_state_layout_note": "Optional diagnostic snapshots preserve the complete native physical KV ring backing and K-1 convolution history; F32 materializations include exact bit patterns. No new pass/fail policy.",
+                    "actual_state_tensors": state_metrics.actual_state_tensors,
                 });
                 std::fs::write(&path, serde_json::to_vec_pretty(&audit)?)?;
                 eprintln!(

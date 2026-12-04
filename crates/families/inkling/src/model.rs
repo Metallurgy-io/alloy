@@ -847,11 +847,12 @@ impl Model {
         let inputs = if i == 0 {
             vec![x.clone()]
         } else {
-            retrieve(
+            retrieve_impl(
                 self.w(&format!("{p}.attention_input.query"))?,
                 blocks,
                 x,
                 op,
+                Some((self, &format!("{p}.attention_input"))),
             )?
         };
         for input in &inputs {
@@ -879,16 +880,20 @@ impl Model {
             Some(self.w(&format!("{p}.{}", names[0]))?),
             c.rms_norm_eps,
         )?)?;
-        k = op.bf16(&op.norm(
+        let k_normalized = op.norm(
             &k,
             Some(self.w(&format!("{p}.{}", names[1]))?),
             c.rms_norm_eps,
-        )?)?;
-        v = op.bf16(&op.norm(
+        )?;
+        self.component(&format!("{p}.k_input_layernorm.raw"), &k_normalized, op)?;
+        k = op.bf16(&k_normalized)?;
+        let v_normalized = op.norm(
             &v,
             Some(self.w(&format!("{p}.{}", names[2]))?),
             c.rms_norm_eps,
-        )?)?;
+        )?;
+        self.component(&format!("{p}.v_input_layernorm.raw"), &v_normalized, op)?;
+        v = op.bf16(&v_normalized)?;
         self.component(
             &format!(
                 "{p}.{}",
@@ -976,7 +981,9 @@ impl Model {
         message: &Array,
         op: &TensorOps<'_>,
     ) -> Result<Array> {
-        message_gate_impl(
+        self.component(&format!("{p}.input"), x, op)?;
+        self.component(&format!("{p}.message"), message, op)?;
+        let result = message_gate_impl(
             x,
             message,
             self.w(&format!("{p}.down_proj.weight"))?,
@@ -984,7 +991,9 @@ impl Model {
             self.w(&format!("{p}.message_gate_proj.weight"))?,
             self.config.text_config.rms_norm_eps,
             op,
-        )
+        )?;
+        self.component(p, &result, op)?;
+        Ok(result)
     }
 
     fn convolution(
@@ -1126,6 +1135,7 @@ impl Model {
         if !local {
             q = op.bf16(&op.scale(&op.f32(&q)?, tau)?)?;
         }
+        self.component(&format!("{a}.k_proj.linear.input"), k_input, op)?;
         let k = self.convolution(
             &format!("{a}.k_proj.sconv"),
             &op.linear(k_input, self.w(&format!("{a}.k_proj.linear.weight"))?)?,

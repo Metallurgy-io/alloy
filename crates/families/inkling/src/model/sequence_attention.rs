@@ -89,6 +89,7 @@ impl Model {
         if let Some(tau) = &tau {
             q = op.bf16(&op.mul(&op.f32(&q)?, tau)?)?;
         }
+        self.component(&format!("{a}.k_proj.linear.input"), k_input, op)?;
         let k = self.convolution(
             &format!("{a}.k_proj.sconv"),
             &op.linear(k_input, self.w(&format!("{a}.k_proj.linear.weight"))?)?,
@@ -613,12 +614,24 @@ mod application40_diagnostics {
     #[test]
     #[ignore = "requires original tiny checkpoint and new external application40 trace destination"]
     fn sequence_application40_value_projection_components() -> Result<()> {
+        application_components(40)
+    }
+
+    #[test]
+    #[ignore = "requires original tiny checkpoint and new external application30 key trace destination"]
+    fn sequence_application30_key_projection_components() -> Result<()> {
+        application_components(30)
+    }
+
+    fn application_components(default_application: usize) -> Result<()> {
         let directory =
             std::path::PathBuf::from(std::env::var("ALLOY_INKLING_ORIGINAL_REFERENCE_DIR")?);
-        let output =
-            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_APPLICATION40_TRACE_PATH")?);
+        let output = std::path::PathBuf::from(
+            std::env::var("ALLOY_INKLING_SEQUENCE_TRACE_PATH")
+                .or_else(|_| std::env::var("ALLOY_INKLING_APPLICATION40_TRACE_PATH"))?,
+        );
         if !output.starts_with("/Users/ryanoboyle/.codex/artifacts/") || output.exists() {
-            return Err("application40 trace must be a new external artifact".into());
+            return Err("sequence application trace must be a new external artifact".into());
         }
         let reference: serde_json::Value = serde_json::from_slice(&std::fs::read(
             directory.join("original_quantized_reference.json"),
@@ -643,12 +656,37 @@ mod application40_diagnostics {
         let context = Rc::new(mlx_ffi::execution::ExecutionContext::for_device(&device)?);
         let model = Model::load_original_with_cancel(&directory, context.clone(), &mut || false)?;
         let execution = model.config.execution_layers();
-        if execution.len() != 48 || execution[40] != 16 {
-            return Err("application40 diagnostic fixture mapping changed".into());
+        let application = std::env::var("ALLOY_INKLING_TRACE_APPLICATION")
+            .ok()
+            .map(|v| v.parse::<usize>())
+            .transpose()?
+            .unwrap_or(default_application);
+        if execution.len() != 48 || application >= execution.len() {
+            return Err("invalid diagnostic application mapping".into());
         }
+        let physical_layer = execution[application];
+        if let Ok(value) = std::env::var("ALLOY_INKLING_TRACE_PHYSICAL_LAYER")
+            && value.parse::<usize>()? != physical_layer
+        {
+            return Err("diagnostic physical layer does not match application".into());
+        }
+        let target_visit = execution[..application]
+            .iter()
+            .filter(|&&layer| layer == physical_layer)
+            .count();
+        let c = &model.config.text_config;
+        let reference_slot = if target_visit == 0 {
+            physical_layer
+        } else {
+            c.num_hidden_layers
+                + (target_visit - 1) * (c.loop_config.core_end - c.loop_config.core_start)
+                + physical_layer
+                - c.loop_config.core_start
+        };
         let op = model.operations(context.stream());
         let mut full_cache = model.new_cache(tokens.len() + 2)?;
-        *model.components.borrow_mut() = Some(("model.layers.16.".into(), BTreeMap::new()));
+        *model.components.borrow_mut() =
+            Some((format!("model.layers.{physical_layer}."), BTreeMap::new()));
         *model.trace.borrow_mut() = Some(Vec::new());
         let requested: Vec<usize> = (0..tokens.len()).collect();
         let result = model.sequence_array_with_cancel(
@@ -666,7 +704,7 @@ mod application40_diagnostics {
             .take()
             .map(|(_, map)| map)
             .unwrap_or_default();
-        let layer = &full_cache.layers[40];
+        let layer = &full_cache.layers[application];
         let mut conv = BTreeMap::new();
         for (index, array) in layer.conv.iter().enumerate() {
             if let Some(array) = array {
@@ -684,8 +722,12 @@ mod application40_diagnostics {
         let mut incremental = Vec::new();
         let mut scalar_layers = Vec::new();
         for &token in &tokens {
-            let (logits, layers, components) =
-                model.step_component_traced(token, &mut scalar_cache, context.stream(), 16)?;
+            let (logits, layers, components) = model.step_component_traced(
+                token,
+                &mut scalar_cache,
+                context.stream(),
+                physical_layer,
+            )?;
             incremental.push(serde_json::json!({"token":token,"logits":logits,"layer_outputs":layers,"components":components}));
             scalar_layers.push(layers);
         }
@@ -712,22 +754,376 @@ mod application40_diagnostics {
                 differences.push(serde_json::json!({"application":application,"physical_layer":physical,"max_abs":maximum,"first_token_channel_full_scalar":first}));
             }
         }
-        let record = serde_json::json!({
+        let mut record = serde_json::json!({
             "diagnostic":"Actual full sequence vs actual scalar incremental component traces; not an independent oracle",
-            "physical_layer":16,"application":40,"reference_slot":46,"target_visit":2,
+            "physical_layer":physical_layer,"application":application,"reference_slot":reference_slot,"target_visit":target_visit,
             "tokens":tokens,"backend":format!("{kind:?}"),
-            "full":{"components":full_components,"layer_outputs":full_layers,"logits":full_logits,"cache_application40":full_state},
+            "full":{"components":full_components,"layer_outputs":full_layers,"logits":full_logits,"cache_application":full_state},
             "incremental":incremental,"first_application_differences":differences,
         });
+        // Preserve the existing app40 diagnostic field for prior readers.
+        if application == 40 {
+            record["full"]["cache_application40"] = record["full"]["cache_application"].clone();
+        }
         std::fs::write(&output, serde_json::to_vec_pretty(&record)?)?;
         eprintln!(
-            "application40 trace saved={} full/scalar layer differences={}",
+            "application trace application={application} physical={physical_layer} visit={target_visit} saved={} full/scalar layer differences={}",
             output.display(),
             record["first_application_differences"]
                 .as_array()
                 .unwrap()
                 .len()
         );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod captured_rms_diagnostics {
+    use super::*;
+
+    fn floats(value: &serde_json::Value) -> Result<Vec<f32>> {
+        value
+            .as_array()
+            .ok_or("missing diagnostic float array")?
+            .iter()
+            .map(|v| {
+                v.as_f64()
+                    .map(|v| v as f32)
+                    .ok_or_else(|| "invalid diagnostic float".into())
+            })
+            .collect()
+    }
+    fn ordered(value: f32) -> u32 {
+        let bits = value.to_bits();
+        if bits & 0x80000000 != 0 {
+            !bits
+        } else {
+            bits | 0x80000000
+        }
+    }
+    fn compare(actual: &[f32], expected: &[f32]) -> serde_json::Value {
+        assert_eq!(actual.len(), expected.len());
+        let mut count = 0;
+        let mut maximum = 0f32;
+        let mut ulps = 0u32;
+        for (&a, &e) in actual.iter().zip(expected) {
+            count += usize::from(a != e);
+            maximum = maximum.max((a - e).abs());
+            ulps = ulps.max(ordered(a).abs_diff(ordered(e)));
+        }
+        serde_json::json!({"different":count,"max_abs":maximum,"max_ulp":ulps})
+    }
+
+    #[test]
+    #[ignore = "requires captured original/raw operands and new external RMS diagnostic output"]
+    fn captured_retrieval_shared_rms_primitive_comparison() -> Result<()> {
+        let native_path =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_RETRIEVAL_NATIVE_TRACE")?);
+        let original_path =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_RETRIEVAL_ORIGINAL_TRACE")?);
+        let output = std::path::PathBuf::from(std::env::var("ALLOY_INKLING_RETRIEVAL_RMS_OUTPUT")?);
+        if !output.starts_with("/Users/ryanoboyle/.codex/artifacts/") || output.exists() {
+            return Err("RMS diagnostic output must be new external artifact".into());
+        }
+        let native: serde_json::Value = serde_json::from_slice(&std::fs::read(&native_path)?)?;
+        let original: serde_json::Value = serde_json::from_slice(&std::fs::read(&original_path)?)?;
+        let prefix = "model.layers.16.attention_input";
+        let component = &original["chunks"][0]["components"][format!("{prefix}.norm")][2];
+        let raw_values = floats(&component["inputs"][0]["values"])?;
+        let expected = floats(&component["output"]["values"])?;
+        let shape: Vec<i32> = component["inputs"][0]["shape"]
+            .as_array()
+            .ok_or("missing raw shape")?
+            .iter()
+            .skip(1)
+            .map(|v| {
+                v.as_i64()
+                    .and_then(|n| i32::try_from(n).ok())
+                    .ok_or("invalid shape")
+            })
+            .collect::<std::result::Result<_, _>>()?;
+        if shape != [8, 4, 32] {
+            return Err("captured diagnostic geometry changed".into());
+        }
+        let reference_output =
+            floats(&original["chunks"][0]["components"][prefix][2]["output"][0]["values"])?;
+        let query_values = floats(
+            &native["full"]["components"][format!("{prefix}.retrieval.queries")][2]["values"],
+        )?;
+        let expected_native_raw = floats(
+            &native["full"]["components"][format!("{prefix}.retrieval.raw_states")][2]["values"],
+        )?;
+        assert_eq!(
+            raw_values, expected_native_raw,
+            "identical captured raw states required"
+        );
+        let mathematical_f64_variance: Vec<f64> = raw_values
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|&x| f64::from(x) * f64::from(x))
+                    .sum::<f64>()
+                    / 32.
+            })
+            .collect();
+        let mut records = Vec::new();
+        for kind in [mlx_ffi::DeviceType::Cpu, mlx_ffi::DeviceType::Gpu] {
+            let device = mlx_ffi::Device::new(kind, 0)?;
+            if !device.is_available()? {
+                return Err("required RMS diagnostic backend unavailable".into());
+            }
+            let context = mlx_ffi::execution::ExecutionContext::for_device(&device)?;
+            let op = TensorOps(context.stream(), NumericalContract::OriginalQuantized);
+            let raw = Array::from_f32_slice(&raw_values, &shape)?;
+            let weight = Array::from_f32_slice(&[1.; 32], &[32])?;
+            let queries = Array::from_f32_slice(&query_values, &[1, 32])?;
+            let manual = op.norm(&raw, None, 1e-6)?;
+            let shared = mlx_ffi::ops::rms_norm(&raw, &weight, 1e-6, op.0)?;
+            let mut modes = Vec::new();
+            for (name, normalized) in [
+                ("existing_mean_reciprocal_sqrt", manual),
+                ("shared_native_rms_norm", shared),
+            ] {
+                let values = mlx_ffi::ops::to_vec_f32(&normalized, op.0)?;
+                let logits = op.scale(
+                    &op.matmul(&queries, &op.transpose(&normalized, &[0, 2, 1])?)?,
+                    (32f64).powf(-0.5) as f32,
+                )?;
+                let probabilities = op.softmax(&logits, -1)?;
+                let weighted = op.matmul(&probabilities, &normalized)?;
+                let weighted_values = mlx_ffi::ops::to_vec_f32(&weighted, op.0)?;
+                // Evaluate the public MLX scaled-attention operation, allowing
+                // MLX's documented backend implementation choice. This does
+                // not force a CPU fallback or reproduce a CPU instruction order.
+                let query4 = mlx_ffi::ops::broadcast_to(
+                    &op.reshape(&queries, &[1, 1, 1, 32])?,
+                    &[8, 1, 1, 32],
+                    op.0,
+                )?;
+                let states4 = op.reshape(&normalized, &[8, 1, 4, 32])?;
+                let scaled_attention = mlx_ffi::attention::scaled_dot_product_attention(
+                    &query4,
+                    &states4,
+                    &states4,
+                    mlx_ffi::attention::NativeAttentionOptions::new((32f64).powf(-0.5) as f32),
+                    op.0,
+                )?;
+                let scaled_values = mlx_ffi::ops::to_vec_f32(&scaled_attention, op.0)?;
+                let record = serde_json::json!({
+                    "mode":name,"normalization_vs_original":compare(&values,&expected),
+                    "normalized_token6_block2_channel4":values[(6*4+2)*32+4],
+                    "original_normalized_token6_block2_channel4":expected[(6*4+2)*32+4],
+                    "retrieval_vs_original":compare(&weighted_values,&reference_output),
+                    "retrieval_token6_channel4":weighted_values[6*32+4],
+                    "original_retrieval_token6_channel4":reference_output[6*32+4],
+                    "normalized_shape":normalized.shape(),"normalized_values":values,
+                    "retrieval_values":weighted_values,
+                    "native_scaled_attention_vs_original":compare(&scaled_values,&reference_output),
+                    "native_scaled_attention_token6_channel4":scaled_values[6*32+4],
+                    "native_scaled_attention_values":scaled_values,
+                    "native_scaled_attention_options":"scale=32^-0.5,fullmask,no sinks,no window,force_fused=false; MLX chooses documented implementation",
+                    "native_scaled_attention_source_note":"Pinned fast.cpp:836 fallback scales query before dot; explicit eager reference scales logits after dot. Mathematically equivalent API contract, floating association may differ; no bit-exact equivalence claim.",
+                });
+                eprintln!(
+                    "captured RMS {kind:?} {name}: normalization={} retrieval={} token6block2ch4={} retrievaltoken6ch4={}",
+                    record["normalization_vs_original"],
+                    record["retrieval_vs_original"],
+                    record["normalized_token6_block2_channel4"],
+                    record["retrieval_token6_channel4"]
+                );
+                eprintln!(
+                    "captured native scaled attention {kind:?} {name}: error={} retrievaltoken6ch4={}",
+                    record["native_scaled_attention_vs_original"],
+                    record["native_scaled_attention_token6_channel4"]
+                );
+                modes.push(record);
+            }
+            records.push(serde_json::json!({"backend":format!("{kind:?}"),"modes":modes}));
+        }
+        let record = serde_json::json!({
+            "kind":"Diagnostic shared-native RMS vs existing native composition on identical captured operands; no production or policy changes",
+            "native_trace":native_path,"original_trace":original_path,
+            "application":40,"physical_layer":16,"visit":2,"raw_shape":shape,
+            "mathematical_f64_variance_diagnostic_only":mathematical_f64_variance,
+            "records":records,
+            "limitations":"F64 is host diagnostic only. No CPU-order emulation, backend fallback, tolerance selection, or full-model qualification.",
+        });
+        std::fs::write(output, serde_json::to_vec_pretty(&record)?)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod captured_weighted_norm_diagnostics {
+    use super::*;
+    fn values(value: &serde_json::Value) -> Result<Vec<f32>> {
+        value
+            .as_array()
+            .ok_or("missing norm diagnostic values")?
+            .iter()
+            .map(|v| {
+                v.as_f64()
+                    .map(|v| v as f32)
+                    .ok_or_else(|| "invalid norm diagnostic value".into())
+            })
+            .collect()
+    }
+    fn metric(actual: &[f32], expected: &[f32]) -> serde_json::Value {
+        assert_eq!(actual.len(), expected.len());
+        let differences = actual.iter().zip(expected).filter(|(a, b)| a != b).count();
+        let maximum = actual
+            .iter()
+            .zip(expected)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        serde_json::json!({"different":differences,"max_abs":maximum})
+    }
+    #[test]
+    #[ignore = "requires captured app30/app40 operands, original checkpoint and new external output"]
+    fn captured_application30_and40_weighted_norm_comparison() -> Result<()> {
+        let directory =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_ORIGINAL_REFERENCE_DIR")?);
+        let output = std::path::PathBuf::from(std::env::var("ALLOY_INKLING_WEIGHTED_NORM_OUTPUT")?);
+        if !output.starts_with("/Users/ryanoboyle/.codex/artifacts/") || output.exists() {
+            return Err("weighted norm diagnostic output must be new external artifact".into());
+        }
+        let key_native =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_KEY_NORM_NATIVE_TRACE")?);
+        let key_original =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_KEY_NORM_ORIGINAL_TRACE")?);
+        let value_native =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_VALUE_NORM_NATIVE_TRACE")?);
+        let value_original =
+            std::path::PathBuf::from(std::env::var("ALLOY_INKLING_VALUE_NORM_ORIGINAL_TRACE")?);
+        let cases = [
+            (
+                30usize,
+                6usize,
+                "k",
+                5usize,
+                3usize,
+                31usize,
+                key_native,
+                key_original,
+            ),
+            (40, 16, "v", 6, 6, 4, value_native, value_original),
+        ];
+        let mut records = Vec::new();
+        for kind in [mlx_ffi::DeviceType::Cpu, mlx_ffi::DeviceType::Gpu] {
+            let device = mlx_ffi::Device::new(kind, 0)?;
+            if !device.is_available()? {
+                return Err("weighted norm diagnostic backend unavailable".into());
+            }
+            let context = Rc::new(mlx_ffi::execution::ExecutionContext::for_device(&device)?);
+            let model =
+                Model::load_original_with_cancel(&directory, context.clone(), &mut || false)?;
+            let op = model.operations(context.stream());
+            for (
+                application,
+                physical,
+                branch,
+                norm_index,
+                target_token,
+                target_channel,
+                native_path,
+                original_path,
+            ) in &cases
+            {
+                let native: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(native_path)?)?;
+                let original: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(original_path)?)?;
+                let prefix = format!("model.layers.{physical}");
+                let native_components = &native["full"]["components"];
+                let original_components = &original["chunks"][0]["components"];
+                let native_operand = values(
+                    &native_components[format!("{prefix}.{branch}_message_gate")][1]["values"],
+                )?;
+                let original_operand = values(
+                    &original_components[format!("{prefix}.{branch}_message_gate")][1]["output"]["values"],
+                )?;
+                let source_expected = values(
+                    &original_components[format!("{prefix}.input_layernorm")][*norm_index]["output"]
+                        ["values"],
+                )?;
+                let source_bf16 = values(
+                    &original_components[format!("{prefix}.self_attn.{branch}_proj.linear")][2]["inputs"]
+                        [0]["values"],
+                )?;
+                let captured_existing = values(
+                    &native_components[format!("{prefix}.{branch}_input_layernorm.raw")][2]["values"],
+                )?;
+                let weight = op.f32(model.w(&format!("{prefix}.input_layernorm.weight"))?)?;
+                let target = target_token * 32 + target_channel;
+                for (operand_name, operand) in [
+                    ("native_captured", &native_operand),
+                    ("original_captured", &original_operand),
+                ] {
+                    assert_eq!(operand.len(), 256);
+                    let input = Array::from_f32_slice(operand, &[8, 32])?;
+                    let variance = op.mean(&op.mul(&input, &input)?, -1, true)?;
+                    let inverse = op.div(
+                        &op.scalar(1.)?,
+                        &op.sqrt(&op.add(
+                            &variance,
+                            &op.scalar(model.config.text_config.rms_norm_eps)?,
+                        )?)?,
+                    )?;
+                    let existing =
+                        op.norm(&input, Some(&weight), model.config.text_config.rms_norm_eps)?;
+                    let shared = mlx_ffi::ops::rms_norm(
+                        &input,
+                        &weight,
+                        model.config.text_config.rms_norm_eps,
+                        op.0,
+                    )?;
+                    let existing_values = mlx_ffi::ops::to_vec_f32(&existing, op.0)?;
+                    let shared_values = mlx_ffi::ops::to_vec_f32(&shared, op.0)?;
+                    let existing_bf16 =
+                        mlx_ffi::ops::to_vec_f32(&op.f32(&op.bf16(&existing)?)?, op.0)?;
+                    let shared_bf16 = mlx_ffi::ops::to_vec_f32(&op.f32(&op.bf16(&shared)?)?, op.0)?;
+                    let record = serde_json::json!({
+                        "backend":format!("{kind:?}"),"application":application,"physical_layer":physical,"branch":branch,
+                        "operand":operand_name,"target_token":target_token,"target_channel":target_channel,
+                        "native_trace":native_path,"original_trace":original_path,
+                        "operand_values":operand,"weight_values":mlx_ffi::ops::to_vec_f32(&weight,op.0)?,
+                        "mean_square":mlx_ffi::ops::to_vec_f32(&variance,op.0)?,"inverse_rms":mlx_ffi::ops::to_vec_f32(&inverse,op.0)?,
+                        "existing_values":existing_values,"shared_native_rms_values":shared_values,
+                        "existing_vs_original_raw":metric(&existing_values,&source_expected),
+                        "shared_vs_original_raw":metric(&shared_values,&source_expected),
+                        "existing_vs_captured_existing":metric(&existing_values,&captured_existing),
+                        "existing_bf16_vs_original":metric(&existing_bf16,&source_bf16),
+                        "shared_bf16_vs_original":metric(&shared_bf16,&source_bf16),
+                        "target_original_raw":source_expected[target],"target_captured_existing_raw":captured_existing[target],
+                        "target_existing_raw":existing_values[target],"target_shared_raw":shared_values[target],
+                        "target_original_bf16":source_bf16[target],"target_existing_bf16":existing_bf16[target],"target_shared_bf16":shared_bf16[target],
+                        "original_raw_values":source_expected,"original_bf16_values":source_bf16,
+                    });
+                    eprintln!(
+                        "weighted RMS {kind:?} app={application} operand={operand_name} existingraw={} sharedraw={} refraw={} existingbf16={} sharedbf16={} refbf16={} existingerror={} sharederror={}",
+                        record["target_existing_raw"],
+                        record["target_shared_raw"],
+                        record["target_original_raw"],
+                        record["target_existing_bf16"],
+                        record["target_shared_bf16"],
+                        record["target_original_bf16"],
+                        record["existing_bf16_vs_original"],
+                        record["shared_bf16_vs_original"]
+                    );
+                    records.push(record);
+                }
+            }
+        }
+        std::fs::write(
+            output,
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "kind":"Diagnostic shared weighted native RMS primitive versus existing composition on captured app30key/app40value operands",
+                "records":records,"limitations":"No production changes, no CPU-order emulation, no threshold changes; source operands and mathematical equations retained. Native shared primitive is evaluated on same stream/backend, not forced CPU fallback.",
+            }))?,
+        )?;
         Ok(())
     }
 }
