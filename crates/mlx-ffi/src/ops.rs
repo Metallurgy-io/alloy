@@ -30,6 +30,8 @@ pub mod linalg;
 pub mod matrix;
 /// Dtype-general native operations with upstream promotion and broadcasting.
 pub mod native;
+/// Shared native normalization with upstream dtype promotion and affine terms.
+pub mod normalization;
 /// Explicit original block-scaled activation quantization compositions.
 pub mod quantization;
 /// Explicit-key native random operations without global RNG mutation.
@@ -448,20 +450,7 @@ pub fn rms_norm(
         ));
     }
 
-    let mut output = PendingArray::new();
-
-    // SAFETY: valid handles, matching normalization width, valid epsilon.
-    let status = unsafe {
-        sys::mlx_fast_rms_norm(
-            &mut output.raw,
-            input.as_raw(),
-            weight.as_raw(),
-            epsilon,
-            stream.as_raw(),
-        )
-    };
-
-    output.finish(status)
+    normalization::rms_norm(input, Some(weight), epsilon, stream)
 }
 
 /// Compute input * sigmoid(input) on the selected stream.

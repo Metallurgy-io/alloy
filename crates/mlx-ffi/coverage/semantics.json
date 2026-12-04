@@ -4498,6 +4498,82 @@
         "Primitive-specific,vmap/complex and broader compiled/autodiff conformance",
         "Unavailable backends"
       ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::rms_norm",
+        "mlx.core.fast.rms_norm",
+        "binding:fast.rms_norm"
+      ],
+      "c_abi": [
+        "mlx_fast_rms_norm"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/normalization.rs",
+          "function": "rms_norm"
+        }
+      ],
+      "semantics": {
+        "shape": "Final-axis normalization, rank>=1; optional affine vectors must match the last dimension. Native scalar/rank/width refusals and strided/zero-sized shapes are covered by independent cases.",
+        "dtype": "No Rust cast. Native floating output promotion from input and optional affine arrays; tested F32/F16/BF16 and integer/Boolean/complex input or affine behavior. F64 remains unverified.",
+        "promotion": "MLX result_type(input,weight) when weighted, input dtype otherwise.",
+        "broadcasting": "Affine parameters are width-matched vectors, not arbitrary broadcast inputs. Native dispatch retains input shape.",
+        "execution_context": "Borrow caller stream; same MLX-owned arrays and API for every family. No device/default mutation or Rust CPU/GPU copy. Epsilon forwarded including zero/nonfinite; legacy F32 helpers retain stricter validation.",
+        "ownership": "Borrow input/affine arrays for construction. MLX retains graph dependencies, output owned by PendingArray RAII with error cleanup. Compiled callback/affine lifetime and shape/dtype retracing tested.",
+        "transformations": "Selected F32 input JVP/VJP independently checked and four optional-affine compiled variants tested. Affine-parameter derivatives, higher orders and vmap remain open.",
+        "backends": "1,192 independent normalization cases per CPU/Metal backend across both operations; no hidden device/dtype fallback. Unavailable backends and F64 behavior remain unverified."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_normalization.rs::normalization_matches_independent_dtype_backend_and_transform_contracts",
+        "crates/mlx-ffi/tests/native_normalization.rs::shared_normalization_preserves_native_promotion_and_legacy_policy",
+        "crates/mlx-ffi/tests/native_normalization.rs::compiled_shared_normalization_retains_affine_arrays_and_retraces"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "F64 and additional integer storage dtypes",
+        "Affine-parameter and higher-order derivatives",
+        "vmap and unavailable backend conformance",
+        "Broad special-value and long-width kernel coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::layer_norm",
+        "mlx.core.fast.layer_norm",
+        "binding:fast.layer_norm"
+      ],
+      "c_abi": [
+        "mlx_fast_layer_norm"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/normalization.rs",
+          "function": "layer_norm"
+        }
+      ],
+      "semantics": {
+        "shape": "Final-axis normalization, rank>=1; optional affine vectors must match the last dimension. Native scalar/rank/width refusals and strided/zero-sized shapes are covered by independent cases.",
+        "dtype": "No Rust cast. Native floating output promotion from input and optional affine arrays; tested F32/F16/BF16 and integer/Boolean/complex input or affine behavior. F64 remains unverified.",
+        "promotion": "MLX result_type(input,weight,optional bias) when weighted; without weight output type follows input even with bias. Native bias cast is preserved.",
+        "broadcasting": "Affine parameters are width-matched vectors, not arbitrary broadcast inputs. Native dispatch retains input shape.",
+        "execution_context": "Borrow caller stream; same MLX-owned arrays and API for every family. No device/default mutation or Rust CPU/GPU copy. Epsilon forwarded including zero/nonfinite; legacy F32 helpers retain stricter validation.",
+        "ownership": "Borrow input/affine arrays for construction. MLX retains graph dependencies, output owned by PendingArray RAII with error cleanup. Compiled callback/affine lifetime and shape/dtype retracing tested.",
+        "transformations": "Selected F32 input JVP/VJP independently checked and four optional-affine compiled variants tested. Affine-parameter derivatives, higher orders and vmap remain open.",
+        "backends": "1,192 independent normalization cases per CPU/Metal backend across both operations; no hidden device/dtype fallback. Unavailable backends and F64 behavior remain unverified."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_normalization.rs::normalization_matches_independent_dtype_backend_and_transform_contracts",
+        "crates/mlx-ffi/tests/native_normalization.rs::shared_normalization_preserves_native_promotion_and_legacy_policy",
+        "crates/mlx-ffi/tests/native_normalization.rs::compiled_shared_normalization_retains_affine_arrays_and_retraces"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "F64 and additional integer storage dtypes",
+        "Affine-parameter and higher-order derivatives",
+        "vmap and unavailable backend conformance",
+        "Broad special-value and long-width kernel coverage"
+      ]
     }
   ]
 }

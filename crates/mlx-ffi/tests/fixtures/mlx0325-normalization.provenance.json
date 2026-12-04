@@ -1,0 +1,20 @@
+{
+  "mlx_version": "0.32.5",
+  "cases": 2384,
+  "generator_sha256": "fe6d927af19daa9881bfee057a5a8e2a976054425c510c4c139a85f126d4ed80",
+  "fixture_sha256": "9456e59bee28b8b8e0ccff9c58a8fa59f642b05f0e98b0c753a520330a53fcfc",
+  "tolerance_source_sha256": "e2ed4b6da0282bd4d9369d81c6dadb5a87bf8ee5e0e948565a7ccb7f6f4ac4e6",
+  "tolerances": {
+    "rms": {
+      "float32": 1e-06,
+      "float16": 0.001,
+      "bfloat16": 0.01
+    },
+    "layer": {
+      "float32": 1e-05,
+      "float16": 0.005,
+      "bfloat16": 0.05
+    }
+  },
+  "scope": "Backend-matched public normalization, dtype promotion, optional affine terms, strided/empty/rank/parameter errors, epsilon behavior and selected F32 input JVP/VJP; F64 and affine-parameter derivatives remain open"
+}

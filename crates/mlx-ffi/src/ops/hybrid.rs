@@ -136,20 +136,7 @@ pub fn rms_norm_unweighted(input: &Array, epsilon: f32, stream: &Stream) -> Oper
         ));
     }
     require_positive_shape(&shape)?;
-    let mut output = PendingArray::new();
-    // SAFETY: null optional weight is the MLX unweighted normalization API.
-    let status = unsafe {
-        sys::mlx_fast_rms_norm(
-            &mut output.raw,
-            input.as_raw(),
-            sys::mlx_array {
-                ctx: ptr::null_mut(),
-            },
-            epsilon,
-            stream.as_raw(),
-        )
-    };
-    output.finish(status)
+    super::normalization::rms_norm(input, None, epsilon, stream)
 }
 
 /// Elementwise sigmoid on float32 model tensors.

@@ -290,17 +290,13 @@ impl LayerNorm {
         })
     }
     fn apply(&self, x: &Array, eps: f32, t: &TensorOps<'_>) -> Result<Array> {
-        // SAFETY: norm parameters match the validated model hidden width.
-        call(|out| unsafe {
-            sys::mlx_fast_layer_norm(
-                out,
-                x.as_raw(),
-                self.weight.as_raw(),
-                self.bias.as_raw(),
-                eps,
-                t.0.as_raw(),
-            )
-        })
+        Ok(mlx_ffi::ops::normalization::layer_norm(
+            x,
+            Some(&self.weight),
+            Some(&self.bias),
+            eps,
+            t.0,
+        )?)
     }
     fn arrays<'a>(&'a self, out: &mut Vec<&'a Array>) {
         out.extend([&self.weight, &self.bias]);
