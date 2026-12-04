@@ -6,9 +6,9 @@ use crate::{
     Result,
     checkpoint::Checkpoint,
     config::VisionConfig,
-    native::{TensorOps, call, upload},
+    native::{TensorOps, upload},
 };
-use mlx_ffi::{Array, DType, Stream, bindings as sys};
+use mlx_ffi::{Array, DType, Stream};
 
 fn mul(a: usize, b: usize) -> Result<usize> {
     a.checked_mul(b)
@@ -249,18 +249,9 @@ impl Dense {
         let x = t.bf16(x)?;
         if let Some(bias) = &self.bias {
             let transpose = t.transpose(&self.weight, &[1, 0])?;
-            // SAFETY: validated rank-two geometry, live operands and stream.
-            call(|out| unsafe {
-                sys::mlx_addmm(
-                    out,
-                    bias.as_raw(),
-                    x.as_raw(),
-                    transpose.as_raw(),
-                    1.,
-                    1.,
-                    t.0.as_raw(),
-                )
-            })
+            Ok(mlx_ffi::ops::matrix::addmm(
+                bias, &x, &transpose, 1., 1., t.0,
+            )?)
         } else {
             t.linear(&x, &self.weight)
         }
@@ -663,8 +654,7 @@ impl VisionModel {
 fn gelu(x: &Array, t: &TensorOps<'_>) -> Result<Array> {
     let x = t.f32(x)?;
     let scaled = t.scale(&x, std::f32::consts::FRAC_1_SQRT_2)?;
-    // SAFETY: live native floating array and explicit stream.
-    let erf = call(|out| unsafe { sys::mlx_erf(out, scaled.as_raw(), t.0.as_raw()) })?;
+    let erf = mlx_ffi::ops::native::Unary::Erf.apply(&scaled, t.0)?;
     t.bf16(&t.scale(&t.mul(&x, &t.add(&erf, &t.scalar(1.)?)?)?, 0.5)?)
 }
 fn rotary(x: &Array, cos: &Array, sin: &Array, t: &TensorOps<'_>) -> Result<Array> {
