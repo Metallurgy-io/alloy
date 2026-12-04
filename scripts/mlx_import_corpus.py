@@ -96,12 +96,17 @@ def main():
         ('undefined-primitive-input','node_1_inputs_0','Q',2**64-1,'Undefined graph identity'),
         ('undefined-output','output_ids_0','Q',2**64-1,'Undefined graph identity'),
         ('invalid-placeholder','node_0_id','Q',2**64-1,'Invalid placeholder identity'),
+        ('wrong-output-shape','node_1_output_shape_0','i',5,'Inconsistent elementwise output metadata'),
+        ('wrong-output-dtype','node_1_output_dtype','i',3,'Inconsistent elementwise output metadata'),
     ]:
         mutate(name, field, kind, value, expected)
     overflow_shape = struct.pack('<Qiii', 3, 2**31-1, 2**31-1, 2**31-1)
     save('overflow-shape', data[:fields['input_0_shape_count']] + overflow_shape + data[fields['input_0_dtype']:], 'Invalid or overflowing shape')
     primary = struct.unpack_from('<Q', data, fields['node_1_id'])[0]
     input_id = struct.unpack_from('<Q', data, fields['input_ids_0'])[0]
+    for arity in (0,1,3):
+        replacement = struct.pack('<Q',arity) + struct.pack('<Q',input_id)*arity
+        save(f'wrong-input-arity-{arity}',data[:fields['node_1_inputs_count']]+replacement+data[fields['node_1_stream']:],'Invalid elementwise primitive arity')
     mutate('duplicate-tape','node_1_id','Q',input_id,'Duplicate tape identity')
     input_spec = data[fields['input_0_shape_count']:fields['output_ids_count']]
     duplicate_inputs = struct.pack('<QQQ',2,input_id,input_id) + struct.pack('<Q',2) + input_spec*2

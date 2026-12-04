@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Independent MLX0.32.5 elementwise export/import conformance fixtures."""
+import argparse
+import hashlib
+import importlib.metadata
+import json
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    if args.output.exists() or args.output.resolve().is_relative_to(root):
+        parser.error('requires a new external output directory')
+    import mlx.core as mx
+    assert mx.__version__ == importlib.metadata.version('mlx') == '0.32.5'
+    functions = {
+        'Add':lambda x:x+2, 'Subtract':lambda x:x-2, 'Multiply':lambda x:x*2,
+        'Divide':lambda x:x/2, 'Remainder':lambda x:mx.remainder(x,2),
+        'Power':lambda x:mx.power(x,2), 'Maximum':lambda x:mx.maximum(x,2),
+        'Minimum':lambda x:mx.minimum(x,2), 'LogAddExp':lambda x:mx.logaddexp(x,-float('inf')),
+        'DivMod':lambda x:mx.divmod(x,2), 'Equal':lambda x:x==2,
+        'NotEqual':lambda x:x!=2, 'Greater':lambda x:x>2, 'GreaterEqual':lambda x:x>=2,
+        'Less':lambda x:x<2, 'LessEqual':lambda x:x<=2,
+        'LogicalAnd':lambda x:mx.logical_and(x,mx.array([True,False,True,False])),
+        'LogicalOr':lambda x:mx.logical_or(x,mx.array([True,False,True,False])),
+        'Negative':lambda x:-x, 'Sign':lambda x:mx.sign(x),
+        'Square':lambda x:mx.square(x), 'Copy':lambda x:mx.asarray(x,copy=True),
+        'StopGradient':lambda x:mx.stop_gradient(x), 'Conjugate':lambda x:mx.conjugate(x),
+    }
+    args.output.mkdir(parents=True)
+    rows = []
+    for backend, device in [('Cpu',mx.cpu),('Gpu',mx.gpu)]:
+        if backend == 'Gpu' and not mx.metal.is_available():
+            raise RuntimeError('Metal required')
+        with mx.stream(mx.new_stream(device)):
+            x = mx.array([1.,2.,3.,4.],dtype=mx.float32)
+            for name, function in functions.items():
+                path = args.output / f'{backend}-{name}.mlxfn'
+                mx.export_function(str(path),function,x)
+                ys = mx.import_function(str(path))(x)
+                mx.eval(*ys)
+                encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+','.join(repr(v) for v in y.astype(mx.float32).tolist()) for y in ys)
+                rows.append('\t'.join([path.name,encoded]))
+    data = ('\n'.join(rows)+'\n').encode()
+    (args.output/'outputs.tsv').write_bytes(data)
+    (args.output/'provenance.json').write_text(json.dumps({'mlx_version':mx.__version__,'cases':len(rows),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'outputs_sha256':hashlib.sha256(data).hexdigest(),'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.glob('*.mlxfn')}},indent=2)+'\n')
+    print(json.dumps({'cases':len(rows),'output':str(args.output)}))
+
+
+if __name__ == '__main__':
+    main()

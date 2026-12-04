@@ -39,10 +39,21 @@ checks constant payload length before seeking. Reader short reads already throw.
 Imported streams must have nonnegative identifiers and available, valid device
 metadata; reusing one serialized stream identity for a different device rejects.
 Large nonnegative stream identifiers retain upstream remapping semantics.
+Resolved streams come from MLX's current-thread default for the serialized
+device. Upstream's process-wide stream search can select an encoder belonging
+to a terminated worker; the adapter never adopts another worker's stream or
+mutates process defaults.
 Input and tape IDs must be unique, primitive/constant/sibling IDs cannot collide
 with existing arrays, placeholders must refer to trace inputs, and undefined
 graph references return explicit errors before native primitive construction.
 Valid file encoding and upstream numerical operations remain unchanged.
+For the reviewed stateless arithmetic/comparison/logical and selected unary
+elementwise primitives, input/output arity is checked before calling native
+`output_shapes`. Inputs must already have the matching promoted/broadcast
+metadata produced by MLX's public constructors. Stored output shapes and dtypes
+must agree with that native contract. Other primitives remain outside this
+bounded validation, and valid-file execution coverage does not imply complete
+malformed-state coverage for all primitives.
 
 These are bounded parser repairs, not a complete safe-import proof. Primitive
 state, graph-shape consistency, data-dependent index constraints, complete graph

@@ -56,6 +56,42 @@ void alloy_import_shape(const Shape& shape, Dtype dtype) {
   }
 }
 
+// The public op constructors cast and broadcast these stateless primitives
+// before creating their nodes. Validate arity before output_shapes: its native
+// implementations index inputs[0] and are not validators for untrusted input.
+void alloy_import_elementwise(Primitive& primitive, const std::vector<array>& inputs,
+    const std::vector<Shape>& shapes, const std::vector<Dtype>& types) {
+  std::string name = primitive.name();
+  static const std::unordered_set<std::string> arithmetic = {
+      "Add", "Subtract", "Multiply", "Divide", "Remainder", "Power",
+      "Maximum", "Minimum", "LogAddExp", "DivMod"};
+  static const std::unordered_set<std::string> comparison = {
+      "Equal", "NotEqual", "Greater", "GreaterEqual", "Less", "LessEqual"};
+  static const std::unordered_set<std::string> logical = {"LogicalAnd", "LogicalOr"};
+  static const std::unordered_set<std::string> unary = {
+      "Negative", "Sign", "Square", "Copy", "StopGradient", "Conjugate"};
+  bool binary = arithmetic.count(name) || comparison.count(name) || logical.count(name);
+  if (!binary && !unary.count(name)) return;
+  size_t arity = binary ? 2 : 1;
+  size_t outputs = name == "DivMod" ? 2 : 1;
+  if (inputs.size() != arity || shapes.size() != outputs || types.size() != outputs) {
+    throw std::runtime_error("[import_function] Invalid elementwise primitive arity.");
+  }
+  if (binary && (inputs[0].shape() != inputs[1].shape() || inputs[0].dtype() != inputs[1].dtype())) {
+    throw std::runtime_error("[import_function] Inconsistent elementwise input metadata.");
+  }
+  if ((logical.count(name) && inputs[0].dtype() != bool_) ||
+      (name == "DivMod" && inputs[0].dtype() == complex64)) {
+    throw std::runtime_error("[import_function] Invalid elementwise input dtype.");
+  }
+  auto expected = primitive.output_shapes(inputs);
+  auto output_type = comparison.count(name) || logical.count(name) ? bool_ : inputs[0].dtype();
+  if (expected != shapes || std::any_of(types.begin(), types.end(),
+      [output_type](Dtype type) { return type != output_type; })) {
+    throw std::runtime_error("[import_function] Inconsistent elementwise output metadata.");
+  }
+}
+
 template <typename T>
 T deserialize(Reader& is) {"#,
         1,
@@ -116,6 +152,22 @@ T deserialize(Reader& is) {"#,
         throw std::runtime_error("[import_function] Serialized stream identity changes device.");
       }
       return it->second;"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        r#"    // Try to find an existing stream on the same device
+    for (auto& s : get_streams()) {
+      if (s.device == stream.device) {
+        stream_map.emplace(stream.index, s);
+        return s;
+      }
+    }
+    // No stream on that device, make a new one
+    Stream s = new_stream(stream.device);"#,
+        r#"    // Stream registries are process-wide, but native command encoders
+    // belong to the creating worker. Never adopt another worker's stream.
+    Stream s = default_stream(stream.device);"#,
         1,
     )?;
     replace(
@@ -183,6 +235,14 @@ T deserialize(Reader& is) {"#,
     }
     replace(
         &mut source,
+        "          tape.emplace_back(\n              std::move(shape), type, std::move(prim), std::move(inputs));",
+        r#"          alloy_import_elementwise(*prim, inputs, {shape}, {type});
+          tape.emplace_back(
+              std::move(shape), type, std::move(prim), std::move(inputs));"#,
+        1,
+    )?;
+    replace(
+        &mut source,
         "  auto function_count = deserialize<int>(is);",
         r#"  auto function_count = deserialize<int>(is);
   if (function_count < 0 || static_cast<uint64_t>(function_count) > alloy_import_remaining(is)) {
@@ -214,6 +274,7 @@ T deserialize(Reader& is) {"#,
             }
             alloy_import_shape(shapes[sibling], types[sibling]);
           }
+          alloy_import_elementwise(*prim, inputs, shapes, types);
           auto arrays = array::make_arrays("#,
         1,
     )?;
