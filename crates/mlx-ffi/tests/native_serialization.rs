@@ -15,6 +15,28 @@ fn native_export_matches_independent_primitive_capabilities() {
             continue;
         }
         let stream = Rc::new(Stream::new(&device).unwrap());
+        let captured = Rc::clone(&stream);
+        let captured_constant = Array::from_f32_slice(&[0.5], &[1]).unwrap();
+        let function = Closure::wrap_fn(move |inputs| {
+            vec![
+                ops::native::Binary::Add
+                    .apply(&inputs[0], &captured_constant, &captured)
+                    .unwrap(),
+            ]
+        })
+        .unwrap();
+        let path = root.join(format!("{name}-multiple.mlxfn"));
+        let path = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        let mut exporter = serialization::FunctionExporter::new(&path, &function).unwrap();
+        drop(function);
+        for n in [2, 4] {
+            let input = Array::from_f32_slice(&vec![1.; n], &[n as i32]).unwrap();
+            exporter.append(&[input]).unwrap();
+        }
+        let duplicate = Array::from_f32_slice(&[1., 1.], &[2]).unwrap();
+        assert!(exporter.append(&[duplicate]).is_err());
+        assert!(mlx_ffi::attention::native_error_message().contains("same signature"));
+        exporter.finish().unwrap();
         for op in ["encode", "decode", "add"] {
             let captured = Rc::clone(&stream);
             let function = Closure::wrap_fn(move |inputs| {
