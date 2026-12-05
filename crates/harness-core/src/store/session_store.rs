@@ -235,10 +235,7 @@ fn normalize_absolute(path: &Path) -> HarnessResult<PathBuf> {
 }
 
 #[cfg(unix)]
-fn directory_metadata(
-    directory: &std::fs::File,
-    label: &str,
-) -> HarnessResult<std::fs::Metadata> {
+fn directory_metadata(directory: &std::fs::File, label: &str) -> HarnessResult<std::fs::Metadata> {
     use std::os::unix::fs::MetadataExt;
 
     let metadata = directory
@@ -381,8 +378,7 @@ impl SecureStorePath {
             .map(|home| resolve_directory_alias(&home))
             .transpose()?
             .and_then(|home| {
-                (home.missing_components == 0)
-                    .then(|| (home.path.join(".alloy"), home.path))
+                (home.missing_components == 0).then(|| (home.path.join(".alloy"), home.path))
             });
 
         let root = std::fs::File::from(
@@ -399,11 +395,7 @@ impl SecureStorePath {
             name: None,
             path: PathBuf::from("/"),
         }];
-        verify_resolved_anchor(
-            Path::new("/"),
-            &directories[0].file,
-            &resolved_parent,
-        )?;
+        verify_resolved_anchor(Path::new("/"), &directories[0].file, &resolved_parent)?;
         let mut current_path = PathBuf::from("/");
         let components: Vec<_> = parent_path
             .components()
@@ -497,13 +489,12 @@ impl SecureStorePath {
                         ))
                     })?;
             } else if is_store_parent && before.permissions().mode() & 0o7777 != 0o700 {
-                let repair_is_dedicated = dedicated_parent.as_ref().is_some_and(
-                    |(dedicated, home)| {
+                let repair_is_dedicated =
+                    dedicated_parent.as_ref().is_some_and(|(dedicated, home)| {
                         dedicated == &current_path
                             && home == &current.path
                             && current_metadata.uid() == effective_uid()
-                    },
-                );
+                    });
                 if !repair_is_dedicated {
                     return Err(HarnessError::Store(format!(
                         "database parent {} must already be current-user-owned mode 0700; secure that custom directory explicitly before retrying",
@@ -526,8 +517,7 @@ impl SecureStorePath {
                 ));
             }
             if is_store_parent
-                && (after.uid() != effective_uid()
-                    || after.permissions().mode() & 0o7777 != 0o700)
+                && (after.uid() != effective_uid() || after.permissions().mode() & 0o7777 != 0o700)
             {
                 return Err(HarnessError::Store(
                     "database parent must be current-user-owned mode 0700".into(),
@@ -575,8 +565,7 @@ impl SecureStorePath {
                 )));
             }
             if index + 1 == self.directories.len()
-                && (held.uid() != effective_uid()
-                    || held.permissions().mode() & 0o7777 != 0o700)
+                && (held.uid() != effective_uid() || held.permissions().mode() & 0o7777 != 0o700)
             {
                 return Err(HarnessError::Store(
                     "pinned database parent is no longer current-user-owned mode 0700".into(),
@@ -616,11 +605,7 @@ impl SecureStorePath {
         name
     }
 
-    fn secure_opened_file(
-        &self,
-        file: std::fs::File,
-        label: &str,
-    ) -> HarnessResult<std::fs::File> {
+    fn secure_opened_file(&self, file: std::fs::File, label: &str) -> HarnessResult<std::fs::File> {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
         let before = file
@@ -692,18 +677,14 @@ impl SecureStorePath {
         let file = match openat(
             self.directory(),
             Path::new(name),
-            OFlags::RDWR
-                | OFlags::CREATE
-                | OFlags::EXCL
-                | OFlags::NOFOLLOW
-                | OFlags::CLOEXEC,
+            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         ) {
             Ok(file) => std::fs::File::from(file),
             Err(rustix::io::Errno::EXIST) => {
-                return self
-                    .open_existing_private(name, label)?
-                    .ok_or_else(|| HarnessError::Store(format!("{label} disappeared during open")));
+                return self.open_existing_private(name, label)?.ok_or_else(|| {
+                    HarnessError::Store(format!("{label} disappeared during open"))
+                });
             }
             Err(error) => {
                 return Err(HarnessError::Store(format!(
@@ -817,9 +798,7 @@ impl SecureStorePath {
                 "database must be a regular non-symlink file".into(),
             ));
         }
-        Ok(Self {
-            path,
-        })
+        Ok(Self { path })
     }
 }
 
