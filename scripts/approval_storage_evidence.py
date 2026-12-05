@@ -7,8 +7,10 @@ import os
 import platform
 import re
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -137,6 +139,23 @@ def main():
             env = os.environ.copy()
             env["CARGO_TERM_COLOR"] = "never"
             env["ALLOY_APPROVAL_STORAGE_PROVENANCE_OUTPUT"] = str(output / "rust-generated-vectors.json")
+            if platform.system() == "Darwin" and not env.get("ALLOY_MINISTRAL3_POSITION_REFERENCE"):
+                # Metal transcendental rounding differs between physical and
+                # paravirtual GPUs. Compare to independently pinned upstream on
+                # this device, retaining the frozen CPU golden and strict limits.
+                python = shutil.which("python3.12")
+                if python is None:
+                    raise RuntimeError("Python 3.12 is required for the pinned position oracle")
+                with tempfile.TemporaryDirectory(prefix="alloy-position-oracle-") as temporary:
+                    venv = Path(temporary) / "venv"
+                    run([python, "-m", "venv", str(venv)])
+                    interpreter = str(venv / "bin/python")
+                    run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
+                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2"])
+                    run([interpreter, "-I", "-B", "scripts/ci/capture_position_reference.py",
+                         "--fixture", str(root / "crates/inference-infra/tests/fixtures/ministral3_position"),
+                         "--output", str(output / "position-reference")])
+                env["ALLOY_MINISTRAL3_POSITION_REFERENCE"] = str(output / "position-reference/verified-reference.json")
             for package, target, name in GATES:
                 prefix = ["cargo", "test", "--locked", "-p", package, "--test", target, name]
                 listing = run(prefix + ["--", "--exact", "--list", "--format", "terse"], env)

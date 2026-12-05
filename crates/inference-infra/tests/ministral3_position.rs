@@ -60,51 +60,89 @@ fn strict_compare(actual: &[f32], expected: &[f32], name: &str) {
     println!("{name}: maximum absolute {absolute}, maximum pointwise relative {relative}");
 }
 
-// These positive float32 divisors reach 13 million, where a single ULP is 1.
-// An absolute 0.02 limit would require bit-identical GPU transcendental results.
-// Bound this intermediate vector by representable float32 steps; Q/K outputs
-// still use strict_compare and its unchanged absolute AND relative limits.
-fn compare_frequency_divisors(actual: &[f32], expected: &[f32]) {
-    assert_eq!(actual.len(), expected.len());
-    let (mut absolute, mut relative, mut maximum_ulps) = (0.0_f32, 0.0_f32, 0_u32);
-    for (index, (&a, &b)) in actual.iter().zip(expected).enumerate() {
-        assert!(a.is_finite() && b.is_finite() && a > 0.0 && b > 0.0);
-        let ulps = a.to_bits().abs_diff(b.to_bits());
-        absolute = absolute.max((a - b).abs());
-        relative = relative.max((a - b).abs() / b);
-        maximum_ulps = maximum_ulps.max(ulps);
-        assert!(
-            ulps <= 2,
-            "frequency ULP error at {index}: actual={a}, expected={b}, ulps={ulps}"
-        );
-    }
-    println!(
-        "frequencies: maximum absolute {absolute}, maximum pointwise relative {relative}, maximum ULPs {maximum_ulps}"
+// Keep output thresholds unchanged. An independent, hash-pinned upstream capture
+// is required to compare different Metal backends: the frozen GPU fixture was
+// captured on an M4 Max and is not a portable paravirtual-GPU oracle.
+fn verified_device_reference(bundle: &Value) -> Value {
+    let frozen: Value =
+        serde_json::from_str(include_str!("fixtures/ministral3_position/manifest.json")).unwrap();
+    let manifest = &bundle["manifest"];
+    assert_eq!(
+        bundle["versions"],
+        json!({"mlx": "0.32.4", "mlx-lm": "0.31.2"})
     );
+    for key in ["upstream", "artifact_revision"] {
+        assert_eq!(
+            manifest[key], frozen[key],
+            "untrusted position oracle {key}"
+        );
+    }
+    for name in ["config.json", "generate.py"] {
+        assert_eq!(manifest["files"][name], frozen["files"][name]);
+    }
+    let text = bundle["reference_text"].as_str().unwrap();
+    assert_eq!(
+        manifest["files"]["reference.json"],
+        format!("{:x}", Sha256::digest(text))
+    );
+    let reference: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(reference["versions"], bundle["versions"]);
+    assert_eq!(reference["compile_enabled"], false);
+    let original: Value = serde_json::from_str(REFERENCE).unwrap();
+    // The platform CPU golden is retained; a device capture cannot replace it.
+    assert_eq!(reference["devices"]["cpu"], original["devices"]["cpu"]);
+    let cases = reference["devices"]["gpu"].as_array().unwrap();
+    let original_cases = original["devices"]["gpu"].as_array().unwrap();
+    assert_eq!(cases.len(), original_cases.len());
+    for (case, original) in cases.iter().zip(original_cases) {
+        for key in ["offset", "mscale_all_dim", "amplitude"] {
+            assert_eq!(case[key], original[key], "position case changed: {key}");
+        }
+        for key in ["frequencies", "query", "key", "scales"] {
+            assert_eq!(
+                case[key].as_array().unwrap().len(),
+                original[key].as_array().unwrap().len()
+            );
+        }
+    }
+    println!("Independent pinned position oracle: {}", bundle["device"]);
+    reference
 }
 
 #[test]
-fn frequency_comparison_bounds_float32_rounding_at_every_scale() {
-    for expected in [1.0_f32, 1000.0, 1_000_000.0, 13_000_000.0] {
-        compare_frequency_divisors(&[expected], &[expected]);
-        compare_frequency_divisors(&[f32::from_bits(expected.to_bits() + 2)], &[expected]);
+fn ministral3_device_reference_rejects_provenance_and_content_changes() {
+    let manifest: Value =
+        serde_json::from_str(include_str!("fixtures/ministral3_position/manifest.json")).unwrap();
+    let bundle = json!({"manifest": manifest, "reference_text": REFERENCE,
+                        "versions": {"mlx": "0.32.4", "mlx-lm": "0.31.2"},
+                        "device": {"device_name": "frozen fixture"}});
+    verified_device_reference(&bundle);
+    for pointer in [
+        "/manifest/upstream/rope_utils.py",
+        "/manifest/artifact_revision",
+        "/manifest/files/config.json",
+        "/manifest/files/generate.py",
+        "/manifest/files/reference.json",
+        "/versions/mlx",
+        "/reference_text",
+    ] {
+        let mut changed = bundle.clone();
+        *changed.pointer_mut(pointer).unwrap() = json!("tampered");
         assert!(
-            std::panic::catch_unwind(|| {
-                compare_frequency_divisors(&[f32::from_bits(expected.to_bits() + 3)], &[expected]);
-            })
-            .is_err()
+            std::panic::catch_unwind(|| verified_device_reference(&changed)).is_err(),
+            "accepted tampered reference at {pointer}"
         );
     }
 }
 
 #[test]
-fn frequency_comparison_rejects_nonpositive_and_nonfinite_divisors() {
-    for invalid in [0.0_f32, -1.0, f32::NAN, f32::INFINITY] {
+fn ministral3_output_comparison_requires_both_error_limits() {
+    // Small absolute error must not excuse a large relative error near zero;
+    // small relative error must not excuse a large absolute error either.
+    for (actual, expected) in [(0.001_f32, 0.00001_f32), (100.1, 100.0), (0.001, 0.0)] {
         assert!(
-            std::panic::catch_unwind(|| compare_frequency_divisors(&[invalid], &[1.0])).is_err()
-        );
-        assert!(
-            std::panic::catch_unwind(|| compare_frequency_divisors(&[1.0], &[invalid])).is_err()
+            std::panic::catch_unwind(|| strict_compare(&[actual], &[expected], "regression"))
+                .is_err()
         );
     }
 }
@@ -262,20 +300,30 @@ fn ministral3_yarn_matches_pinned_reference() {
         REFERENCE
     };
     let reference: Value = serde_json::from_str(source).unwrap();
+    let device_reference = std::env::var_os("ALLOY_MINISTRAL3_POSITION_REFERENCE").map(|path| {
+        let bundle: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        verified_device_reference(&bundle)
+    });
     for (kind, name) in devices() {
         let device = Device::new(kind, 0).unwrap();
         assert!(device.is_available().unwrap());
         let stream = Stream::new(&device).unwrap();
-        let cases = reference["devices"][name].as_array().unwrap();
+        let expected = if name == "gpu" {
+            device_reference.as_ref().unwrap_or(&reference)
+        } else {
+            &reference
+        };
+        let cases = expected["devices"][name].as_array().unwrap();
         assert_eq!(cases.len(), 10);
         for case in cases {
             let mut c = fixture_config();
             c.yarn.mscale_all_dim = case["mscale_all_dim"].as_f64().unwrap() as f32;
             let offset = case["offset"].as_u64().unwrap() as usize;
             let frequencies = attention::yarn_frequencies(&c.yarn, &stream).unwrap();
-            compare_frequency_divisors(
+            strict_compare(
                 &ops::to_vec_f32(&frequencies, &stream).unwrap(),
                 &values(&case["frequencies"]),
+                "frequencies",
             );
             let (q, k) =
                 apply_position(&input(4, true), &input(2, false), &c, offset, &stream).unwrap();
