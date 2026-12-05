@@ -154,6 +154,7 @@ pub struct ArtifactWriter {
     reference: String,
     temp: PathBuf,
     file: Option<File>,
+    buffered: Option<(Vec<u8>, usize)>,
     length: u64,
     max_bytes: u64,
     reserved_bytes: u64,
@@ -679,6 +680,20 @@ impl ArtifactStore {
         call: &str,
         requested_max: u64,
     ) -> HarnessResult<ArtifactWriter> {
+        self.begin_buffered(store, session, call, requested_max, 0)
+    }
+
+    /// Reserve the same quotas before execution, but defer creating a private
+    /// file while a bounded prefix may still be returned inline. Spill and
+    /// publication use the original synchronization and recovery protocol.
+    pub(crate) fn begin_buffered(
+        &self,
+        store: &SessionStore,
+        session: &str,
+        call: &str,
+        requested_max: u64,
+        prefix_bytes: usize,
+    ) -> HarnessResult<ArtifactWriter> {
         self.check_store(store)?;
         let (state,epoch,json):(String,String,String)=store.conn.query_row("SELECT state,daemon_epoch,binding_json FROM tool_intents WHERE session_id=?1 AND call_id=?2",params![session,call],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
         if state != "Started" || epoch != store.daemon_epoch() {
@@ -717,14 +732,19 @@ impl ArtifactStore {
             budget.files += 2;
             budget.writers += 1;
         }
-        let allocated: HarnessResult<(String, PathBuf, File)> = (|| {
+        let prefix_bytes = prefix_bytes.min(COPY_BUFFER_BYTES).min(max_bytes as usize);
+        let allocated: HarnessResult<(String, PathBuf, Option<File>)> = (|| {
             let reference = format!("art1_{}", random_hex()?);
             let temp = self
                 .shared
                 .root
                 .join("tmp")
                 .join(format!("t_{}", random_hex()?));
-            let file = private_file(&temp)?;
+            let file = if prefix_bytes == 0 {
+                Some(private_file(&temp)?)
+            } else {
+                None
+            };
             Ok((reference, temp, file))
         })();
         let (reference, temp, file) = match allocated {
@@ -747,7 +767,8 @@ impl ArtifactStore {
             reserved_bytes,
             reference,
             temp,
-            file: Some(file),
+            file,
+            buffered: (prefix_bytes > 0).then(|| (Vec::new(), prefix_bytes)),
             length: 0,
             hash: Sha256::new(),
             preview: Vec::with_capacity(MAX_PREVIEW_BYTES),
@@ -793,6 +814,19 @@ impl ArtifactStore {
 }
 
 impl ArtifactWriter {
+    fn materialize(&mut self) -> io::Result<()> {
+        if self.file.is_none() {
+            self.file = Some(private_file(&self.temp).map_err(io::Error::other)?);
+        }
+        if let Some((bytes, _)) = self.buffered.take() {
+            self.file
+                .as_mut()
+                .expect("materialized file")
+                .write_all(&bytes)?;
+        }
+        Ok(())
+    }
+
     /// Stream a reader with the frozen 64 KiB buffer and at most one byte read
     /// beyond the remaining accepted limit to detect overflow. No truncation publish.
     pub fn copy_from(&mut self, reader: &mut impl Read) -> HarnessResult<u64> {
@@ -839,6 +873,10 @@ impl ArtifactWriter {
         }
         {
             let _budget = self.shared.budget()?;
+        }
+        if let Err(e) = self.materialize() {
+            self.failed = true;
+            return Err(ioe(e));
         }
         #[cfg(test)]
         self.shared.checkpoint("before_sync")?;
@@ -914,11 +952,25 @@ impl Write for ArtifactWriter {
             self.failed = true;
             return Err(io::Error::other("artifact payload ceiling exceeded"));
         }
-        let result = self
-            .file
-            .as_mut()
-            .ok_or_else(|| io::Error::other("artifact file closed"))?
-            .write(bytes);
+        let result = if let Some((buffer, cap)) = &mut self.buffered {
+            if bytes.len() <= cap.saturating_sub(buffer.len()) {
+                buffer
+                    .try_reserve_exact(bytes.len())
+                    .map_err(io::Error::other)
+                    .map(|()| {
+                        buffer.extend_from_slice(bytes);
+                        bytes.len()
+                    })
+            } else {
+                self.materialize()
+                    .and_then(|()| self.file.as_mut().expect("materialized file").write(bytes))
+            }
+        } else {
+            self.file
+                .as_mut()
+                .ok_or_else(|| io::Error::other("artifact file closed"))?
+                .write(bytes)
+        };
         match result {
             Ok(n) => {
                 self.hash.update(&bytes[..n]);
@@ -935,10 +987,8 @@ impl Write for ArtifactWriter {
     }
     fn flush(&mut self) -> io::Result<()> {
         let result = self
-            .file
-            .as_mut()
-            .ok_or_else(|| io::Error::other("artifact file closed"))?
-            .flush();
+            .materialize()
+            .and_then(|()| self.file.as_mut().expect("materialized file").flush());
         if result.is_err() {
             self.failed = true;
         }
@@ -947,6 +997,7 @@ impl Write for ArtifactWriter {
 }
 impl Drop for ArtifactWriter {
     fn drop(&mut self) {
+        let created = self.file.is_some();
         self.file.take();
         if self.settled {
             return;
@@ -957,10 +1008,15 @@ impl Drop for ArtifactWriter {
             self.shared.poison();
             return;
         }
-        let clean = match fs::remove_file(&self.temp) {
-            Ok(()) => sync_dir(&self.shared.root.join("tmp")).is_ok(),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => true,
-            Err(_) => false,
+        let clean = if !created {
+            // A reservation with only an in-memory prefix changed no directory.
+            true
+        } else {
+            match fs::remove_file(&self.temp) {
+                Ok(()) => sync_dir(&self.shared.root.join("tmp")).is_ok(),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => true,
+                Err(_) => false,
+            }
         };
         if let Ok(mut budget) = self.shared.budget.lock() {
             if clean {
@@ -987,6 +1043,55 @@ mod tests {
                 .unwrap();
         (store, artifacts)
     }
+    #[test]
+    fn buffered_reservations_keep_quotas_and_release_without_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, a) = fixture_at(dir.path());
+        let mut writers = Vec::new();
+        for _ in 0..a.shared.limits.max_writers {
+            let mut writer = a.begin_buffered(&store, "s", "c", 128, 16).unwrap();
+            writer.write_all(b"inline").unwrap();
+            assert!(!writer.temp.exists());
+            writers.push(writer);
+        }
+        assert!(a.begin_buffered(&store, "s", "c", 128, 16).is_err());
+        let budget = a.shared.budget().unwrap();
+        assert_eq!(budget.files, 2 * writers.len() as u64);
+        assert_eq!(budget.bytes, 256 * writers.len() as u64);
+        drop(budget);
+        drop(writers);
+        let budget = a.shared.budget().unwrap();
+        assert_eq!((budget.bytes, budget.files, budget.writers), (0, 0, 0));
+        assert!(!budget.poisoned);
+        assert_eq!(fs::read_dir(a.shared.root.join("tmp")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn buffered_empty_publication_and_creation_collision_preserve_integrity() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut store, a) = fixture_at(dir.path());
+        let writer = a.begin_buffered(&store, "s", "c", 128, 16).unwrap();
+        let metadata = writer.finish().unwrap().commit(&mut store).unwrap();
+        assert_eq!(metadata.byte_length, 0);
+        assert_eq!(
+            a.lookup(&store, "s", "c", &metadata.artifact_ref)
+                .unwrap()
+                .verify()
+                .unwrap()
+                .metadata()
+                .sha256,
+            metadata.sha256
+        );
+        let mut writer = a.begin_buffered(&store, "s", "c", 128, 4).unwrap();
+        writer.write_all(b"abc").unwrap();
+        let path = writer.temp.clone();
+        fs::write(&path, b"unrelated").unwrap();
+        assert!(writer.write_all(b"def").is_err());
+        assert!(writer.finish().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"unrelated");
+        fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn base64_vectors_and_preview_source_ceiling() {
         for (input, expected) in [
