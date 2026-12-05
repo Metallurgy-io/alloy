@@ -138,7 +138,15 @@ impl Fixture {
 #[test]
 fn complete_utf8_stays_inline_without_artifact() {
     let mut f = Fixture::new("résumé 雪".as_bytes(), 4096, 64, "data");
-    let completed = f.job(CancellationToken::default()).run();
+    let job = f.job(CancellationToken::default());
+    assert_eq!(
+        std::fs::read_dir(f.dir.path().join("artifacts/tmp"))
+            .unwrap()
+            .count(),
+        0,
+        "reserving inline output must not create a staging file"
+    );
+    let completed = job.run();
     let result = completed.complete(&mut f.store).unwrap();
     assert!(matches!(result, ToolResult::Inline(_)));
     assert!(!result.is_error());

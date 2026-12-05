@@ -26,11 +26,12 @@ impl ReceiptExecutor {
         let job = self.prepare_started(store, receipt, cancellation)?;
         let invocation = job.receipt.binding().invocation();
         let writer = match &job.context {
-            Ok(context) => Some(artifacts.begin(
+            Ok(context) => Some(artifacts.begin_buffered(
                 store,
                 &invocation.context.session_id,
                 &invocation.call.call_id,
                 context.max_output_bytes(),
+                inline_bytes,
             )?),
             Err(_) => None,
         };
