@@ -738,7 +738,7 @@ pub(in crate::store::session_store) fn owned_file(
             ))
         })?;
         // Never unlink this sidecar on Drop: contenders must always lock one inode.
-        return Ok(StoreOwnership { file });
+        Ok(StoreOwnership { file })
     }
 
     #[cfg(not(unix))]
