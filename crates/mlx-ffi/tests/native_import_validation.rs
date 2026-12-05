@@ -76,6 +76,7 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
                     "float16" => DType::Float16,
                     "bfloat16" => DType::BFloat16,
                     "int32" => DType::Int32,
+                    "uint32" => DType::Uint32,
                     "bool" | "bool_" => DType::Bool,
                     _ => panic!("unexpected dtype {dtype}"),
                 }
@@ -103,7 +104,17 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
         }
         count += 1;
     }
-    assert_eq!(count, 62);
+    let family = std::env::var("ALLOY_MLX_IMPORT_CASE_GROUP").unwrap_or_else(|_| "all".into());
+    assert_eq!(
+        count,
+        match family.as_str() {
+            "slice" => 12,
+            "broadcast" => 10,
+            "reduction" => 28,
+            "all" => 112,
+            _ => panic!("unknown case group"),
+        }
+    );
 }
 
 #[test]
@@ -112,8 +123,20 @@ fn malformed_native_import_metadata_is_rejected_and_valid_import_recovers() {
     let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_CORPUS").expect("external corpus"));
     let manifest = std::fs::read_to_string(root.join("manifest.tsv")).unwrap();
     let mut count = 0;
+    let family = std::env::var("ALLOY_MLX_IMPORT_CASE_GROUP").unwrap_or_else(|_| "all".into());
     for line in manifest.lines() {
         let (name, expected) = line.split_once('\t').unwrap();
+        if family != "all"
+            && !name.starts_with("valid")
+            && !match family.as_str() {
+                "slice" => name.starts_with("slice-"),
+                "broadcast" => name.starts_with("broadcast-"),
+                "reduction" => name.starts_with("reduce-"),
+                _ => panic!("unknown case group"),
+            }
+        {
+            continue;
+        }
         assert!(!name.contains('/') && !name.contains('\\'));
         let file = CString::new(
             root.join(format!("{name}.mlxfn"))
@@ -147,5 +170,8 @@ fn malformed_native_import_metadata_is_rejected_and_valid_import_recovers() {
         }
         count += 1;
     }
-    assert!(count >= 206, "incomplete corpus: {count}");
+    assert!(
+        count >= if family == "all" { 206 } else { 6 },
+        "incomplete corpus: {count}"
+    );
 }

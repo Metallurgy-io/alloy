@@ -131,6 +131,96 @@ void alloy_import_stateful(Primitive& primitive, const std::vector<array>& input
   }
 }
 
+void alloy_import_broadcast_reduce_slice(Primitive& primitive,
+    const std::vector<array>& inputs, const std::vector<Shape>& shapes,
+    const std::vector<Dtype>& types) {
+  auto* broadcast = dynamic_cast<Broadcast*>(&primitive);
+  auto* broadcast_axes = dynamic_cast<BroadcastAxes*>(&primitive);
+  auto* reduce = dynamic_cast<Reduce*>(&primitive);
+  auto* slice = dynamic_cast<Slice*>(&primitive);
+  if (!broadcast && !broadcast_axes && !reduce && !slice) return;
+  if (inputs.empty() || shapes.size() != 1 || types.size() != 1 ||
+      ((reduce || slice) && inputs.size() != 1)) {
+    throw std::runtime_error("[import_function] Invalid broadcast/reduce/slice arity.");
+  }
+  auto output_type = inputs[0].dtype();
+  std::vector<Shape> expected;
+  if (broadcast) {
+    alloy_import_shape(broadcast->state(), output_type);
+    expected = primitive.output_shapes(inputs);
+  } else if (broadcast_axes) {
+    auto axes = broadcast_axes->state();
+    for (size_t index = 0; index < axes.size(); ++index) {
+      if (axes[index] >= 0 || (index && axes[index] <= axes[index - 1])) {
+        throw std::runtime_error("[import_function] Invalid broadcast ignore axes.");
+      }
+      for (const auto& input : inputs) {
+        if (static_cast<int64_t>(axes[index]) < -static_cast<int64_t>(input.ndim())) {
+          throw std::runtime_error("[import_function] Invalid broadcast ignore axes.");
+        }
+      }
+    }
+    expected = primitive.output_shapes(inputs);
+  } else if (reduce) {
+    auto [kind, axes] = reduce->state();
+    if (static_cast<int>(kind) < static_cast<int>(Reduce::And) ||
+        static_cast<int>(kind) > static_cast<int>(Reduce::Max) || axes.empty()) {
+      throw std::runtime_error("[import_function] Invalid reduction state.");
+    }
+    for (size_t index = 0; index < axes.size(); ++index) {
+      if (axes[index] < 0 || static_cast<size_t>(axes[index]) >= inputs[0].ndim() ||
+          (index && axes[index] <= axes[index - 1])) {
+        throw std::runtime_error("[import_function] Invalid reduction axes.");
+      }
+      if ((kind == Reduce::Min || kind == Reduce::Max) && inputs[0].shape(axes[index]) == 0) {
+        throw std::runtime_error("[import_function] Empty min/max reduction axis.");
+      }
+    }
+    if (kind == Reduce::And || kind == Reduce::Or) output_type = bool_;
+    else if (kind == Reduce::Sum || kind == Reduce::Prod) {
+      if (issubdtype(output_type, signedinteger)) output_type = output_type.size() <= 4 ? int32 : int64;
+      else if (issubdtype(output_type, unsignedinteger)) output_type = output_type.size() <= 4 ? uint32 : uint64;
+      else if (output_type == bool_) output_type = int32;
+    }
+    expected = primitive.output_shapes(inputs);
+  } else {
+    auto [start, stop, strides] = slice->state();
+    auto rank = inputs[0].ndim();
+    if (start.size() != rank || stop.size() != rank || strides.size() != rank) {
+      throw std::runtime_error("[import_function] Invalid slice metadata rank.");
+    }
+    Shape shape;
+    for (size_t axis = 0; axis < rank; ++axis) {
+      int64_t size = inputs[0].shape()[axis], first = start[axis];
+      int64_t end = stop[axis], step = strides[axis];
+      if (!step || step == std::numeric_limits<ShapeElem>::min()) {
+        throw std::runtime_error("[import_function] Invalid slice stride.");
+      }
+      // Pinned normalize_slice stores normalized starts and ORIGINAL stops.
+      // Use wide metadata arithmetic; do not normalize the start a second time.
+      if (end < 0) end += size;
+      int64_t length;
+      if (step > 0) {
+        if (first < 0 || first > size) throw std::runtime_error("[import_function] Invalid slice start.");
+        end = std::max(first, std::max(int64_t{0}, std::min(end, size)));
+        length = (end - first + step - 1) / step;
+      } else {
+        if (first >= size) throw std::runtime_error("[import_function] Invalid slice start.");
+        end = std::min(first, std::max(end, int64_t{-1}));
+        length = (first - end - step - 1) / -step;
+        if (length && (first < 0 || first + (length - 1) * step < 0)) {
+          throw std::runtime_error("[import_function] Slice addresses outside input.");
+        }
+      }
+      shape.push_back(static_cast<ShapeElem>(length));
+    }
+    expected.push_back(std::move(shape));
+  }
+  if (shapes != expected || types[0] != output_type) {
+    throw std::runtime_error("[import_function] Inconsistent broadcast/reduce/slice output metadata.");
+  }
+}
+
 template <typename T>
 T deserialize(Reader& is) {"#,
         1,
@@ -277,6 +367,7 @@ T deserialize(Reader& is) {"#,
         "          tape.emplace_back(\n              std::move(shape), type, std::move(prim), std::move(inputs));",
         r#"          alloy_import_elementwise(*prim, inputs, {shape}, {type});
           alloy_import_stateful(*prim, inputs, {shape}, {type});
+          alloy_import_broadcast_reduce_slice(*prim, inputs, {shape}, {type});
           tape.emplace_back(
               std::move(shape), type, std::move(prim), std::move(inputs));"#,
         1,
@@ -316,6 +407,7 @@ T deserialize(Reader& is) {"#,
           }
           alloy_import_elementwise(*prim, inputs, shapes, types);
           alloy_import_stateful(*prim, inputs, shapes, types);
+          alloy_import_broadcast_reduce_slice(*prim, inputs, shapes, types);
           auto arrays = array::make_arrays("#,
         1,
     )?;

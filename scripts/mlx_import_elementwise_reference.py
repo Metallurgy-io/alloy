@@ -10,6 +10,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--family',choices=('all','slice','broadcast','reduction'),default='all')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     if args.output.exists() or args.output.resolve().is_relative_to(root):
@@ -36,7 +37,33 @@ def main():
         'AsTypeF16':lambda x:x.astype(mx.float16),
         'AsTypeBF16':lambda x:x.astype(mx.bfloat16),
         'AsTypeInt32':lambda x:x.astype(mx.int32),
+        'SliceForward':lambda x:x[1:4:2],
+        'SliceReverse':lambda x:x[::-1],
+        'SliceEmpty':lambda x:x[2:2],
+        'SliceSingleton':lambda x:x[1:2],
+        'SliceClipped':lambda x:x[-99:99:2],
+        'SliceNegativeStride':lambda x:x[3:0:-2],
+        'Broadcast':lambda x:mx.broadcast_to(x.reshape(1,4),(3,4)),
+        'BroadcastDynamic':lambda x:mx.broadcast_arrays(x.reshape(1,4),x.reshape(4,1))[0],
+        'BroadcastAxes':lambda x:mx.matmul(x.reshape(1,2,2),mx.ones((3,2,2))),
+        'BroadcastScalar':lambda x:mx.broadcast_to(x[0],(2,3)),
+        'BroadcastEmpty':lambda x:mx.broadcast_to(x[:0].reshape(0,1),(0,3)),
+        'SumKeep':lambda x:x.reshape(2,2).sum(axis=0,keepdims=True),
+        'Sum':lambda x:x.sum(), 'Prod':lambda x:x.prod(),
+        'Min':lambda x:x.min(), 'Max':lambda x:x.max(),
+        'All':lambda x:mx.all(x), 'Any':lambda x:mx.any(x),
+        'SumInt8':lambda x:x.astype(mx.int8).sum(),
+        'SumBool':lambda x:x.astype(mx.bool_).sum(),
+        'ProdU8':lambda x:x.astype(mx.uint8).prod(),
+        'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
+        'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
     }
+    reductions = {'SumKeep','Sum','Prod','Min','Max','All','Any','SumInt8','SumBool','ProdU8','SumEmpty','ProdEmpty','AllEmpty','AnyEmpty'}
+    if args.family != 'all':
+        functions = {name:function for name,function in functions.items() if
+                     (args.family == 'slice' and name.startswith('Slice')) or
+                     (args.family == 'broadcast' and name.startswith('Broadcast')) or
+                     (args.family == 'reduction' and name in reductions)}
     args.output.mkdir(parents=True)
     rows = []
     for backend, device in [('Cpu',mx.cpu),('Gpu',mx.gpu)]:
@@ -46,7 +73,9 @@ def main():
             x = mx.array([1.,2.,3.,4.],dtype=mx.float32)
             for name, function in functions.items():
                 path = args.output / f'{backend}-{name}.mlxfn'
-                mx.export_function(str(path),function,x)
+                mx.export_function(str(path),function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes'})
+                if name == 'BroadcastAxes' and b'BroadcastAxes' not in path.read_bytes():
+                    raise AssertionError('fixture did not retain the intended BroadcastAxes primitive')
                 ys = mx.import_function(str(path))(x)
                 mx.eval(*ys)
                 encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+

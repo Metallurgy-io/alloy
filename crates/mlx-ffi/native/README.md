@@ -61,6 +61,15 @@ reshape size validation, and matching inferred output shapes/dtypes. Native
 shape inference runs only after those preconditions. Independent fixtures cover
 inferred/empty reshapes, transposes and F16/BF16/Int32 casts on CPU and Metal.
 
+Slice validates rank-matched start/stop/stride state, normalized starts, safe
+stride arithmetic and the inferred output footprint. Broadcast and BroadcastAxes
+validate target shapes and ignored axes before native shape inference. Reductions
+validate operation kinds, sorted unique axes, output shape/type and empty min/max
+axes. Independent CPU and Metal fixtures exercise forward/reverse/empty slices,
+ordinary and shapeless broadcasts, scalar/empty broadcasts, reductions with dtype
+promotion and empty reduction identities. Outputs require exact value bits;
+these checks do not widen numerical tolerances.
+
 These are bounded parser repairs, not a complete safe-import proof. Primitive
 state, graph-shape consistency, data-dependent index constraints, complete graph
 invariants and shapeless execution need further validation before an
@@ -71,6 +80,12 @@ it requires an external corpus. Generate that corpus with
 optional `--additional-valid` exports add every truncation plus a valid recovery
 case. Run `native_import_validation` explicitly with `ALLOY_MLX_IMPORT_CORPUS`
 set to that directory and `--ignored --test-threads=1`.
+Generate trusted execution fixtures with
+`scripts/mlx_import_elementwise_reference.py --output <new-external-dir>` and set
+`ALLOY_MLX_IMPORT_ELEMENTWISE` to that directory for the execution test.
+For ordered validation, the generator accepts `--family slice`, `broadcast` or
+`reduction`; select the same `ALLOY_MLX_IMPORT_CASE_GROUP` for the Rust tests.
+The default `all` group checks the complete corpus and execution matrix.
 
 Generators reject unrecognized attention signatures, default-handler bodies and
 exception-forwarding forms. CMake substitutes the generated source files and

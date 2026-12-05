@@ -121,9 +121,33 @@ def main():
         ('reshape-overflow','Reshape',struct.pack('<Qiii',3,2**31-1,2**31-1,2**31-1),'Invalid or overflowing shape'),
         ('reshape-size-mismatch','Reshape',struct.pack('<Qi',1,5),'Cannot reshape array'),
         ('astype-output-mismatch','AsType',struct.pack('<iB',3,4),'Inconsistent stateful output metadata'),
+        ('broadcast-negative-shape','Broadcast',struct.pack('<Qi',1,-1),'Invalid or overflowing shape'),
+        ('broadcast-incompatible-shape','Broadcast',struct.pack('<Qi',1,3),'cannot be broadcast'),
+        ('broadcast-output-mismatch','Broadcast',struct.pack('<Qii',2,1,4),'Inconsistent broadcast/reduce/slice output metadata'),
+        ('broadcast-ignore-positive','BroadcastAxes',struct.pack('<Qi',1,0),'Invalid broadcast ignore axes'),
+        ('broadcast-ignore-out-of-range','BroadcastAxes',struct.pack('<Qi',1,-2),'Invalid broadcast ignore axes'),
+        ('broadcast-ignore-duplicate','BroadcastAxes',struct.pack('<Qii',2,-1,-1),'Invalid broadcast ignore axes'),
+        ('reduce-invalid-kind','Reduce',struct.pack('<iQi',99,1,0),'Invalid reduction state'),
+        ('reduce-empty-axes','Reduce',struct.pack('<iQ',2,0),'Invalid reduction state'),
+        ('reduce-negative-axis','Reduce',struct.pack('<iQi',2,1,-1),'Invalid reduction axes'),
+        ('reduce-out-of-range-axis','Reduce',struct.pack('<iQi',2,1,1),'Invalid reduction axes'),
+        ('reduce-duplicate-axis','Reduce',struct.pack('<iQii',2,2,0,0),'Invalid reduction axes'),
+        ('reduce-output-mismatch','Reduce',struct.pack('<iQi',2,1,0),'Inconsistent broadcast/reduce/slice output metadata'),
+        ('slice-zero-stride','Slice',struct.pack('<QiQiQi',1,0,1,4,1,0),'Invalid slice stride'),
+        ('slice-minimum-stride','Slice',struct.pack('<QiQiQi',1,0,1,4,1,-2**31),'Invalid slice stride'),
+        ('slice-invalid-start','Slice',struct.pack('<QiQiQi',1,5,1,4,1,1),'Invalid slice start'),
+        ('slice-invalid-rank','Slice',struct.pack('<QQiQi',0,1,4,1,1),'Invalid slice metadata rank'),
+        ('slice-output-mismatch','Slice',struct.pack('<QiQiQi',1,0,1,2,1,1),'Inconsistent broadcast/reduce/slice output metadata'),
+        ('valid-slice-reverse','Slice',struct.pack('<QiQiQi',1,3,1,-5,1,-1),'OK'),
     ]:
         encoded_name = primitive.encode()
         save(name,one_input+stream_data+struct.pack('<Q',len(encoded_name))+encoded_name+state+output_data,expected)
+    empty_input = bytearray(one_input)
+    struct.pack_into('<i',empty_input,fields['input_0_shape_0'],0)
+    for name, kind in [('reduce-empty-min',4),('reduce-empty-max',5)]:
+        primitive = b'Reduce'
+        state = struct.pack('<iQi',kind,1,0)
+        save(name,bytes(empty_input)+stream_data+struct.pack('<Q',len(primitive))+primitive+state+output_data,'Empty min/max reduction axis')
     mutate('duplicate-tape','node_1_id','Q',input_id,'Duplicate tape identity')
     input_spec = data[fields['input_0_shape_count']:fields['output_ids_count']]
     duplicate_inputs = struct.pack('<QQQ',2,input_id,input_id) + struct.pack('<Q',2) + input_spec*2
