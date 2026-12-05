@@ -1,0 +1,9 @@
+{
+  "versions": {"mlx": "0.32.4", "mlx-lm": "0.31.2", "numpy": "2.4.2"},
+  "upstream": {
+    "models/phi3.py": "55824e3cc8ddf3e092be202b455bfa423c6abfe43199b24df39d089abf83964b",
+    "models/cache.py": "4d23a95f0169c1a29b09568214120b4a39072a2d975048acec55e423a6fd414e",
+    "models/rope_utils.py": "9f68c938c040fa111d13f2ed95c70e8261515fb3b54f8a0a474c096baf4e087a",
+    "utils.py": "3a53fbd0cd5dc7d5f5dbc093b903a7573b6f05ead14e61b4958162b7c585bcc2"
+  }
+}

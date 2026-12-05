@@ -123,6 +123,7 @@ fn phi4mini_native_reference() {
     let reference = reference();
     let tokens = tokens(&reference);
     for (name, stream) in streams() {
+        eprintln!("Phi reference device: {name}");
         let model = model(&stream, PhiRopeRegime::Long);
         let result = model
             .forward(&tokens, LIMIT, LIMIT, LIMIT, &stream)
@@ -142,6 +143,7 @@ fn phi4mini_native_cached_matches_cold_and_regime_is_owner_bound() {
     let reference = reference();
     let tokens = tokens(&reference);
     for (name, stream) in streams() {
+        eprintln!("Phi reference device: {name}");
         let model = model(&stream, PhiRopeRegime::Long);
         let full = model
             .forward(&tokens, LIMIT, LIMIT, LIMIT, &stream)

@@ -303,7 +303,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/position-reference-venv"
-          "$RUNNER_TEMP/position-reference-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'mlx==0.32.4' 'mlx-lm==0.31.2'
+          "$RUNNER_TEMP/position-reference-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'mlx==0.32.4' 'mlx-lm==0.31.2' 'numpy==2.4.2'
           "$RUNNER_TEMP/position-reference-venv/bin/python" -I -B scripts/ci/capture_position_reference.py \
             --fixture crates/inference-infra/tests/fixtures/ministral3_position \
             --output "$PR_NATIVE_EVIDENCE/position-reference"
@@ -315,6 +315,14 @@ jobs:
           name: position-reference-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
           if-no-files-found: error
+
+      - name: Complete inference GPU diagnostics before workspace verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cargo test --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
+            2>&1 | tee "$PR_NATIVE_EVIDENCE/inference-preflight.log"
 
       - name: Approval/storage and complete native workspace verification
         id: pr_native_collector

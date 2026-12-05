@@ -151,7 +151,7 @@ def main():
                     run([python, "-m", "venv", str(venv)])
                     interpreter = str(venv / "bin/python")
                     run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
-                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2"])
+                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2", "numpy==2.4.2"])
                     run([interpreter, "-I", "-B", "scripts/ci/capture_position_reference.py",
                          "--fixture", str(root / "crates/inference-infra/tests/fixtures/ministral3_position"),
                          "--output", str(output / "position-reference")])
