@@ -134,6 +134,9 @@ jobs:
           printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
             "$APPROVAL_STORAGE_CANDIDATE" "$SERVER_URL" "$REPOSITORY" "$RUN_ID" "$RUN_ATTEMPT" \
             > "$APPROVAL_STORAGE_EVIDENCE/workflow.txt"
+      - name: Prepare Python tool cache only inside the disposable VM
+        run: bash scripts/ci/prepare_vm_python_cache.sh
+
       - name: Pinned Python for independent position reference
         uses: actions/setup-python@v6
         with:
