@@ -1,5 +1,6 @@
 import os
 import errno
+import io
 import pathlib
 import signal
 import subprocess
@@ -333,6 +334,42 @@ class CollectorVerdictTest(unittest.TestCase):
             spec.loader.exec_module(cls.collector)
         import ci.mac_host_processes
         cls.inspection = ci.mac_host_processes
+
+    def test_progress_preserves_raw_log_and_nonzero_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = pathlib.Path(tmp) / "child.log"
+            progress = io.StringIO()
+            with log.open("wb") as output:
+                child = subprocess.Popen(
+                    [sys.executable, "-I", "-c",
+                     "import os,time; os.write(1,b'checkpoint\\x1b[31m\\n'); time.sleep(.2); raise SystemExit(7)"],
+                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+                try:
+                    with patch.object(sys, "stdout", progress):
+                        status = self.collector.wait_with_progress(child, log, "probe", timeout=3, interval=.03)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                    child.wait()
+            self.assertEqual(status, 7)
+            self.assertEqual(log.read_bytes(), b"checkpoint\x1b[31m\n")
+            self.assertIn("RUNNING", progress.getvalue())
+            self.assertIn("log_bytes=", progress.getvalue())
+            self.assertIn("\\u001b", progress.getvalue())
+            self.assertNotIn("\x1b", progress.getvalue())
+
+    def test_progress_keeps_the_original_command_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = pathlib.Path(tmp) / "child.log"
+            with log.open("wb") as output:
+                child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(10)"],
+                                         stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+                try:
+                    with patch.object(sys, "stdout", io.StringIO()), self.assertRaises(subprocess.TimeoutExpired):
+                        self.collector.wait_with_progress(child, log, "probe", timeout=.08, interval=.02)
+                finally:
+                    child.kill()
+                    child.wait()
 
     def test_only_completed_failed_test_summary_qualifies(self):
         summary = ("test result: FAILED. 22 passed; 1 failed; 0 ignored; finished in 1.41s\n\n"
