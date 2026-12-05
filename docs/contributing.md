@@ -30,40 +30,21 @@ Enable the repository's tracked hook once per checkout:
 git config --local core.hooksPath scripts/hooks
 ```
 
-On macOS, each push first checks the registered GitHub Actions runner through
-the repository-owned `scripts/ci/runner-service.sh` command. The canonical
-installation is `.local-runner/` inside this checkout, including credentials,
-the disposable `_work` checkout, build caches and service logs. This directory
-is ignored by Git; do not create a runner installation outside the repository.
+The hook does not start or register a GitHub Actions runner. The personal-host
+runner is retired; `scripts/ci/runner-service.sh start` and `install` deliberately
+fail. Approved main CI jobs use the protected controller and disposable macOS
+VMs described in the [runner isolation policy](security/persistent-macos-runner-policy.md).
+Do not restore the old `.local-runner` service or use pushes to activate CI.
 
-The runner must already be downloaded and registered in `.local-runner/`, with
-its `.runner` configuration and `runsvc.sh` present. The service command manages
-that existing registration; it does not download or register a new runner.
-From the repository root, inspect or start it with:
+On macOS the hook checks `docker info`, opens Docker Desktop if needed, and waits
+for the daemon before running the native MLX, Qwen3, engine, harness and daemon
+checks. A Docker startup or test failure blocks the push. Docker startup does not
+move native Mac CPU/GPU tests into containers.
 
-```bash
-scripts/ci/runner-service.sh status
-scripts/ci/runner-service.sh start
-```
-
-The hook installs missing service configuration, starts a stopped service and
-requires a live process before continuing. A running runner is left available
-for its current job. Service configuration is written and loaded directly from
-`.local-runner/launchagent.plist`, with no global wrapper or external
-LaunchAgents entry. After login, run the `start` command above or let pre-push
-start the service. See [parallel CI verification](ci-parallel-verification.md)
-for the runner layout and execution requirements.
-
-The hook then checks `docker info`, opens Docker Desktop if needed, and waits
-for the daemon before running the existing native MLX, Qwen3, engine, harness,
-and daemon checks. A startup or test failure blocks the push. Docker startup
-does not move the native Mac CPU/GPU tests into containers.
-
-The default startup polling window is 120 seconds per service; Docker API
-probes are individually limited to five seconds. Override the polling window
-with `ALLOY_PRE_PUSH_START_TIMEOUT_SECONDS` or the service command's absolute
-path with `ALLOY_RUNNER_COMMAND`. Runner process readiness is a local check;
-GitHub connectivity is still reported by the runner and Actions UI.
+The default Docker startup polling window is 120 seconds; API probes are
+individually limited to five seconds. Override the polling window with
+`ALLOY_PRE_PUSH_START_TIMEOUT_SECONDS`. CI runner scheduling and approval are
+independent of this local Docker readiness check.
 
 Run the same checks without pushing:
 

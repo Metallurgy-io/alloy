@@ -174,4 +174,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("start", "install"):
+        raise SystemExit(
+            "The persistent host runner is retired. Use the protected VM controller."
+        )
     main()

@@ -86,11 +86,11 @@ launch commands and development conventions.
 
 ### Local pre-push checks
 
-The hook uses `scripts/ci/runner-service.sh` to manage the registered runner in
-this checkout's ignored `.local-runner/` directory. Run
-`scripts/ci/runner-service.sh status` to inspect it. See
-[pre-push setup](docs/contributing.md#local-pre-push-checks) for registration
-prerequisites and checks.
+The hook runs local verification without starting a GitHub Actions runner. The
+old personal-host runner is retired; trusted main CI uses protected supervision
+and disposable macOS VMs. See [pre-push setup](docs/contributing.md#local-pre-push-checks)
+for local prerequisites and the [runner isolation policy](docs/security/persistent-macos-runner-policy.md)
+for CI admission and cleanup requirements.
 
 ## License and security
 
