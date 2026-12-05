@@ -88,9 +88,13 @@ class CiPartitionTest < Minitest::Test
     verdict = native.fetch("steps").fetch(native.fetch("steps").index(collector) + 1)
     assert_equal "steps.pr_native_collector.outputs.tests_passed != 'true'", verdict.fetch("if")
     assert_equal "exit 1", verdict.fetch("run")
-    upload = native.fetch("steps").find { |step| step["uses"] == "actions/upload-artifact@v6" }
+    upload = native.fetch("steps").find { |step| step.dig("with", "name")&.start_with?("mac-pr-native-") }
     assert_equal "${{ always() }}", upload.fetch("if")
     assert_equal "error", upload.fetch("with").fetch("if-no-files-found")
+    assert_includes native_commands, "mlx==0.32.4"
+    assert_includes native_commands, "mlx-lm==0.31.2"
+    assert_includes native_commands, "scripts/ci/capture_position_reference.py"
+    assert_includes native_commands, "ALLOY_MINISTRAL3_POSITION_REFERENCE="
   end
 
   def test_persistent_jobs_require_the_administrative_boundary
