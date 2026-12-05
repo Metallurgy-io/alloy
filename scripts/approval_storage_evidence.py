@@ -156,6 +156,11 @@ def main():
                          "--fixture", str(root / "crates/inference-infra/tests/fixtures/ministral3_position"),
                          "--output", str(output / "position-reference")])
                 env["ALLOY_MINISTRAL3_POSITION_REFERENCE"] = str(output / "position-reference/verified-reference.json")
+            if platform.system() == "Darwin":
+                phi_reference = Path(env["ALLOY_MINISTRAL3_POSITION_REFERENCE"]).parent / "phi-model/verified-reference.json"
+                if not phi_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Phi reference")
+                env["ALLOY_PHI_MODEL_REFERENCE"] = str(phi_reference)
             for package, target, name in GATES:
                 prefix = ["cargo", "test", "--locked", "-p", package, "--test", target, name]
                 listing = run(prefix + ["--", "--exact", "--list", "--format", "terse"], env)
