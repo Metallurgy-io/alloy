@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 import plistlib
 import tempfile
@@ -177,6 +178,19 @@ class RunnerServiceTest(unittest.TestCase):
 
 
 class RetiredRunnerEntryPointsTest(unittest.TestCase):
+    def test_python_cli_rejects_host_activation(self):
+        for command in ("start", "install"):
+            with self.subTest(command=command):
+                result = subprocess.run(
+                    [sys.executable, "-I", "-B", str(SCRIPT), command],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("retired", result.stderr)
+
     def test_repository_wrapper_rejects_host_activation(self):
         wrapper = SCRIPT.with_name("runner-service.sh")
         for command in ("start", "install"):
