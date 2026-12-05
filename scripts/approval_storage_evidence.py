@@ -161,6 +161,10 @@ def main():
                 if not phi_reference.is_file():
                     raise RuntimeError("Missing independent same-device Phi reference")
                 env["ALLOY_PHI_MODEL_REFERENCE"] = str(phi_reference)
+                qwen_reference = phi_reference.parent.parent / "qwen35-model/verified-reference.json"
+                if not qwen_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Qwen reference")
+                env["ALLOY_QWEN35_MODEL_REFERENCE"] = str(qwen_reference)
             for package, target, name in GATES:
                 prefix = ["cargo", "test", "--locked", "-p", package, "--test", target, name]
                 listing = run(prefix + ["--", "--exact", "--list", "--format", "terse"], env)

@@ -309,6 +309,7 @@ jobs:
             --output "$PR_NATIVE_EVIDENCE/position-reference"
           printf 'ALLOY_MINISTRAL3_POSITION_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/verified-reference.json" >> "$GITHUB_ENV"
           printf 'ALLOY_PHI_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/phi-model/verified-reference.json" >> "$GITHUB_ENV"
+          printf 'ALLOY_QWEN35_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/qwen35-model/verified-reference.json" >> "$GITHUB_ENV"
 
       - name: Retain independent position reference
         uses: actions/upload-artifact@v6
