@@ -69,7 +69,7 @@ fi
 # Older collectors have no manifest. Include their pre-module and interim
 # colon-separated names as well as the current normalized names.
 for name in external-reaper linux-reaper owned-process format compile clippy strict-json sandbox-alias sandbox sandboxed-host artifact-sandbox fileport-failures fileport-concurrency fileport-stdio fileport-exhaustion fileport-malformed fileport-adversarial hardlink-integrity \
-    all-targets doctests rustdoc "${PLUGIN_TESTS[@]}"; do
+    all-targets foreign-owned-ancestor doctests rustdoc "${PLUGIN_TESTS[@]}"; do
   for stem in "$name" "${name//::/_}" "${name#hardening::}"; do
     rm -f -- "$OUT/$stem.log" "$OUT/$stem.command.txt"
   done
@@ -221,7 +221,11 @@ else
   grep -Fx 'spawn::linux_supervisor_tests::deferred_wait_reaps_exact_supervisor_after_timeout: test' "$OUT/owner-unit-discovery.txt"
   gate owner-deferred-reaper cargo test --locked -p alloy-process-owner --lib spawn::linux_supervisor_tests::deferred_wait_reaps_exact_supervisor_after_timeout -- --exact --nocapture
 fi
-gate all-targets cargo test --locked -p harness-core --all-targets
+# The root-only regression runs separately with real UID ownership changes.
+# Filter only that exact case from the ordinary-user sweep; its own gate is mandatory.
+ROOT_OWNER_CASE=store::session_store::durable::receipts::tests::foreign_owned_0755_ancestor_is_rejected_without_creating_files
+gate all-targets cargo test --locked -p harness-core --all-targets -- --skip "$ROOT_OWNER_CASE"
+gate foreign-owned-ancestor python3 -B scripts/ci/foreign_owner_gate.py
 gate doctests cargo test --locked -p harness-core --doc
 gate rustdoc env RUSTDOCFLAGS='-D warnings' cargo doc --locked -p harness-core --no-deps
 snapshot > "$OUT/source-after.sha256"

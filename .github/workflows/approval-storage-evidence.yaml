@@ -77,6 +77,14 @@ jobs:
                 --repo /work --expected-commit "$APPROVAL_STORAGE_CANDIDATE" \
                 --output /evidence/results
             ' 2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/collector-driver.log"
+      - name: Return private Linux evidence to the upload user
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Preserve 0700/0600 privacy; only transfer this run's evidence ownership.
+          sudo chown -hR -- "$(id -u):$(id -g)" "$APPROVAL_STORAGE_EVIDENCE"
+
       - name: Retain approval and storage Linux evidence even after failure
         if: ${{ always() }}
         uses: actions/upload-artifact@v6

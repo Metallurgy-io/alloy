@@ -31,6 +31,8 @@ jobs:
         run: ruby scripts/tests/ci_partition_test.rb
       - name: Host lock regression
         run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
+      - name: Privileged storage regression isolation guard
+        run: python3 -B -m unittest discover -s scripts/tests -p test_foreign_owner_gate.py
       - name: Repository-owned runner service regressions
         run: python3 -B -m unittest discover -s scripts/tests -p test_runner_service.py
       - name: Node runtime
@@ -202,6 +204,13 @@ jobs:
               test -s /w5-evidence/report.json
               echo "::endgroup::"
             '
+
+      - name: Return private Linux acceptance evidence to the upload user
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown -hR -- "$(id -u):$(id -g)" target/w4-acceptance/linux target/w5-acceptance/linux
 
       - name: Retain W5 Linux evidence
         if: ${{ always() }}
