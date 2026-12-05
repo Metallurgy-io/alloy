@@ -4648,6 +4648,112 @@
         "Broader compilation retracing and composed transformations",
         "Runtime capability reporting of build-dependent F64 kernels"
       ]
+    },
+    {
+      "symbols": [
+        "mlx::core::export_function",
+        "mlx.core.export_function",
+        "binding:export.export_function"
+      ],
+      "cpp_overloads": [
+        [
+          "const std::string &",
+          "const std::function<std::vector<array> (const Args &)> &",
+          "const Args &",
+          "bool",
+          "const std::string &"
+        ]
+      ],
+      "c_abi": [
+        "mlx_export_function"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/serialization.rs",
+          "function": "export_function"
+        }
+      ],
+      "semantics": {
+        "shape": "Native file export records positional shape/dtype-specialized signatures. Shapeless traces are not exposed by these safe Rust entry points. Native duplicate signatures reject.",
+        "dtype": "Preserves native input/output dtypes and constant storage; Rust does not cast tensors for serialization.",
+        "promotion": "All numerical promotion belongs to the traced MLX function; the serialization wrapper adds none.",
+        "broadcasting": "MLX graph operations determine broadcasting; export stores their native graph and metadata.",
+        "execution_context": "Tracing follows streams captured by the caller closure. No process-default mutation or implicit device fallback. Imported-function safety and stream remapping are separate gates.",
+        "ownership": "Export borrows a NUL-terminated path, callback and positional arrays for the synchronous trace/write call. Native writer cleans up on return. Failure may leave a partial file; existing paths may be overwritten.",
+        "transformations": "Supported native primitives serialize; pinned MLX rejects ToFP8/FromFP8. Safe arbitrary-file import, shapeless application, keyword and callback exports remain incomplete.",
+        "backends": "Maintained external-output test covers CPU/Metal export, multi-trace callback/constant retention and duplicate rejection. Independent Python MLX readback was observed in retained receipts; this source contract does not establish verification for pending worktree changes."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_serialization.rs::native_export_matches_independent_primitive_capabilities"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Keyword/mixed argument overloads",
+        "Shapeless export safety",
+        "Metadata parameter",
+        "ExportCallback facilities",
+        "Full serialization lifecycle and safe-import qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::exporter",
+        "mlx::core::FunctionExporter::operator()",
+        "mlx.core.exporter",
+        "binding:export.exporter"
+      ],
+      "cpp_overloads": [
+        [
+          "const std::string &",
+          "const std::function<std::vector<array> (const Args &)> &",
+          "bool",
+          "const std::string &"
+        ],
+        [
+          "const Args &"
+        ]
+      ],
+      "c_abi": [
+        "mlx_function_exporter_new",
+        "mlx_function_exporter_apply",
+        "mlx_function_exporter_free"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/serialization.rs",
+          "function": "new"
+        },
+        {
+          "path": "crates/mlx-ffi/src/serialization.rs",
+          "function": "append"
+        },
+        {
+          "path": "crates/mlx-ffi/src/serialization.rs",
+          "function": "finish"
+        }
+      ],
+      "semantics": {
+        "shape": "Native file export records positional shape/dtype-specialized signatures. Shapeless traces are not exposed by these safe Rust entry points. Native duplicate signatures reject.",
+        "dtype": "Preserves native input/output dtypes and constant storage; Rust does not cast tensors for serialization.",
+        "promotion": "All numerical promotion belongs to the traced MLX function; the serialization wrapper adds none.",
+        "broadcasting": "MLX graph operations determine broadcasting; export stores their native graph and metadata.",
+        "execution_context": "Tracing follows streams captured by the caller closure. No process-default mutation or implicit device fallback. Imported-function safety and stream remapping are separate gates.",
+        "ownership": "Owned worker-local FunctionExporter retains the native callback and its captured arrays after the source Rust handle drops. append uniquely borrows the writer; finish consumes it and reports native cleanup status; Drop frees once. Path may be overwritten and failed traces may leave partial files.",
+        "transformations": "Supported native primitives serialize; pinned MLX rejects ToFP8/FromFP8. Safe arbitrary-file import, shapeless application, keyword and callback exports remain incomplete.",
+        "backends": "Maintained external-output test covers CPU/Metal export, multi-trace callback/constant retention and duplicate rejection. Independent Python MLX readback was observed in retained receipts; this source contract does not establish verification for pending worktree changes."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_serialization.rs::native_export_matches_independent_primitive_capabilities"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Keyword/mixed argument traces",
+        "Shapeless trace safety",
+        "Metadata parameter",
+        "ExportCallback overloads",
+        "Native close() state is distinct from consuming Rust finish/free",
+        "Broader lifecycle/error recovery and safe-import qualification"
+      ]
     }
   ]
 }
