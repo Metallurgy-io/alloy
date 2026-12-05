@@ -186,7 +186,89 @@ fn reference() -> Value {
     };
     #[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
     let bytes = include_bytes!("fixtures/qwen35_model/reference.json").as_slice();
-    serde_json::from_slice(bytes).unwrap()
+    let frozen: Value = serde_json::from_slice(bytes).unwrap();
+    if let Some(path) = std::env::var_os("ALLOY_QWEN35_MODEL_REFERENCE") {
+        let bundle: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        verified_device_reference(&bundle, &frozen)
+    } else {
+        frozen
+    }
+}
+fn verified_device_reference(bundle: &Value, frozen: &Value) -> Value {
+    let pins: Value =
+        serde_json::from_str(include_str!("fixtures/qwen35_model/oracle-pins.json")).unwrap();
+    let manifest: Value =
+        serde_json::from_str(include_str!("fixtures/qwen35_model/manifest.json")).unwrap();
+    assert_eq!(
+        bundle["pins"], pins,
+        "untrusted Qwen upstream/capture routine"
+    );
+    assert_eq!(
+        bundle["frozen_manifest"], manifest,
+        "Qwen checkpoint changed"
+    );
+    let text = bundle["reference_text"].as_str().unwrap();
+    assert_eq!(
+        bundle["reference_sha256"],
+        format!("{:x}", Sha256::digest(text))
+    );
+    let captured: Value = serde_json::from_str(text).unwrap();
+    for key in ["mlx", "mlx_lm", "numpy", "compile", "device", "tokens"] {
+        assert_eq!(
+            captured[key], frozen[key],
+            "Qwen capture case changed: {key}"
+        );
+    }
+    // Both CPU and Metal rounding vary by execution backend. These are the
+    // original immutable weights, inputs and chunk geometries; every native
+    // output still passes through the unchanged strict FR8 comparator below.
+    for (actual, expected) in [(&captured, frozen), (&captured["cpu"], &frozen["cpu"])] {
+        for key in ["full", "prefill"] {
+            assert_eq!(
+                actual[key].as_array().unwrap().len(),
+                expected[key].as_array().unwrap().len()
+            );
+        }
+        for key in ["continuation", "splits"] {
+            let actual = actual[key].as_array().unwrap();
+            let expected = expected[key].as_array().unwrap();
+            assert_eq!(actual.len(), expected.len());
+            for (actual, expected) in actual.iter().zip(expected) {
+                assert_eq!(
+                    actual.as_array().unwrap().len(),
+                    expected.as_array().unwrap().len()
+                );
+            }
+        }
+    }
+    println!("Independent pinned Qwen oracle: {}", bundle["device"]);
+    captured
+}
+#[test]
+fn qwen35_device_reference_rejects_checkpoint_and_provenance_changes() {
+    let text = include_str!("fixtures/qwen35_model/reference.json");
+    let original: Value = serde_json::from_str(text).unwrap();
+    let pins: Value =
+        serde_json::from_str(include_str!("fixtures/qwen35_model/oracle-pins.json")).unwrap();
+    let manifest: Value =
+        serde_json::from_str(include_str!("fixtures/qwen35_model/manifest.json")).unwrap();
+    let bundle = serde_json::json!({"reference_text": text,
+        "reference_sha256": format!("{:x}", Sha256::digest(text)),
+        "pins": pins, "frozen_manifest": manifest, "device": "frozen fixture"});
+    verified_device_reference(&bundle, &original);
+    for pointer in [
+        "/frozen_manifest/model.safetensors",
+        "/pins/generator_sha256",
+        "/pins/upstream/models~1qwen3_5.py",
+        "/pins/versions/mlx",
+        "/reference_sha256",
+    ] {
+        let mut changed = bundle.clone();
+        *changed.pointer_mut(pointer).unwrap() = serde_json::json!("tampered");
+        assert!(
+            std::panic::catch_unwind(|| verified_device_reference(&changed, &original)).is_err()
+        );
+    }
 }
 fn device_reference<'a>(reference: &'a Value, stream: &Stream) -> &'a Value {
     if stream.device().unwrap().kind().unwrap() == DeviceType::Cpu {

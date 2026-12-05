@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hardwareEnvironment } from "./hardware-environment.js";
 import { fileURLToPath } from "node:url";
 import {
   cpuCounters,
@@ -57,14 +58,17 @@ test("host sampling works without privileged helpers and serializes concurrent p
     assert.ok(result.cpu_utilization_percent !== null && result.cpu_utilization_percent >= 0 && result.cpu_utilization_percent <= 100);
     assert.ok(result.cpu_sample_ms !== null && result.cpu_sample_ms >= 90);
     assert.equal(result.accelerators.source, "ioreport");
-    if (process.platform === "darwin" && process.arch === "arm64") {
+    if (hardwareEnvironment.kind === "physical") {
       assert.equal(result.accelerators.status, "ready", result.accelerators.error ?? "Native telemetry did not become ready");
       assert.ok(result.accelerators.cpu_power_mw !== null);
       assert.ok(result.accelerators.gpu_power_mw !== null);
       assert.ok(result.accelerators.ane_power_mw !== null);
     } else {
       assert.equal(result.accelerators.status, "unavailable");
+      assert.equal(result.accelerators.cpu_power_mw, null);
+      assert.equal(result.accelerators.gpu_power_mw, null);
       assert.equal(result.accelerators.ane_power_mw, null);
+      assert.ok(result.accelerators.error, "Unavailable telemetry must explain its source failure.");
     }
   } finally {
     await collector.close();

@@ -31,6 +31,8 @@ jobs:
         run: ruby scripts/tests/ci_partition_test.rb
       - name: Host lock regression
         run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
+      - name: Privileged storage regression isolation guard
+        run: python3 -B -m unittest discover -s scripts/tests -p test_foreign_owner_gate.py
       - name: Repository-owned runner service regressions
         run: python3 -B -m unittest discover -s scripts/tests -p test_runner_service.py
       - name: Node runtime
@@ -96,6 +98,7 @@ jobs:
           docker run --rm --platform linux/arm64 -v "$PWD":/src:ro \
             -e CARGO_TERM_COLOR=never -w /work alloy-native-builder:phase0 \
             bash -euo pipefail -c '
+              umask 077
               tar -C /src --exclude=target --exclude=.git -cf - . | tar -C /work -xf -
               cargo test --locked -p alloy-process-owner --all-targets
               cargo test --locked -p tool-registry --all-targets
@@ -158,6 +161,7 @@ jobs:
             -w /work \
             alloy-native-builder:phase0 \
             bash -euo pipefail -c '
+              umask 077
               # Compile from a writable copy, preserving the read-only
               # source checkout and excluding previous build artifacts.
               tar -C /src \
@@ -200,6 +204,13 @@ jobs:
               test -s /w5-evidence/report.json
               echo "::endgroup::"
             '
+
+      - name: Return private Linux acceptance evidence to the upload user
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown -hR -- "$(id -u):$(id -g)" target/w4-acceptance/linux target/w5-acceptance/linux
 
       - name: Retain W5 Linux evidence
         if: ${{ always() }}
@@ -247,6 +258,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           evidence="$RUNNER_TEMP/mac-pr-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p "$evidence"
           printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
@@ -272,6 +284,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           cd ts/cli
           { npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test ../../scripts/homebrew/*.test.mjs; } \
             2>&1 | tee "$PR_NATIVE_EVIDENCE/cli.log"
@@ -280,11 +293,45 @@ jobs:
         shell: bash
         run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
 
+      - name: Pinned Python for independent position reference
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Capture hash-pinned upstream on this Metal device
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/position-reference-venv"
+          "$RUNNER_TEMP/position-reference-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'mlx==0.32.4' 'mlx-lm==0.31.2' 'numpy==2.4.2'
+          "$RUNNER_TEMP/position-reference-venv/bin/python" -I -B scripts/ci/capture_position_reference.py \
+            --fixture crates/inference-infra/tests/fixtures/ministral3_position \
+            --output "$PR_NATIVE_EVIDENCE/position-reference"
+          printf 'ALLOY_MINISTRAL3_POSITION_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/verified-reference.json" >> "$GITHUB_ENV"
+          printf 'ALLOY_PHI_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/phi-model/verified-reference.json" >> "$GITHUB_ENV"
+          printf 'ALLOY_QWEN35_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/qwen35-model/verified-reference.json" >> "$GITHUB_ENV"
+
+      - name: Retain independent position reference
+        uses: actions/upload-artifact@v6
+        with:
+          name: position-reference-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
+          if-no-files-found: error
+
+      - name: Complete inference GPU diagnostics before workspace verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cargo test --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
+            2>&1 | tee "$PR_NATIVE_EVIDENCE/inference-preflight.log"
+
       - name: Approval/storage and complete native workspace verification
         id: pr_native_collector
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           test "$(uname -m)" = arm64
           test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
           test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
@@ -304,6 +351,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           export ALLOY_W4_CANDIDATE="$CI_CANDIDATE"
           export ALLOY_W4_OUTPUT="$PR_NATIVE_EVIDENCE/w4"
           mkdir -p "$ALLOY_W4_OUTPUT"
@@ -318,6 +366,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
           export ALLOY_W5_CANDIDATE="$CI_CANDIDATE"
           export ALLOY_W5_OUTPUT="$PR_NATIVE_EVIDENCE/w5"
           mkdir -p "$ALLOY_W5_OUTPUT"
@@ -385,6 +434,14 @@ jobs:
           git clean -ffdx -e /target/
           rm -rf -- target/w4-acceptance target/w5-acceptance target/phase-1-acceptance
           test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
+
+      - name: Prepare Python tool cache only inside the disposable VM
+        run: bash scripts/ci/prepare_vm_python_cache.sh
+
+      - name: Pinned Python for independent position reference
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
 
       - name: Node runtime
         uses: actions/setup-node@v5

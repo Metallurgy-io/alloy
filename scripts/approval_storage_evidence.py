@@ -6,9 +6,13 @@ import json
 import os
 import platform
 import re
+import shlex
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -36,6 +40,30 @@ GATES = [
 
 class CompletedTestFailure(Exception):
     """Cargo reaped libtest and reported failed tests."""
+
+
+def wait_with_progress(process, log, label, timeout=5400, interval=15):
+    """Report liveness without mixing progress into the original command log."""
+    started = time.monotonic()
+    previous_size = 0
+    while True:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        try:
+            return process.wait(timeout=min(interval, remaining))
+        except subprocess.TimeoutExpired:
+            elapsed = time.monotonic() - started
+            if elapsed >= timeout:
+                raise subprocess.TimeoutExpired(process.args, timeout) from None
+            size = log.stat().st_size
+            with log.open("rb") as source:
+                source.seek(max(0, size - 2048))
+                lines = source.read(2048).decode(errors="replace").splitlines()
+            last = lines[-1][:240] if lines else ""
+            print(f"{label} RUNNING elapsed={elapsed:.0f}s log_bytes={size} "
+                  f"delta={size-previous_size:+d} last={json.dumps(last)}", flush=True)
+            previous_size = size
 
 
 def libtest_failed(argv, code, log):
@@ -77,12 +105,15 @@ def main():
         log = output / f"command-{number:03d}.log"
         record = {"argv": argv, "log": log.name, "returncode": None}
         report["commands"].append(record)
+        label = f"[command {number:03d}]"
+        started = time.monotonic()
+        print(f"{label} START {shlex.join(argv)} log={log.name}", flush=True)
         with log.open("wb") as stream:
             process = subprocess.Popen(argv, cwd=root, stdout=stream,
                                        stderr=subprocess.STDOUT, env=env,
                                        start_new_session=True)
             try:
-                code = process.wait(timeout=5400)
+                code = wait_with_progress(process, log, label)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
                 try:
@@ -91,8 +122,10 @@ def main():
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait()
                 record["timed_out"] = True
+                print(f"{label} TIMEOUT elapsed={time.monotonic()-started:.0f}s", flush=True)
                 raise RuntimeError("Command timeout: " + str(log))
         record["returncode"] = code
+        print(f"{label} EXIT {code} elapsed={time.monotonic()-started:.1f}s", flush=True)
         if args.github_verdict_output and libtest_failed(argv, code, log):
             raise CompletedTestFailure("Test assertion failed: " + str(log))
         if code:
@@ -137,6 +170,32 @@ def main():
             env = os.environ.copy()
             env["CARGO_TERM_COLOR"] = "never"
             env["ALLOY_APPROVAL_STORAGE_PROVENANCE_OUTPUT"] = str(output / "rust-generated-vectors.json")
+            if platform.system() == "Darwin" and not env.get("ALLOY_MINISTRAL3_POSITION_REFERENCE"):
+                # Metal transcendental rounding differs between physical and
+                # paravirtual GPUs. Compare to independently pinned upstream on
+                # this device, retaining the frozen CPU golden and strict limits.
+                python = shutil.which("python3.12")
+                if python is None:
+                    raise RuntimeError("Python 3.12 is required for the pinned position oracle")
+                with tempfile.TemporaryDirectory(prefix="alloy-position-oracle-") as temporary:
+                    venv = Path(temporary) / "venv"
+                    run([python, "-m", "venv", str(venv)])
+                    interpreter = str(venv / "bin/python")
+                    run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
+                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2", "numpy==2.4.2"])
+                    run([interpreter, "-I", "-B", "scripts/ci/capture_position_reference.py",
+                         "--fixture", str(root / "crates/inference-infra/tests/fixtures/ministral3_position"),
+                         "--output", str(output / "position-reference")])
+                env["ALLOY_MINISTRAL3_POSITION_REFERENCE"] = str(output / "position-reference/verified-reference.json")
+            if platform.system() == "Darwin":
+                phi_reference = Path(env["ALLOY_MINISTRAL3_POSITION_REFERENCE"]).parent / "phi-model/verified-reference.json"
+                if not phi_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Phi reference")
+                env["ALLOY_PHI_MODEL_REFERENCE"] = str(phi_reference)
+                qwen_reference = phi_reference.parent.parent / "qwen35-model/verified-reference.json"
+                if not qwen_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Qwen reference")
+                env["ALLOY_QWEN35_MODEL_REFERENCE"] = str(qwen_reference)
             for package, target, name in GATES:
                 prefix = ["cargo", "test", "--locked", "-p", package, "--test", target, name]
                 listing = run(prefix + ["--", "--exact", "--list", "--format", "terse"], env)

@@ -67,6 +67,7 @@ jobs:
             -e APPROVAL_STORAGE_CANDIDATE -e CARGO_TERM_COLOR=never \
             -w /work alloy-approval-storage-native:local \
             bash -euo pipefail -c '
+              umask 077
               # Dockerfile.repro already installs and verifies Python.
               python3 --version
               tar -C /src --exclude=target -cf - . | tar --no-same-owner -C /work -xf -
@@ -76,6 +77,14 @@ jobs:
                 --repo /work --expected-commit "$APPROVAL_STORAGE_CANDIDATE" \
                 --output /evidence/results
             ' 2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/collector-driver.log"
+      - name: Return private Linux evidence to the upload user
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Preserve 0700/0600 privacy; only transfer this run's evidence ownership.
+          sudo chown -hR -- "$(id -u):$(id -g)" "$APPROVAL_STORAGE_EVIDENCE"
+
       - name: Retain approval and storage Linux evidence even after failure
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
@@ -125,6 +134,14 @@ jobs:
           printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
             "$APPROVAL_STORAGE_CANDIDATE" "$SERVER_URL" "$REPOSITORY" "$RUN_ID" "$RUN_ATTEMPT" \
             > "$APPROVAL_STORAGE_EVIDENCE/workflow.txt"
+      - name: Prepare Python tool cache only inside the disposable VM
+        run: bash scripts/ci/prepare_vm_python_cache.sh
+
+      - name: Pinned Python for independent position reference
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
       - name: Collect approval and storage gates and complete source sections
         id: approval_collector
         shell: bash
@@ -132,6 +149,7 @@ jobs:
           # Expansion intentionally happens in the locked child shell.
           # shellcheck disable=SC2016
           /usr/bin/python3 -I -B /Library/AlloyCI/releases/98da78d31311024191fac8e02751f2bfd3a5457a/mac_locked_step.py --verify-clean-failure -- bash -euo pipefail -c '
+            umask 077
             test "$(git rev-parse HEAD)" = "$APPROVAL_STORAGE_CANDIDATE"
             rustup component add rustfmt clippy
             python3 scripts/approval_storage_evidence.py \

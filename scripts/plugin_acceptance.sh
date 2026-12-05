@@ -69,7 +69,7 @@ fi
 # Older collectors have no manifest. Include their pre-module and interim
 # colon-separated names as well as the current normalized names.
 for name in external-reaper linux-reaper owned-process format compile clippy strict-json sandbox-alias sandbox sandboxed-host artifact-sandbox fileport-failures fileport-concurrency fileport-stdio fileport-exhaustion fileport-malformed fileport-adversarial hardlink-integrity \
-    all-targets doctests rustdoc "${PLUGIN_TESTS[@]}"; do
+    all-targets foreign-owned-ancestor doctests rustdoc "${PLUGIN_TESTS[@]}"; do
   for stem in "$name" "${name//::/_}" "${name#hardening::}"; do
     rm -f -- "$OUT/$stem.log" "$OUT/$stem.command.txt"
   done
@@ -221,25 +221,33 @@ else
   grep -Fx 'spawn::linux_supervisor_tests::deferred_wait_reaps_exact_supervisor_after_timeout: test' "$OUT/owner-unit-discovery.txt"
   gate owner-deferred-reaper cargo test --locked -p alloy-process-owner --lib spawn::linux_supervisor_tests::deferred_wait_reaps_exact_supervisor_after_timeout -- --exact --nocapture
 fi
+# Preserve ordinary libtest arguments: process fixtures also use --skip.
+# The root-only case must actually pass in its own isolated gate below.
 gate all-targets cargo test --locked -p harness-core --all-targets
+gate foreign-owned-ancestor python3 -B scripts/ci/foreign_owner_gate.py
+
 gate doctests cargo test --locked -p harness-core --doc
 gate rustdoc env RUSTDOCFLAGS='-D warnings' cargo doc --locked -p harness-core --no-deps
 snapshot > "$OUT/source-after.sha256"
 cmp "$OUT/source-before.sha256" "$OUT/source-after.sha256"
 python3 - "$OUT" "${GATE_LOGS[@]}" <<'PY'
 import hashlib, json, os, pathlib, re, sys
-p=pathlib.Path(sys.argv[1]); logs={}
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path.cwd() / "scripts"))
+from ci.plugin_gate_results import validate_test_log
+p=pathlib.Path(sys.argv[1]); logs={}; separately_executed=[]
 for name in sorted(sys.argv[2:]):
     f=p/name
     logs[name]=hashlib.sha256(f.read_bytes()).hexdigest()
     text=f.read_text(errors='replace')
     if f.name not in ['format.log','compile.log','clippy.log','rustdoc.log']:
-        summaries=re.findall(r'test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored', text)
-        if not summaries or not any(int(a)>0 for a,_,_ in summaries): raise SystemExit(f'No executed tests: {f}')
-        if any(int(b) or int(c) for _,b,c in summaries): raise SystemExit(f'Failed/ignored gate: {f}')
+        try:
+            separately_executed.extend(validate_test_log(f.name, text, (p/'foreign-owned-ancestor.log').read_text()))
+        except ValueError as error:
+            raise SystemExit(str(error))
 (p/'report.json.tmp').write_text(json.dumps({'candidate':os.environ['ALLOY_W5_CANDIDATE'],
     'platform':sys.platform,'source_sha256':(p/'source-after.sha256').read_text().strip(),
-    'gate_status':'passed','security_review':'requires explicit reviewer sign-off',
+    'gate_status':'passed','separately_executed_root_tests':separately_executed,'security_review':'requires explicit reviewer sign-off',
     'logs_sha256':logs}, indent=2)+'\n')
 os.replace(p/'report.json.tmp', p/'report.json')
 PY
