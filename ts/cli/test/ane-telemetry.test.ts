@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hardwareEnvironment } from "./hardware-environment.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -111,7 +112,7 @@ function startOwned(command: string, args: string[], signal: AbortSignal, timeou
 }
 
 test("Apple Silicon ANE power becomes positive during explicitly assigned Vision execution without elevation", {
-  skip: process.platform !== "darwin" || process.arch !== "arm64",
+  skip: hardwareEnvironment.physicalTelemetrySkip,
   timeout: 55_000,
 }, async (t) => {
   assert.equal(typeof process.geteuid, "function");

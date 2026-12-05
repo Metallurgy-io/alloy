@@ -738,7 +738,7 @@ pub(in crate::store::session_store) fn owned_file(
             ))
         })?;
         // Never unlink this sidecar on Drop: contenders must always lock one inode.
-        return Ok(StoreOwnership { file });
+        Ok(StoreOwnership { file })
     }
 
     #[cfg(not(unix))]
@@ -1376,11 +1376,7 @@ INSERT INTO events VALUES(17,'s',1,123,'user.message','{ \"old\": true }','[ \"l
             0o600
         );
         assert_eq!(
-            std::fs::metadata(lock_path)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
+            std::fs::metadata(lock_path).unwrap().permissions().mode() & 0o777,
             0o600
         );
     }
@@ -1466,7 +1462,7 @@ INSERT INTO events VALUES(17,'s',1,123,'user.message','{ \"old\": true }','[ \"l
     #[cfg(unix)]
     #[ignore = "requires root to construct a real distinct-UID directory fixture"]
     fn foreign_owned_0755_ancestor_is_rejected_without_creating_files() {
-        use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
 
         const FOREIGN_UID: u32 = 1;
 
@@ -1491,11 +1487,7 @@ INSERT INTO events VALUES(17,'s',1,123,'user.message','{ \"old\": true }','[ \"l
         std::fs::create_dir_all(&rejected_parent).unwrap();
         chown(&foreign, Some(FOREIGN_UID), None).unwrap();
         std::fs::set_permissions(&foreign, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::set_permissions(
-            &rejected_parent,
-            std::fs::Permissions::from_mode(0o700),
-        )
-        .unwrap();
+        std::fs::set_permissions(&rejected_parent, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(std::fs::metadata(&foreign).unwrap().uid(), FOREIGN_UID);
         assert_eq!(
             std::fs::metadata(&rejected_parent).unwrap().uid(),
@@ -1515,11 +1507,7 @@ INSERT INTO events VALUES(17,'s',1,123,'user.message','{ \"old\": true }','[ \"l
         let accepted_parent = trusted.join("private");
         std::fs::create_dir_all(&accepted_parent).unwrap();
         std::fs::set_permissions(&trusted, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::set_permissions(
-            &accepted_parent,
-            std::fs::Permissions::from_mode(0o700),
-        )
-        .unwrap();
+        std::fs::set_permissions(&accepted_parent, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(std::fs::metadata(&trusted).unwrap().uid(), 0);
         let accepted_path = accepted_parent.join("sessions.sqlite");
         let store = SessionStore::open(&accepted_path).unwrap();
@@ -1570,10 +1558,12 @@ INSERT INTO events VALUES(17,'s',1,123,'user.message','{ \"old\": true }','[ \"l
 
         assert!(SessionStore::open(&path).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"unchanged");
-        assert!(std::fs::symlink_metadata(&wal)
-            .unwrap()
-            .file_type()
-            .is_symlink());
+        assert!(
+            std::fs::symlink_metadata(&wal)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert!(!path.exists());
         assert!(!PathBuf::from(format!("{}.alloy-owner.lock", path.display())).exists());
     }
