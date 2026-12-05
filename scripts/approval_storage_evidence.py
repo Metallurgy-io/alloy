@@ -6,11 +6,13 @@ import json
 import os
 import platform
 import re
+import shlex
 import signal
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -38,6 +40,30 @@ GATES = [
 
 class CompletedTestFailure(Exception):
     """Cargo reaped libtest and reported failed tests."""
+
+
+def wait_with_progress(process, log, label, timeout=5400, interval=15):
+    """Report liveness without mixing progress into the original command log."""
+    started = time.monotonic()
+    previous_size = 0
+    while True:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        try:
+            return process.wait(timeout=min(interval, remaining))
+        except subprocess.TimeoutExpired:
+            elapsed = time.monotonic() - started
+            if elapsed >= timeout:
+                raise subprocess.TimeoutExpired(process.args, timeout) from None
+            size = log.stat().st_size
+            with log.open("rb") as source:
+                source.seek(max(0, size - 2048))
+                lines = source.read(2048).decode(errors="replace").splitlines()
+            last = lines[-1][:240] if lines else ""
+            print(f"{label} RUNNING elapsed={elapsed:.0f}s log_bytes={size} "
+                  f"delta={size-previous_size:+d} last={json.dumps(last)}", flush=True)
+            previous_size = size
 
 
 def libtest_failed(argv, code, log):
@@ -79,12 +105,15 @@ def main():
         log = output / f"command-{number:03d}.log"
         record = {"argv": argv, "log": log.name, "returncode": None}
         report["commands"].append(record)
+        label = f"[command {number:03d}]"
+        started = time.monotonic()
+        print(f"{label} START {shlex.join(argv)} log={log.name}", flush=True)
         with log.open("wb") as stream:
             process = subprocess.Popen(argv, cwd=root, stdout=stream,
                                        stderr=subprocess.STDOUT, env=env,
                                        start_new_session=True)
             try:
-                code = process.wait(timeout=5400)
+                code = wait_with_progress(process, log, label)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
                 try:
@@ -93,8 +122,10 @@ def main():
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait()
                 record["timed_out"] = True
+                print(f"{label} TIMEOUT elapsed={time.monotonic()-started:.0f}s", flush=True)
                 raise RuntimeError("Command timeout: " + str(log))
         record["returncode"] = code
+        print(f"{label} EXIT {code} elapsed={time.monotonic()-started:.1f}s", flush=True)
         if args.github_verdict_output and libtest_failed(argv, code, log):
             raise CompletedTestFailure("Test assertion failed: " + str(log))
         if code:
