@@ -31,8 +31,10 @@ Main ruleset 28771381 requires pull requests and the GitHub Actions check
 `mac-pr-native-isolated` (integration 15368), with no bypass actors. Keep these
 restrictions active. Successful unrelated checks do not replace this check.
 
-The `persistent-macos` environment requires protected branches, a review by
-`LayerDynamics`, and no administrator bypass. Self-review remains permitted so
+The `persistent-macos` environment allows only the `main` branch (not tags),
+requires a review by `LayerDynamics`, and permits no administrator bypass.
+Main is protected by repository rulesets; the environment uses an explicit
+branch allowlist rather than legacy branch-protection detection. Self-review remains permitted so
 the sole configured operator can approve an authorized dispatch. This is an
 operator approval gate, not independent two-person review. Environment approval
 applies to every job referencing the environment, including main pushes. Do not
@@ -79,7 +81,10 @@ cycle must:
 VM disks remain on the external `defdisk`-backed `/Volumes/AlloyCIVM` image.
 Never delete the sealed base, model assets, feasibility VM, personal files or
 another cycle's VM as job cleanup. Do not start either historical host runner
-service or use repository pre-push service hooks to activate it.
+service or use repository pre-push service hooks to activate it. The pre-push
+hook performs verification without starting a runner. The legacy repository
+runner-service wrapper rejects `start` and `install`; read-only status and
+retirement commands remain available through protected supervision.
 
 A successful guest lifecycle does not establish the integrity of the personal
 host running the controller. Record a supported host-controller trust/recovery

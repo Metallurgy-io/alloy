@@ -2,6 +2,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import subprocess
 from pathlib import Path
 import plistlib
 import tempfile
@@ -172,6 +174,72 @@ class RunnerServiceTest(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "workspace must remain inside"):
                     self.run_command("start", rows=())
                 self.assertFalse((self.root / "launchagent.plist").exists())
+
+
+class RetiredRunnerEntryPointsTest(unittest.TestCase):
+    def test_repository_wrapper_rejects_host_activation(self):
+        wrapper = SCRIPT.with_name("runner-service.sh")
+        for command in ("start", "install"):
+            with self.subTest(command=command):
+                result = subprocess.run(
+                    ["/bin/sh", str(wrapper), command],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("retired", result.stderr)
+
+    def test_pre_push_never_starts_runner(self):
+        repo = SCRIPT.parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / "runner-started"
+            calls = root / "cargo-calls"
+            runner = root / "runner"
+            runner.write_text('#!/bin/sh\nprintf started > "$ALLOY_HOOK_TEST_MARKER"\n')
+            runner.chmod(0o700)
+            env = dict(os.environ)
+            for name in ("SKIP_HOOKS", "BASH_ENV", "ENV"):
+                env.pop(name, None)
+            env.update(
+                ALLOY_RUNNER_COMMAND=str(runner),
+                ALLOY_HOOK_TEST_MARKER=str(marker),
+                ALLOY_HOOK_TEST_CALLS=str(calls),
+                ALLOY_HOOK_TEST_REPO=str(repo),
+                ALLOY_HOOK_TEST_SCRIPT=str(repo / "scripts/hooks/pre-push"),
+                ALLOY_PRE_PUSH_START_TIMEOUT_SECONDS="0",
+            )
+            # Exported shell functions keep this entry-point regression independent
+            # of PATH setup. No Docker, Cargo, runner or launchctl process executes.
+            shell = r'''git() {
+  case "$*" in
+    'rev-parse --show-toplevel') printf '%s\n' "$ALLOY_HOOK_TEST_REPO" ;;
+    'symbolic-ref --quiet --short HEAD') printf 'runner-isolation-test\n' ;;
+    *) return 1 ;;
+  esac
+}
+uname() { printf 'Darwin\n'; }
+cargo() { printf '%s\n' "$*" >> "$ALLOY_HOOK_TEST_CALLS"; }
+docker() { test "$1" = info; }
+open() { return 99; }
+export -f git uname cargo docker open
+exec /bin/bash "$ALLOY_HOOK_TEST_SCRIPT"
+'''
+            result = subprocess.run(
+                ["/bin/bash", "-c", shell],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse(marker.exists(), "pre-push attempted runner activation")
+            self.assertIn("test --locked -p mlx-ffi", calls.read_text())
+            self.assertIn("test --locked -p harness-core --all-targets", calls.read_text())
+            self.assertIn("pre-push: green", result.stdout)
 
 
 if __name__ == "__main__":

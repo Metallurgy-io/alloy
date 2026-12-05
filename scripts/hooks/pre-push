@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the local Mac prerequisites, then verify before every push.
+# Verify before every push; CI runner services are managed outside the checkout.
 # Skip explicitly with: SKIP_HOOKS=1 git push
 set -euo pipefail
 
@@ -20,11 +20,6 @@ fail() {
   exit 1
 }
 
-ensure_runner() {
-  local runner="${ALLOY_RUNNER_COMMAND:-$PWD/scripts/ci/runner-service.sh}"
-  [ -x "$runner" ] || fail "runner wrapper is missing or not executable: $runner"
-  "$runner" start || fail "runner service start failed"
-}
 
 ACTIVE_DOCKER_PROBE_PID=""
 cleanup_docker_probe() {
@@ -82,7 +77,6 @@ if [ "$(uname -s)" = Darwin ]; then
   case "$STARTUP_WAIT_SECONDS" in
     ""|*[!0-9]*) fail "ALLOY_PRE_PUSH_START_TIMEOUT_SECONDS must be a nonnegative integer" ;;
   esac
-  ensure_runner
   ensure_docker
 fi
 
