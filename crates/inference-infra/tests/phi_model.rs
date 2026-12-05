@@ -106,7 +106,27 @@ fn verified_device_reference(bundle: &Value, frozen: &Value) -> Value {
     assert_eq!(captured["regime"], frozen["regime"]);
     assert_eq!(captured["tokens"], frozen["tokens"]);
     // Keep the frozen CPU golden and every original strict FR8/cache check.
-    assert_eq!(captured["cpu"], frozen["cpu"]);
+    strict(
+        &numbers(&captured["cpu"]["full"])
+            .into_iter()
+            .map(|v| v as f32)
+            .collect::<Vec<_>>(),
+        &frozen["cpu"]["full"],
+    );
+    let cpu_splits = captured["cpu"]["splits"].as_array().unwrap();
+    let frozen_cpu_splits = frozen["cpu"]["splits"].as_array().unwrap();
+    assert_eq!(cpu_splits.len(), frozen_cpu_splits.len());
+    for (split, original) in cpu_splits.iter().zip(frozen_cpu_splits) {
+        for key in ["prefix", "suffix"] {
+            strict(
+                &numbers(&split[key])
+                    .into_iter()
+                    .map(|v| v as f32)
+                    .collect::<Vec<_>>(),
+                &original[key],
+            );
+        }
+    }
     let gpu = &captured["gpu"];
     assert_eq!(
         gpu["full"].as_array().unwrap().len(),

@@ -1,0 +1,16 @@
+{
+  "versions": {
+    "mlx": "0.32.4",
+    "mlx-lm": "0.31.2",
+    "numpy": "2.4.2"
+  },
+  "generator_sha256": "4315f8a59feab36ff0e798ae048263e20bda395182e4ffd72879f5f439c69639",
+  "upstream": {
+    "models/qwen3_5.py": "f0daa30bba5cb521c8bdfa7093101a544c6a37bbba09bca582288219cb04ae3a",
+    "models/qwen3_next.py": "3c572fe3fbb36721efab4d80d1bb6af11beb4ad1caae18deefc9fc84cbcd9b79",
+    "models/gated_delta.py": "79c8376a51c694b03e54d2f996ced6ea6c8c42868b8571529f97334db165a3e1",
+    "models/base.py": "61330e1c065739cd712bfeb09d673f33797cde7e613e95bf6d9ebbee9006f373",
+    "models/cache.py": "4d23a95f0169c1a29b09568214120b4a39072a2d975048acec55e423a6fd414e",
+    "models/rope_utils.py": "9f68c938c040fa111d13f2ed95c70e8261515fb3b54f8a0a474c096baf4e087a"
+  }
+}
