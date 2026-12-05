@@ -77,7 +77,99 @@ fn reference() -> Value {
         manifest["reference.json"].as_str().unwrap(),
     );
     assert_eq!(format!("{:x}", Sha256::digest(bytes)), digest);
-    serde_json::from_slice(bytes).unwrap()
+    let mut frozen: Value = serde_json::from_slice(bytes).unwrap();
+    if let Some(path) = std::env::var_os("ALLOY_PHI_MODEL_REFERENCE") {
+        let bundle: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let captured = verified_device_reference(&bundle, &frozen);
+        frozen["gpu"] = captured["gpu"].clone();
+    }
+    frozen
+}
+fn verified_device_reference(bundle: &Value, frozen: &Value) -> Value {
+    let pins: Value =
+        serde_json::from_str(include_str!("fixtures/phi_model/oracle-pins.json")).unwrap();
+    let manifest: Value =
+        serde_json::from_str(include_str!("fixtures/phi_model/manifest.json")).unwrap();
+    assert_eq!(bundle["pins"], pins, "untrusted Phi upstream");
+    assert_eq!(
+        bundle["frozen_manifest"], manifest,
+        "Phi checkpoint changed"
+    );
+    let text = bundle["reference_text"].as_str().unwrap();
+    assert_eq!(
+        bundle["reference_sha256"],
+        format!("{:x}", Sha256::digest(text))
+    );
+    let captured: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(captured["versions"], pins["versions"]);
+    assert_eq!(captured["compile_enabled"], false);
+    assert_eq!(captured["regime"], frozen["regime"]);
+    assert_eq!(captured["tokens"], frozen["tokens"]);
+    // Keep the frozen CPU golden and every original strict FR8/cache check.
+    strict(
+        &numbers(&captured["cpu"]["full"])
+            .into_iter()
+            .map(|v| v as f32)
+            .collect::<Vec<_>>(),
+        &frozen["cpu"]["full"],
+    );
+    let cpu_splits = captured["cpu"]["splits"].as_array().unwrap();
+    let frozen_cpu_splits = frozen["cpu"]["splits"].as_array().unwrap();
+    assert_eq!(cpu_splits.len(), frozen_cpu_splits.len());
+    for (split, original) in cpu_splits.iter().zip(frozen_cpu_splits) {
+        for key in ["prefix", "suffix"] {
+            strict(
+                &numbers(&split[key])
+                    .into_iter()
+                    .map(|v| v as f32)
+                    .collect::<Vec<_>>(),
+                &original[key],
+            );
+        }
+    }
+    let gpu = &captured["gpu"];
+    assert_eq!(
+        gpu["full"].as_array().unwrap().len(),
+        frozen["gpu"]["full"].as_array().unwrap().len()
+    );
+    let splits = gpu["splits"].as_array().unwrap();
+    let original_splits = frozen["gpu"]["splits"].as_array().unwrap();
+    assert_eq!(splits.len(), original_splits.len());
+    for (split, original) in splits.iter().zip(original_splits) {
+        for key in ["prefix", "suffix"] {
+            assert_eq!(
+                split[key].as_array().unwrap().len(),
+                original[key].as_array().unwrap().len()
+            );
+        }
+    }
+    println!("Independent pinned Phi oracle: {}", bundle["device"]);
+    captured
+}
+#[test]
+fn phi4mini_device_reference_rejects_checkpoint_and_provenance_changes() {
+    let text = include_str!("fixtures/phi_model/reference.json");
+    let original: Value = serde_json::from_str(text).unwrap();
+    let pins: Value =
+        serde_json::from_str(include_str!("fixtures/phi_model/oracle-pins.json")).unwrap();
+    let manifest: Value =
+        serde_json::from_str(include_str!("fixtures/phi_model/manifest.json")).unwrap();
+    let bundle = serde_json::json!({"reference_text": text,
+        "reference_sha256": format!("{:x}", Sha256::digest(text)),
+        "pins": pins, "frozen_manifest": manifest, "device": "frozen fixture"});
+    verified_device_reference(&bundle, &original);
+    for pointer in [
+        "/frozen_manifest/model.safetensors",
+        "/pins/upstream/models~1phi3.py",
+        "/pins/versions/mlx",
+        "/reference_sha256",
+    ] {
+        let mut changed = bundle.clone();
+        *changed.pointer_mut(pointer).unwrap() = serde_json::json!("tampered");
+        assert!(
+            std::panic::catch_unwind(|| verified_device_reference(&changed, &original)).is_err()
+        );
+    }
 }
 fn numbers(v: &Value) -> Vec<f64> {
     v.as_array()
@@ -123,6 +215,7 @@ fn phi4mini_native_reference() {
     let reference = reference();
     let tokens = tokens(&reference);
     for (name, stream) in streams() {
+        eprintln!("Phi reference device: {name}");
         let model = model(&stream, PhiRopeRegime::Long);
         let result = model
             .forward(&tokens, LIMIT, LIMIT, LIMIT, &stream)
@@ -142,6 +235,7 @@ fn phi4mini_native_cached_matches_cold_and_regime_is_owner_bound() {
     let reference = reference();
     let tokens = tokens(&reference);
     for (name, stream) in streams() {
+        eprintln!("Phi reference device: {name}");
         let model = model(&stream, PhiRopeRegime::Long);
         let full = model
             .forward(&tokens, LIMIT, LIMIT, LIMIT, &stream)

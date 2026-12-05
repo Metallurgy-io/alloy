@@ -151,11 +151,20 @@ def main():
                     run([python, "-m", "venv", str(venv)])
                     interpreter = str(venv / "bin/python")
                     run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
-                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2"])
+                         "--only-binary=:all:", "mlx==0.32.4", "mlx-lm==0.31.2", "numpy==2.4.2"])
                     run([interpreter, "-I", "-B", "scripts/ci/capture_position_reference.py",
                          "--fixture", str(root / "crates/inference-infra/tests/fixtures/ministral3_position"),
                          "--output", str(output / "position-reference")])
                 env["ALLOY_MINISTRAL3_POSITION_REFERENCE"] = str(output / "position-reference/verified-reference.json")
+            if platform.system() == "Darwin":
+                phi_reference = Path(env["ALLOY_MINISTRAL3_POSITION_REFERENCE"]).parent / "phi-model/verified-reference.json"
+                if not phi_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Phi reference")
+                env["ALLOY_PHI_MODEL_REFERENCE"] = str(phi_reference)
+                qwen_reference = phi_reference.parent.parent / "qwen35-model/verified-reference.json"
+                if not qwen_reference.is_file():
+                    raise RuntimeError("Missing independent same-device Qwen reference")
+                env["ALLOY_QWEN35_MODEL_REFERENCE"] = str(qwen_reference)
             for package, target, name in GATES:
                 prefix = ["cargo", "test", "--locked", "-p", package, "--test", target, name]
                 listing = run(prefix + ["--", "--exact", "--list", "--format", "terse"], env)
