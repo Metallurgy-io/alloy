@@ -1,134 +1,130 @@
-# Persistent macOS runner access policy
+# macOS runner isolation and recovery policy
 
-## Deployment status
+## Deployed boundary
 
-**External prerequisite: open.** The workflow changes describe the required
-boundary, but the organization runner-group settings, repository environment,
-and protected-branch settings have not been recorded or verified. Do not add
-the `alloy-persistent-trusted` label to a live runner, and do not treat the
-persistent Mac checks as deployable, until an organization owner completes and
-records every administrative step below.
+**Disposable VM deployment verified; historical credential recovery remains open.**
+The repository is `Metallurgy-io/alloy` (GitHub repository ID `1444688331`).
+Pull-request heads execute on fresh GitHub-hosted Apple Silicon runners. Approved
+`main` jobs use a new single-job macOS VM cloned from a sealed base. No GitHub
+runner executes directly on the personal Mac. The historical host runner, ID 6,
+remains offline with both of its old launch services disabled.
 
-The security invariant is that a persistent Mac accepts jobs only from the
-three reviewed workflow files at `refs/heads/main`. Pull-request refs, feature
-branches, tags, and workflow dispatches from any other ref must be rejected by
-GitHub before a job is assigned to the host. A repository collaborator must not
-be able to bypass that rule by adding labels or another workflow in a pull
-request.
+**Never wipe or erase the personal Mac.** A new guest does not establish that
+credentials or host state exposed to historical PR jobs have been recovered.
 
-## Administrative setup
+## Administrative controls
 
-An organization owner and repository administrator must perform these steps in
-GitHub, outside the repository checkout:
+Organization runner group 3, `alloy-persistent-macos`, has selected-repository
+access to **only** `Metallurgy-io/alloy`. Its name is retained for compatibility;
+it contains temporary VM runners, not an active persistent host runner.
+`restricted_to_workflows` must remain true with exactly these references:
 
-1. Protect `main`. Require changes through pull requests and required status
-   checks, disallow force pushes and deletion, and do not permit an actor that
-   can dispatch Actions to bypass the protection rule.
-2. In **Organization settings → Actions → Runner groups**, create
-   `alloy-persistent-macos`. Give it access only to the `Metallurgy-io/alloy`
-   repository. Because this repository is public, enable public-repository
-   access only for this selected repository; do not grant all-repository
-   access.
-3. Restrict the group to selected workflows and enter these exact branch-pinned
-   references:
+- `Metallurgy-io/alloy/.github/workflows/ci.yaml@refs/heads/main`
+- `Metallurgy-io/alloy/.github/workflows/approval-storage-evidence.yaml@refs/heads/main`
+- `Metallurgy-io/alloy/.github/workflows/m3-native-observations.yaml@refs/heads/main`
 
-   - `Metallurgy-io/alloy/.github/workflows/ci.yaml@refs/heads/main`
-   - `Metallurgy-io/alloy/.github/workflows/approval-storage-evidence.yaml@refs/heads/main`
-   - `Metallurgy-io/alloy/.github/workflows/m3-native-observations.yaml@refs/heads/main`
+Workflow paths without `@refs/heads/main` are insufficient. Pull requests,
+feature branches, tags, and unapproved workflow paths must not acquire a runner
+from this group, even if they request `alloy-persistent-trusted`.
 
-   The GitHub plan and runner-group UI must accept the `@refs/heads/main`
-   qualifier. A path-only allowlist is insufficient because it would admit a
-   feature-branch or pull-request revision of the same workflow. If selected
-   workflow restrictions or branch qualifiers are unavailable, stop and use a
-   single-job ephemeral Mac instead of registering the persistent host.
-4. Create the repository environment `persistent-macos`. Configure its
-   deployment branch policy for protected branches only, prevent administrator
-   bypass, and add a trusted required reviewer for manually dispatched jobs.
-   Store no credentials, tokens, or other secrets in this environment.
-5. Reimage the existing Mac and rotate any host-readable credentials or
-   sensitive material that was present during earlier pull-request jobs.
-   Unregister every repository-scoped runner on that host. Register one
-   organization-scoped runner directly in `alloy-persistent-macos`, add the
-   custom label `alloy-persistent-trusted`, and ensure it is not a member of a
-   broader runner group.
-6. Keep only one runner service per physical Mac. The repository lease remains
-   process-cleanup protection for trusted jobs; it is not the access-control
-   boundary.
+Main ruleset 28771381 requires pull requests and the GitHub Actions check
+`mac-pr-native-isolated` (integration 15368), with no bypass actors. Keep these
+restrictions active. Successful unrelated checks do not replace this check.
 
-The environment and unique label appear on every persistent job. The
-runner-group workflow allowlist is the independent administrative control that
-prevents a pull request from creating or retargeting a job to the host.
+The `persistent-macos` environment requires protected branches, a review by
+`LayerDynamics`, and no administrator bypass. Self-review remains permitted so
+the sole configured operator can approve an authorized dispatch. This is an
+operator approval gate, not independent two-person review. Environment approval
+applies to every job referencing the environment, including main pushes. Do not
+store personal credentials in the environment or automatically approve jobs.
 
-## Required administrative evidence
-
-Capture sanitized JSON from an authenticated organization-owner session and
-attach it to the remediation record. Replace `GROUP_ID` with the ID returned by
-the first request:
+Read back these controls through GitHub's authenticated APIs after changes:
 
 ```sh
-gh api /orgs/Metallurgy-io/actions/runner-groups
-gh api /orgs/Metallurgy-io/actions/runner-groups/GROUP_ID/repositories
-gh api /orgs/Metallurgy-io/actions/runner-groups/GROUP_ID/selected-workflows
-gh api /orgs/Metallurgy-io/actions/runner-groups/GROUP_ID/runners
-gh api /repos/Metallurgy-io/alloy/environments/persistent-macos
-gh api /repos/Metallurgy-io/alloy/branches/main/protection
+gh api orgs/Metallurgy-io/actions/runner-groups/3
+gh api orgs/Metallurgy-io/actions/runner-groups/3/repositories
+gh api orgs/Metallurgy-io/actions/runner-groups/3/runners
+gh api repos/Metallurgy-io/alloy/rulesets/28771381
+gh api repos/Metallurgy-io/alloy/environments/persistent-macos
 ```
 
-The record must show the selected repository, all three branch-pinned workflow
-references, the environment's protected-branch rule and reviewer, protected
-`main`, and only the reimaged runner with the custom label. Screenshots may
-supplement the JSON but do not replace it. Do not include registration tokens,
-runner credentials, environment secrets, or other authentication material.
+The controller checks group membership and workflow restrictions before each
+cycle. The environment gate supplements the group restriction; workflow YAML
+and a label alone are not the administrative access boundary.
 
-## Validation lanes and coverage
+## Protected supervision and VM lifecycle
 
-| Lane | Revision and isolation | Required coverage | Deliberately excluded |
-| --- | --- | --- | --- |
-| `mac-pr-native-isolated` | Exact pull-request head on a fresh GitHub-hosted `macos-15` VM | CLI/monitor tests, formatting, workspace check and Clippy, serial all-target tests, doctests, parallel native package and harness tests, strict rustdoc | Persistent credentials, host mounts, cross-run writable caches, installed Homebrew acceptance, pinned 4B/14B model files |
-| `mac-core` | Protected `main` SHA on the persistent Mac | Approval/storage gates, full native workspace, CLI, builtin and plugin acceptance | None of the real-model-only integration checks |
-| `mac-installed-and-real-model` | Protected `main` SHA on the persistent Mac | Mounted 4B/14B artifacts, real stream/restart/tool-loop tests, M9 unified-memory acceptance, installed Homebrew CPU/Metal checks | Pull-request revisions |
-| `M3 native observations` | Manually dispatched protected `main` workflow on the persistent Mac | Hardware- and model-profile-dependent numerical, behavioral and qualification matrix | Pull-request revisions and hosted runners without the pinned model inventory |
+Host supervision is outside the candidate checkout at
+`/Library/AlloyCI/vm-controller/v1/`. The root-owned controller and manifest are
+read-only to the runner account, with root-owned, non-writable ancestors.
+System Python runs in isolated mode. Installed tool and asset hashes are
+checked against the protected manifest; replacing a tool or base image requires
+a reviewed manifest update and administrator installation.
 
-The hosted PR job does not use `actions/cache`, setup-node caching, `/Volumes`,
-or the persistent lease. It checks `uname -m` and fails unless the selected
-hosted image is Apple Silicon. The full serial workspace invocation includes
-MLX FFI, Qwen3 and engine tests, while real model artifacts and machine-specific
-memory behavior remain trusted-main acceptance because those assets are not
-present on the isolated runner.
+The controller admits only the three approved main workflows. Each admitted
+cycle must:
 
-Both `mac-metal` and `approval-storage-macos-arm64` are fail-closed aggregates.
-For a pull request they require the hosted native job to succeed and both
-persistent jobs to be skipped. For protected `main` they require the relevant
-persistent jobs to succeed and the PR job to be skipped. Failure, cancellation,
-missing evidence, an unexpected skip, or a workflow dispatch from another ref
-cannot produce a successful aggregate.
+1. Acquire the shared host lease and verify the old host runner is offline.
+2. Verify the sealed base, model image and runtime tool hashes.
+3. Clone a fresh UUID-named guest on the external APFS VM volume, boot with
+   restricted network access, and attach model data read-only. No host directory
+   shares, clipboard, USB accessories, personal credentials or cross-job writable
+   caches are allowed.
+4. Register a one-job ephemeral runner in group 3 with the expected label and
+   validate its registration identity before accepting a job.
+5. Stop the guest, remove only that cycle's runner registration and VM, and
+   independently verify both are absent. Retain the terminal job conclusion and
+   cleanup identity. Incomplete cleanup must fail closed.
 
-## Evidence still required before closure
+VM disks remain on the external `defdisk`-backed `/Volumes/AlloyCIVM` image.
+Never delete the sealed base, model assets, feasibility VM, personal files or
+another cycle's VM as job cleanup. Do not start either historical host runner
+service or use repository pre-push service hooks to activate it.
 
-The following are observed-run evidence, not static source checks. Keep every
-row open until its run URL and artifacts are attached to the remediation
-record.
+A successful guest lifecycle does not establish the integrity of the personal
+host running the controller. Record a supported host-controller trust/recovery
+disposition without erasing the personal computer, and recover historical
+credentials separately before closing the finding.
 
-| Evidence | Acceptance condition | Status |
-| --- | --- | --- |
-| Administrative restriction | API output proves the runner group, workflow pins, environment and branch protection match this policy | Pending |
-| Benign pull request | `mac-pr-native-isolated` runs the exact head on `macos-15`, uploads identity/log evidence, passes real native suites, and persistent jobs remain skipped | Pending |
-| Failure propagation | A controlled failing native assertion makes the hosted job and both required Mac aggregates fail; cancellation and removed evidence do not pass | Pending |
-| Protected-main acceptance | A reviewed `main` run executes both persistent CI shards on the reimaged grouped runner and retains native/real-model evidence | Pending |
-| Manual dispatch restriction | Dispatch from `main` reaches the persistent runner after approval, while a non-`main` dispatch cannot acquire it | Pending |
+## Required validation
 
-Repository source and invariant tests are the proposed configuration and
-static checks. They do not establish GitHub plan support, applied organization
-settings, runner reimaging, or observed execution. Those facts require the
-administrative and run records above.
+PR job `mac-pr-native-isolated` checks the exact PR head on an isolated hosted
+Apple Silicon runner without persistent credentials, host mounts or shared
+writable caches. Native workspace, CLI, builtin and plugin gates remain required.
+Both Mac aggregate checks fail on a failed/cancelled native prerequisite or
+missing required evidence. Trusted-main jobs retain pinned real-model and
+installed-package acceptance in disposable guests.
 
+Keep the numerical limits, all latency samples, storage durability and security
+checks intact. VM-unavailable physical counters must be reported unavailable;
+that does not qualify physical GPU-counter behavior.
 
-## Pinned host supervision
+| Evidence | Verified state or remaining requirement |
+| --- | --- |
+| Administrative restriction | Group 3 repository/workflow pins and main ruleset verified; environment protections applied and read back on 2026-12-05 |
+| Isolated PR success | PRs 133 and 135 passed required hosted native checks before protected merges |
+| Failure propagation | Retain a failed isolated native assertion, failed aggregates, and GitHub merge-block state; cancellation and missing-evidence cases require their own proof |
+| Protected-main approval/storage | Run [47575680904](https://github.com/Metallurgy-io/alloy/actions/runs/47575680904) passed Linux and macOS at `940d884fefd412be69d375d4d6ae01c1b288d71b`; all 29 Mac collector commands exited 0 |
+| Exact cleanup | That run used runner 21 / VM `alloy-job-fb9d4439880d4613b1ca336904a4ca3a`; runner registration and VM directory independently verified absent after completion |
+| Admission exclusion | Earlier forbidden feature-ref probes received no runner while an approved main workflow acquired a temporary VM runner; retain the original probe records |
+| Historical credential recovery | Open: inventory active credentials, authorize service-specific revocations/rotations, and retain non-secret provider acknowledgements |
+| Host-controller trust | Open: document the supported trust/recovery disposition; a clean guest alone does not recover historical host exposure |
 
-Persistent job shells use system Python in isolated mode and release /Library/AlloyCI/releases/98da78d31311024191fac8e02751f2bfd3a5457a/. Lease and process-inspection sources come from that reviewed commit. The entry point checks SHA-256 hashes before loading them.
+The passing run establishes a working job/cleanup cycle. It does not prove that
+all main integration/model checks pass, permanently resolve intermittent
+latency, or close historical credential recovery. Keep Daybreak finding
+`acf_cac9db33e17ddc68471896088101befc` in progress until the remaining closure
+requirements have evidence.
 
-Root-owned release files and parent directories must prevent replacement by the runner account. Administrator installation is pending. Keep the runner stopped until ownership, permissions, manifest verification and a controlled main-workflow admission check pass.
+## Credential recovery approvals
 
-Runner runtime is now /Users/ryanoboyle/.codex/ci/alloy-runner. The external launch configuration starts the pinned bootstrap. Checkout service-management scripts must not manage the migrated service.
+Inventory credential metadata without printing token values or private keys.
+Before disruptive actions, identify the service/account, credential or public-key
+fingerprint, replacement/deployment plan and expected interruption. Obtain
+explicit approval for revoking GitHub sessions/tokens, removing SSH authorizations,
+rotating cloud keys/sessions, revoking registry/publishing tokens or signing out
+application sessions. Presence of a configuration file is potential exposure,
+not evidence of theft or proof that every listed credential is active.
 
-Admission evidence does not establish host recovery. Reimage the previously exposed macOS host and rotate or revoke credentials accessible to its runner account before closing the finding.
+Never put replacement personal credentials inside the base VM. New jobs receive
+only the short-lived registration and job credentials needed for their run.
