@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hardwareEnvironment } from "./hardware-environment.js";
 import { GpuMetricsCollector, emptyGpuMetrics, parseGpuMetricsOutput } from "../src/gpu-metrics.js";
 
 // Synthetic IORegistry values in the emitted root-array schema; the live Mac
@@ -200,7 +201,7 @@ test("a helper result arriving after cancellation cannot become a fresh GPU samp
 });
 
 test("Apple Silicon exposes a real GPU utilization sample without privilege elevation", {
-  skip: process.platform !== "darwin" || process.arch !== "arm64",
+  skip: hardwareEnvironment.physicalTelemetrySkip,
 }, async () => {
   assert.equal(typeof process.geteuid, "function");
   assert.notEqual(process.geteuid!(), 0, "The GPU acceptance probe must run as a normal user.");

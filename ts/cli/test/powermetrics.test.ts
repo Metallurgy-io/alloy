@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { hardwareEnvironment } from "./hardware-environment.js";
 import { performance } from "node:perf_hooks";
 import {
   emptyPowerMetrics,
@@ -296,7 +297,7 @@ test("native samples share ownership and a result arriving after cancellation ca
 });
 
 test("Apple Silicon reports real CPU GPU ANE power frequency and thermal state without elevation", {
-  skip: process.platform !== "darwin" || process.arch !== "arm64",
+  skip: hardwareEnvironment.physicalTelemetrySkip,
   timeout: 7000,
 }, async (t) => {
   assert.equal(typeof process.geteuid, "function");
