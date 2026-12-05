@@ -60,6 +60,55 @@ fn strict_compare(actual: &[f32], expected: &[f32], name: &str) {
     println!("{name}: maximum absolute {absolute}, maximum pointwise relative {relative}");
 }
 
+// These positive float32 divisors reach 13 million, where a single ULP is 1.
+// An absolute 0.02 limit would require bit-identical GPU transcendental results.
+// Bound this intermediate vector by representable float32 steps; Q/K outputs
+// still use strict_compare and its unchanged absolute AND relative limits.
+fn compare_frequency_divisors(actual: &[f32], expected: &[f32]) {
+    assert_eq!(actual.len(), expected.len());
+    let (mut absolute, mut relative, mut maximum_ulps) = (0.0_f32, 0.0_f32, 0_u32);
+    for (index, (&a, &b)) in actual.iter().zip(expected).enumerate() {
+        assert!(a.is_finite() && b.is_finite() && a > 0.0 && b > 0.0);
+        let ulps = a.to_bits().abs_diff(b.to_bits());
+        absolute = absolute.max((a - b).abs());
+        relative = relative.max((a - b).abs() / b);
+        maximum_ulps = maximum_ulps.max(ulps);
+        assert!(
+            ulps <= 2,
+            "frequency ULP error at {index}: actual={a}, expected={b}, ulps={ulps}"
+        );
+    }
+    println!(
+        "frequencies: maximum absolute {absolute}, maximum pointwise relative {relative}, maximum ULPs {maximum_ulps}"
+    );
+}
+
+#[test]
+fn frequency_comparison_bounds_float32_rounding_at_every_scale() {
+    for expected in [1.0_f32, 1000.0, 1_000_000.0, 13_000_000.0] {
+        compare_frequency_divisors(&[expected], &[expected]);
+        compare_frequency_divisors(&[f32::from_bits(expected.to_bits() + 2)], &[expected]);
+        assert!(
+            std::panic::catch_unwind(|| {
+                compare_frequency_divisors(&[f32::from_bits(expected.to_bits() + 3)], &[expected]);
+            })
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn frequency_comparison_rejects_nonpositive_and_nonfinite_divisors() {
+    for invalid in [0.0_f32, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(
+            std::panic::catch_unwind(|| compare_frequency_divisors(&[invalid], &[1.0])).is_err()
+        );
+        assert!(
+            std::panic::catch_unwind(|| compare_frequency_divisors(&[1.0], &[invalid])).is_err()
+        );
+    }
+}
+
 #[test]
 fn ministral3_pinned_geometry_and_position_contract() {
     let manifest: Value =
@@ -224,10 +273,9 @@ fn ministral3_yarn_matches_pinned_reference() {
             c.yarn.mscale_all_dim = case["mscale_all_dim"].as_f64().unwrap() as f32;
             let offset = case["offset"].as_u64().unwrap() as usize;
             let frequencies = attention::yarn_frequencies(&c.yarn, &stream).unwrap();
-            strict_compare(
+            compare_frequency_divisors(
                 &ops::to_vec_f32(&frequencies, &stream).unwrap(),
                 &values(&case["frequencies"]),
-                "frequencies",
             );
             let (q, k) =
                 apply_position(&input(4, true), &input(2, false), &c, offset, &stream).unwrap();
