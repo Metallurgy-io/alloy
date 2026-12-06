@@ -23,6 +23,31 @@ def main():
         result[mx.array([0,2],dtype=mx.int32)] = mx.array([8.,9.])
         return result
 
+    def slice_set(x):
+        y = mx.array(x)
+        y[1:3] = mx.array([8.,9.])
+        return y
+    def slice_reverse(x):
+        y = mx.array(x)
+        y[::-1] = x
+        return y
+    def slice_empty(x):
+        y = mx.array(x)
+        y[2:2] = x[:0]
+        return y
+    def slice_matrix(x):
+        y = x.reshape(2,2)
+        y[:,1:2] = mx.array([[8.],[9.]])
+        return y
+
+    def masked(x, mask, values):
+        y = mx.array(x)
+        y[mask] = values
+        return y
+    def masked_batch(x):
+        rows = x.reshape(2,2)
+        return mx.vmap(lambda a,m,v:masked(a,m,v))(rows, rows%2==0, mx.array([[8.],[9.]]))
+
     functions = {
         'Add':lambda x:x+2, 'Subtract':lambda x:x-2, 'Multiply':lambda x:x*2,
         'Divide':lambda x:x/2, 'Remainder':lambda x:mx.remainder(x,2),
@@ -63,6 +88,31 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'MaskedConstant':lambda x:masked(x,mx.array([True,False,True,False]),mx.array([8.,9.])),
+        'MaskedAll':lambda x:masked(x,mx.array([True]*4),x[::-1]),
+        'MaskedNone':lambda x:masked(x,mx.array([False]*4),mx.array([],dtype=mx.float32)),
+        'MaskedEmpty':lambda x:masked(x[:0],mx.array([],dtype=mx.bool_),mx.array([],dtype=mx.float32)),
+        'MaskedScalarTrue':lambda x:masked(x[0],True,8.),
+        'MaskedScalarFalse':lambda x:masked(x[0],False,mx.array([],dtype=mx.float32)),
+        'MaskedRows':lambda x:masked(x.reshape(2,2),mx.array([True,False]),mx.array([[8.,9.]])),
+        'MaskedRowsBroadcast':lambda x:masked(x.reshape(2,2),mx.array([True,False]),mx.array([8.,9.])),
+        'MaskedNoncontiguous':lambda x:masked(x,x>2,x[::-1]),
+        'MaskedF16':lambda x:masked(x.astype(mx.float16),mx.array([True,False,True,False]),mx.array([8.,9.])),
+        'MaskedBool':lambda x:masked(x>2,mx.array([True,False,True,False]),mx.array([True,False])),
+        'RuntimeMasked':lambda x:masked(x,x>2,mx.array([8.,9.])),
+        'RuntimeMaskedEmpty':lambda x:masked(x,x>4,mx.array([],dtype=mx.float32)),
+        'RuntimeMaskedReverse':lambda x:masked(x,(x>2)[::-1],mx.array([8.,9.])),
+        'RuntimeMaskBatch':masked_batch,
+        'SliceUpdateSet':slice_set,
+        'SliceUpdateSum':lambda x:x.at[1:3].add(mx.array([8.,9.])),
+        'SliceUpdateProd':lambda x:x.at[1:3].multiply(mx.array([8.,9.])),
+        'SliceUpdateMin':lambda x:x.at[1:3].minimum(mx.array([0.,2.])),
+        'SliceUpdateMax':lambda x:x.at[1:3].maximum(mx.array([8.,9.])),
+        'SliceUpdateReverse':slice_reverse,
+        'SliceUpdateEmpty':slice_empty,
+        'SliceUpdateMatrix':slice_matrix,
+        'SliceUpdateClipped':lambda x:x.at[-99:99:2].add(mx.array([8.,9.])),
+        'SliceUpdateNoncontiguous':lambda x:x.at[1:3].add(x[::-1][:2]),
         'NumberMean':lambda x:mx.mean(x),
         'NumberMeanAxis':lambda x:mx.mean(x.reshape(2,2),axis=0),
         'NumberVariance':lambda x:mx.var(x,ddof=1),
@@ -213,6 +263,8 @@ def main():
                           'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
                           'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split',
                           'NumberMean':'NumberOfElements','DynamicSlice':'DynamicSlice','DynamicUpdate':'DynamicSliceUpdate','PadConstant':'Pad','ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
+                if name.startswith('SliceUpdate'): required = 'SliceUpdate'
+                if name.startswith('Masked') or name.startswith('RuntimeMask'): required = 'MaskedScatter'
                 if required and required.encode() not in path.read_bytes():
                     raise AssertionError(f'{name} did not retain {required}')
                 ys = mx.import_function(str(path))(x)

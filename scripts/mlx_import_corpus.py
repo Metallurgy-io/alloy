@@ -177,6 +177,28 @@ def main():
 
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
+        ('masked-arity','MaskedScatter',b'',[([1,4],10),([1,4],0)],[([1,4],10)],'Invalid additional primitive arity'),
+        ('masked-destination-scalar','MaskedScatter',b'',[([],10),([],0),([1],10)],[([],10)],'Invalid masked scatter mask metadata'),
+        ('masked-mask-dtype','MaskedScatter',b'',[([1,4],10),([1,4],7),([1,2],10)],[([1,4],10)],'Invalid masked scatter mask metadata'),
+        ('masked-mask-shape','MaskedScatter',b'',[([2,2],10),([1,4],0),([2,1],10)],[([2,2],10)],'Invalid masked scatter mask metadata'),
+        ('masked-source-scalar','MaskedScatter',b'',[([1,4],10),([1,4],0),([],10)],[([1,4],10)],'Invalid masked scatter source metadata'),
+        ('masked-source-batch','MaskedScatter',b'',[([2,2],10),([2,2],0),([1,2],10)],[([2,2],10)],'Invalid masked scatter source metadata'),
+        ('masked-source-dtype','MaskedScatter',b'',[([1,4],10),([1,4],0),([1,2],7)],[([1,4],10)],'Invalid masked scatter source metadata'),
+        ('masked-output-shape','MaskedScatter',b'',[([1,4],10),([1,4],0),([1,2],10)],[([1,3],10)],'Inconsistent additional output metadata'),
+        ('masked-output-dtype','MaskedScatter',b'',[([1,4],10),([1,4],0),([1,2],10)],[([1,4],7)],'Inconsistent additional output metadata'),
+        ('masked-constant-short','MaskedScatter',b'',[([1,4],10),([1,4],0,b'\1\1\1\1'),([1,2],10)],[([1,4],10)],'Masked scatter source is shorter than mask population'),
+        ('masked-per-batch-short','MaskedScatter',b'',[([2,2],10),([2,2],0,b'\1\1\0\0'),([2,1],10)],[([2,2],10)],'Masked scatter source is shorter than mask population'),
+        ('masked-empty-source-short','MaskedScatter',b'',[([1,4],10),([1,4],0,b'\0\1\0\0'),([1,0],10)],[([1,4],10)],'Masked scatter source is shorter than mask population'),
+        ('masked-invalid-bool','MaskedScatter',b'',[([1,4],10),([1,4],0,b'\0\2\0\0'),([1,4],10)],[([1,4],10)],'Invalid Boolean constant payload'),
+        ('slice-update-arity','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[1]),[f4],[f4],'Invalid additional primitive arity'),
+        ('slice-update-kind','SliceUpdate',struct.pack('<i',99)+vec('i',[1])+vec('i',[3])+vec('i',[1]),[f4,f2],[f4],'Invalid slice update reduction'),
+        ('slice-update-dtype','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[1]),[f4,([2],7)],[f4],'Invalid slice update dtype'),
+        ('slice-update-rank','SliceUpdate',struct.pack('<i',4)+vec('i',[])+vec('i',[3])+vec('i',[1]),[f4,f2],[f4],'Invalid slice metadata rank'),
+        ('slice-update-zero-stride','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[0]),[f4,f2],[f4],'Invalid slice stride'),
+        ('slice-update-min-stride','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[-2**31]),[f4,f2],[f4],'Invalid slice stride'),
+        ('slice-update-start','SliceUpdate',struct.pack('<i',4)+vec('i',[-1])+vec('i',[3])+vec('i',[1]),[f4,f2],[f4],'Invalid slice start'),
+        ('slice-update-footprint','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[1]),[f4,f4],[f4],'Inconsistent broadcast/reduce/slice output metadata'),
+        ('slice-update-output','SliceUpdate',struct.pack('<i',4)+vec('i',[1])+vec('i',[3])+vec('i',[1]),[f4,f2],[f2],'Inconsistent additional output metadata'),
         ('numel-inverted-encoding','NumberOfElements',vec('i',[0])+struct.pack('<B',2)+spec([],7)[-5:],[f4],[([],7)],'Invalid Boolean encoding'),
         ('numel-state-dtype-size','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+struct.pack('<iB',10,8),[f4],[([],10)],'Invalid dtype encoding'),
         ('numel-f16-overflow','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],9)[-5:],[([65536],10)],[([],9)],'Unrepresentable element count'),
@@ -345,6 +367,10 @@ def main():
               [f4,f2,start],[f4],'Dynamic start outside source region bounds')
     graph('dynamic-per-axis-constant','DynamicSlice',vec('i',[1,0])+vec('i',[1,2]),
           [([1,4],10),([2],7,struct.pack('<ii',1,1))],[([1,2],10)],'Dynamic start outside source region bounds')
+    graph('valid-masked-empty-source','MaskedScatter',b'',
+          [([1,4],10),([1,4],0,b'\0'*4),([1,0],10,b'')],[([1,4],10)],'OK')
+    graph('valid-masked-empty-batch','MaskedScatter',b'',
+          [([0,2],10),([0,2],0,b''),([0,1],10,b'')],[([0,2],10)],'OK')
     graph('axis-softmax-empty','Softmax',b'\0',[([0],10)],[([0],10)],'Empty CPU softmax axis')
     # Metal explicitly supports empty softmax; the CPU evaluator divides by zero.
     manifest[-1]['expected'] = 'OK'

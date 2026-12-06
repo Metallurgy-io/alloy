@@ -84,7 +84,7 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
         }
         passed += 1;
     }
-    assert_eq!(passed, 371);
+    assert_eq!(passed, 421);
     assert_eq!(shapeless, 4);
 }
 
@@ -186,6 +186,8 @@ fn checked_import_owns_all_constant_payloads_after_file_mutation_and_drop() {
             ("Add", vec![3., 4., 5., 6.]),
             ("LogicalAnd", vec![1., 0., 1., 0.]),
             ("GatherTake", vec![4., 1., 2.]),
+            ("SliceUpdateSet", vec![1., 8., 9., 4.]),
+            ("MaskedConstant", vec![8., 2., 9., 4.]),
             ("DynamicSlice", vec![2., 3.]),
             ("DynamicUpdate", vec![1., 8., 9., 4.]),
             ("PadConstant", vec![9., 1., 2., 3., 4., 9., 9.]),
@@ -450,6 +452,86 @@ fn checked_pad_and_count_edge_states_execute_with_exact_outputs() {
             assert_eq!(
                 actual.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
                 expected.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                "{name}{suffix}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires independent computed-mask reference fixtures"]
+fn checked_mask_population_is_validated_per_batch_and_recovers() {
+    let root = fixture_root();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        for name in [
+            "RuntimeMasked",
+            "RuntimeMaskedReverse",
+            "RuntimeMaskedEmpty",
+            "RuntimeMaskBatch",
+        ] {
+            let function = serialization::import_function(&filename(
+                &root.join(format!("{backend}-{name}.mlxfn")),
+            ))
+            .unwrap();
+            let invalid = match name {
+                "RuntimeMaskBatch" => vec![[2., 2., 3., 5.], [1., 3., 4., 4.]],
+                "RuntimeMaskedEmpty" => vec![[1., 2., 3., 5.]],
+                _ => vec![[3., 3., 3., 4.]],
+            };
+            for bad in invalid {
+                let input = Array::from_f32_slice(&bad, &[4]).unwrap();
+                let error = match function.apply(&[input]) {
+                    Ok(_) => panic!("accepted {backend}-{name}: {bad:?}"),
+                    Err(e) => e,
+                };
+                assert!(
+                    error
+                        .to_string()
+                        .contains("Masked scatter source is shorter than mask population"),
+                    "{backend}-{name}: {error}"
+                );
+                let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+                let outputs = function.apply(&[input]).unwrap();
+                let expected = match name {
+                    "RuntimeMaskBatch" => vec![1., 8., 3., 9.],
+                    "RuntimeMaskedReverse" => vec![8., 9., 3., 4.],
+                    "RuntimeMaskedEmpty" => vec![1., 2., 3., 4.],
+                    _ => vec![1., 2., 8., 9.],
+                };
+                assert_eq!(
+                    ops::to_vec_f32(&outputs[0], &readback).unwrap(),
+                    expected,
+                    "{backend}-{name}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires direct empty-mask/batch corpus fixtures"]
+fn checked_empty_masks_and_batches_do_not_consume_source_elements() {
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_CORPUS").unwrap());
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for suffix in ["", "-metal"] {
+        for (name, shape, values) in [
+            (
+                "valid-masked-empty-source",
+                vec![1, 4],
+                vec![1., 2., 3., 4.],
+            ),
+            ("valid-masked-empty-batch", vec![0, 2], vec![]),
+        ] {
+            let function = serialization::import_function(&filename(
+                &root.join(format!("{name}{suffix}.mlxfn")),
+            ))
+            .unwrap();
+            let input = Array::from_f32_slice(&values, &shape).unwrap();
+            let outputs = function.apply(&[input]).unwrap();
+            assert_eq!(
+                ops::to_vec_f32(&outputs[0], &readback).unwrap(),
+                values,
                 "{name}{suffix}"
             );
         }

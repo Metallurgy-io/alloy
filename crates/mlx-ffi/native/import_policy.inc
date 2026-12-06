@@ -232,6 +232,49 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     output(inputs[1].shape(), uint32);
     return;
   }
+  if (dynamic_cast<MaskedScatter*>(&primitive)) {
+    arity(3);
+    const auto& destination = inputs[0];
+    const auto& mask = inputs[1];
+    const auto& source = inputs[2];
+    if (destination.ndim() == 0 || mask.shape() != destination.shape() || mask.dtype() != bool_)
+      fail("[import_function] Invalid masked scatter mask metadata.");
+    if (source.ndim() == 0 || source.shape(0) != destination.shape(0) || source.dtype() != destination.dtype())
+      fail("[import_function] Invalid masked scatter source metadata.");
+    output(destination.shape(), destination.dtype());
+    if (mask.size() && ranges.count(mask.id())) {
+      size_t batches = mask.shape(0);
+      size_t mask_batch = mask.size() / batches;
+      size_t source_batch = source.size() / batches;
+      const auto* values = mask.data<uint8_t>();
+      for (size_t batch = 0; batch < batches; ++batch) {
+        size_t used = 0;
+        for (size_t i = 0; i < mask_batch; ++i) {
+          if (values[batch * mask_batch + i] > 1)
+            fail("[import_function] Invalid Boolean mask payload.");
+          used += values[batch * mask_batch + i];
+        }
+        if (used > source_batch)
+          fail("[import_function] Masked scatter source is shorter than mask population.");
+      }
+    }
+    return;
+  }
+  if (auto* p = dynamic_cast<SliceUpdate*>(&primitive)) {
+    arity(2);
+    auto [kind, start, stop, strides] = p->state();
+    if (kind < SliceUpdate::Max || kind > SliceUpdate::None)
+      fail("[import_function] Invalid slice update reduction.");
+    if (inputs[1].dtype() != inputs[0].dtype())
+      fail("[import_function] Invalid slice update dtype.");
+    Slice region(primitive.stream(), start, stop, strides);
+    // The public constructor has already cast/broadcast the update. Reuse
+    // Slice's normalized-start/original-stop and wide-footprint proof.
+    alloy_import_broadcast_reduce_slice(region, {inputs[0]},
+        {inputs[1].shape()}, {inputs[0].dtype()});
+    output(inputs[0].shape(), inputs[0].dtype());
+    return;
+  }
   if (auto* p = dynamic_cast<NumberOfElements*>(&primitive)) {
     arity(1);
     auto [axes, inverted, type] = p->state();

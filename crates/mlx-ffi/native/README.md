@@ -84,8 +84,8 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 88 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 28
+in the pinned factory (aliases share their type's row). Its 90 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 26
 reject at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
@@ -95,7 +95,7 @@ The additional validators cover unary math and complex projections, Select,
 bitwise operations, normalized matrix/AddMM inputs and batches, sort/partition/
 arg-reduction axes, Scan enums and Boolean accumulation, Softmax, SearchSorted,
 Full, Squeeze, ExpandDims, Flatten, Unflatten, Pad, NumberOfElements,
-DynamicSlice and DynamicSliceUpdate. They check arity, normalized
+DynamicSlice, DynamicSliceUpdate, SliceUpdate and MaskedScatter. They check arity, normalized
 state, input shapes/dtypes and every output shape/dtype before native array
 construction. Broadcast retains its additional shape-dependency inputs used
 by dynamic tracing. Concatenate sums and flattened sizes use checked wide
@@ -130,13 +130,42 @@ qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
 Remaining checked-import implementations are explicit: Arange/RandomBits;
-Depends/View; SliceUpdate/MaskedScatter; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+Depends/View; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
 QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
 RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
 CustomKernel. These need their own state, shape, dtype, value, backend and
 transformation contracts before being admitted. View also needs Boolean
 representation proofs; CustomKernel must not gain implicit authorization to
 compile file-supplied code.
+
+### Slice updates and masked assignment
+
+SliceUpdate validates its reduction enum (Max, Min, Sum, Prod or None), binary
+arity, matching source/update dtypes and output metadata. It reuses the same
+Slice proof for normalized starts, original stop values, safe nonzero strides,
+rank and the exact update footprint after the public constructor's broadcast.
+The serialized update cannot claim a different region shape. Independent
+CPU/Metal fixtures retain the native primitive and cover all five reductions,
+reverse, empty and clipped slices, matrix updates and noncontiguous updates.
+
+MaskedScatter requires the normalized native representation: destination and
+Boolean mask have identical shapes with a leading batch dimension; source has
+a leading dimension matching that batch count and the destination's dtype.
+Output metadata must match the destination. Boolean constants are copied and
+validated for raw as well as checked import. Computed masks are evaluated and
+frozen in owned contiguous snapshots before constructing their consumer.
+For each batch, the number of true mask entries must not exceed the source
+element count for that batch. A global count alone would allow one batch to
+consume another batch's capacity. Short sources reject before CPU dispatch or
+Metal execution, including the empty-source case that Metal would otherwise
+silently skip. Empty masks and empty batches avoid population division/reads.
+
+Exact execution fixtures include constant/computed/reversed masks, all-true and
+all-false masks, empty sources and batches, scalar masks, prefix-mask and source
+broadcasting, noncontiguous sources, F16 and Boolean destinations, and vmapped
+batches. Regression tests reject both constant and computed per-batch shortages,
+then reuse the same function successfully; file overwrite/deletion cannot alter
+the validated mask or update values.
 
 ### Padding, element counts, and dynamic regions
 

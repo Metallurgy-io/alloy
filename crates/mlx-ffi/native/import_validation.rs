@@ -257,6 +257,7 @@ void alloy_import_scan_indices(const array& snapshot, AlloyIndexRanges& ranges) 
 
 void alloy_import_scan_indices(const array& value, AlloyIndexRanges& ranges) {
   switch (value.dtype().val()) {
+    case Dtype::Val::bool_: alloy_import_scan_indices<uint8_t>(value, ranges); break;
     case Dtype::Val::int8: alloy_import_scan_indices<int8_t>(value, ranges); break;
     case Dtype::Val::int16: alloy_import_scan_indices<int16_t>(value, ranges); break;
     case Dtype::Val::int32: alloy_import_scan_indices<int32_t>(value, ranges); break;
@@ -270,7 +271,7 @@ void alloy_import_scan_indices(const array& value, AlloyIndexRanges& ranges) {
 }
 
 void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRanges& ranges) {
-  if (!alloy_import_checked && !issubdtype(value.dtype(), integer)) return;
+  if (!alloy_import_checked && !issubdtype(value.dtype(), integer) && value.dtype() != bool_) return;
   // Own the bytes checked at import rather than retain a mutable lazy file load.
   array snapshot(allocator::malloc(value.nbytes()), value.shape(), value.dtype());
   if (value.nbytes()) reader.read(snapshot.data<char>(), value.nbytes());
@@ -289,7 +290,8 @@ void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRange
 void alloy_import_runtime_indices(Primitive& primitive, std::vector<array>& inputs,
     AlloyIndexRanges& ranges) {
   size_t count = 0, first = 1;
-  if (dynamic_cast<DynamicSlice*>(&primitive)) count = 1;
+  if (dynamic_cast<MaskedScatter*>(&primitive)) count = 1;
+  else if (dynamic_cast<DynamicSlice*>(&primitive)) count = 1;
   else if (dynamic_cast<DynamicSliceUpdate*>(&primitive)) { count = 1; first = 2; }
   else if (dynamic_cast<GatherAxis*>(&primitive) || dynamic_cast<ScatterAxis*>(&primitive)) count = 1;
   else if (auto* gather = dynamic_cast<Gather*>(&primitive)) count = gather->state().first.size();
@@ -961,7 +963,7 @@ mod tests {
             }
         }
         assert_eq!(names, accounted);
-        assert_eq!(supported, 88);
+        assert_eq!(supported, 90);
         let generated = adapt(source).unwrap();
         assert!(
             generated

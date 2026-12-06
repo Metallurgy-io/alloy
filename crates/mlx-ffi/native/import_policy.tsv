@@ -67,7 +67,7 @@ LogSumExp	reject
 LogicalAnd	existing
 LogicalNot	additional
 LogicalOr	existing
-MaskedScatter	reject
+MaskedScatter	additional
 Matmul	additional
 Maximum	existing
 Minimum	existing
@@ -102,7 +102,7 @@ Sign	existing
 Sin	additional
 Sinh	additional
 Slice	existing
-SliceUpdate	reject
+SliceUpdate	additional
 Softmax	additional
 Sort	additional
 Split	existing
