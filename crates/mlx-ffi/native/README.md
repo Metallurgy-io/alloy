@@ -51,9 +51,9 @@ For the reviewed stateless arithmetic/comparison/logical and selected unary
 elementwise primitives, input/output arity is checked before calling native
 `output_shapes`. Inputs must already have the matching promoted/broadcast
 metadata produced by MLX's public constructors. Stored output shapes and dtypes
-must agree with that native contract. Other primitives remain outside this
-bounded validation, and valid-file execution coverage does not imply complete
-malformed-state coverage for all primitives.
+must agree with that native contract. Additional validators and the checked-import policy are described below.
+Valid-file execution coverage does not imply complete malformed-state coverage
+for every upstream primitive.
 Transpose, Reshape and AsType also receive bounded state validation: unary
 arity and one output, a complete normalized transpose permutation, at most one
 reshape inference dimension with checked nonnegative dimension products, native
@@ -70,22 +70,97 @@ ordinary and shapeless broadcasts, scalar/empty broadcasts, reductions with dtyp
 promotion and empty reduction identities. Outputs require exact value bits;
 these checks do not widen numerical tolerances.
 
-These are bounded parser repairs, not a complete safe-import proof. Primitive
-state, graph-shape consistency, data-dependent index constraints, complete graph
-invariants and shapeless execution need further validation before an
-arbitrary serialized file can be exposed as a safe Rust imported function.
-The maintained raw-import regression is deliberately ignored by default because
-it requires an external corpus. Generate that corpus with
-`scripts/mlx_import_corpus.py --input <independent-Add-export> --output <external-dir>`;
-optional `--additional-valid` exports add every truncation plus a valid recovery
-case. Run `native_import_validation` explicitly with `ALLOY_MLX_IMPORT_CORPUS`
-set to that directory and `--ignored --test-threads=1`.
-Generate trusted execution fixtures with
-`scripts/mlx_import_elementwise_reference.py --output <new-external-dir>` and set
-`ALLOY_MLX_IMPORT_ELEMENTWISE` to that directory for the execution test.
-For ordered validation, the generator accepts `--family slice`, `broadcast` or
-`reduction`; select the same `ALLOY_MLX_IMPORT_CASE_GROUP` for the Rust tests.
-The default `all` group checks the complete corpus and execution matrix.
+## Checked public import
+
+`serialization::import_function(&CStr)` now uses the supplemental
+`mlx_alloy_import_function` entry point. It returns an owned worker-local
+`ImportedFunction`; `apply(&[Array])` accepts matching positional signatures and
+returns owned lazy arrays. Output graphs and constants survive dropping the
+function. Shape/dtype mismatches and failed applications leave it usable.
+`ImportError` distinguishes unsupported primitives, unsupported graph/primitive
+states, native diagnostics, and Rust array-handle errors. Raw mlx-c import
+remains available through the unsafe bindings and retains its broader native
+contract.
+
+The checked boundary is deliberately a supported subset, not full MLX import
+coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
+in the pinned factory (aliases share their type's row). Its 84 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 32
+reject at the primitive name **before state deserialization or construction**.
+Unknown names also reject. The source adaptation unit test requires an exact
+match between the pinned factory and this policy. Adding a registry type cannot
+silently grant it checked-import support.
+
+The additional validators cover unary math and complex projections, Select,
+bitwise operations, normalized matrix/AddMM inputs and batches, sort/partition/
+arg-reduction axes, Scan enums and Boolean accumulation, Softmax, SearchSorted,
+Full, Squeeze, ExpandDims, Flatten and Unflatten. They check arity, normalized
+state, input shapes/dtypes and every output shape/dtype before native array
+construction. Broadcast retains its additional shape-dependency inputs used
+by dynamic tracing. Concatenate sums and flattened sizes use checked wide
+arithmetic. Equal's NaNEqual alias follows the same
+comparison contract. The generated factory also fixes upstream's misspelled
+`CumLogAddExp` export alias.
+
+Checked import additionally:
+
+- accepts shape-specialized graphs only; shapeless import returns
+  `UnsupportedState`, without changing raw shapeless behavior;
+- copies **all** constants during import, validates Boolean payload bytes, and
+  retains no file-backed lazy constant loads;
+- validates computed gather/scatter indices in tape order on every application,
+  freezes their checked values, and rechecks primitive metadata before graph
+  reconstruction; a failed range check prevents that indexed consumer from
+  being constructed;
+- rejects integral DivMod/Remainder/FloorDivide until their zero-divisor and
+  signed-overflow value proofs exist;
+- restricts dimension products (including products of nonzero dimensions in
+  empty shapes) to `ShapeElem::max` because native evaluators use signed
+  32-bit indexing/counts; larger shapes return `UnsupportedState`;
+- rejects a zero-length CPU Softmax axis before the native kernel's division by
+  zero, while retaining Metal's explicit empty-output support.
+
+Index validation can synchronize and inspect a CPU copy of the index subgraph,
+including for Metal consumers. Numerical graph operations keep their serialized
+backend. Applying indexed imports during tracing may fail when actual index
+values cannot be evaluated; no placeholder proof or fallback is supplied.
+This boundary is not a file/resource quota, a sandbox, a performance claim, or
+qualification of arbitrary native primitives. Caller admission controls still
+own resource budgets.
+
+Remaining checked-import implementations are explicit: Arange/RandomBits;
+Depends/NumberOfElements/Pad/View; DynamicSlice/DynamicSliceUpdate/SliceUpdate/
+MaskedScatter; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
+RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
+CustomKernel. These need their own state, shape, dtype, value, backend and
+transformation contracts before being admitted. View also needs Boolean
+representation proofs; CustomKernel must not gain implicit authorization to
+compile file-supplied code.
+
+### Reproduce import validation
+
+Generate the malformed corpus with `scripts/mlx_import_corpus.py --input
+<independent-two-node-Add-export> --output <new-external-dir>`. Optional
+`--additional-valid` exports add every truncation and a recovery case.
+`manifest.tsv` covers raw import; `checked-manifest.tsv` adds CPU/Metal policy
+rejections and checked-only value cases. Unsupported-policy fixtures omit state
+intentionally to prove rejection occurs before its parser.
+
+Generate independent execution fixtures with
+`scripts/mlx_import_elementwise_reference.py --output <new-external-dir>` using
+the MLX 0.32.5 reference environment. The provenance records the upstream
+logcumsumexp export workaround: change the Scan enum in an independent CumSum
+export and compare its imported evaluation with Python's logcumsumexp result.
+All reference comparisons remain exact; no tolerance is widened.
+
+Run `native_import_validation` and `native_checked_import` explicitly with
+`--ignored --test-threads=1`, setting `ALLOY_MLX_IMPORT_CORPUS`,
+`ALLOY_MLX_IMPORT_ELEMENTWISE`, `ALLOY_MLX_IMPORT_RUNTIME`, and new external
+`ALLOY_MLX_IMPORT_MUTATION_OUTPUT` / `ALLOY_MLX_CHECKED_MUTATION_OUTPUT`
+directories. The default `all` group exercises the full execution matrix.
+Family-only fixture generation remains available for slice, broadcast,
+reduction, indexed, layout and runtime investigations.
 
 Generators reject unrecognized attention signatures, default-handler bodies and
 exception-forwarding forms. CMake substitutes the generated source files and

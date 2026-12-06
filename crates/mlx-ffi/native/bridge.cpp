@@ -5,6 +5,11 @@
 #include "mlx/fast.h"
 #include "mlx/distributed/distributed.h"
 #include "mlx/transforms.h"
+#include "mlx/export.h"
+
+namespace mlx::core {
+ImportedFunction alloy_import_checked_function(const std::string& file);
+}
 
 namespace {
 thread_local std::string last_error;
@@ -17,6 +22,21 @@ void alloy_mlx_record_error(const char* message) {
 
 extern "C" const char* mlx_alloy_last_error(void) {
   return last_error.c_str();
+}
+
+extern "C" int mlx_alloy_import_function(mlx_imported_function* result, const char* file) {
+  last_error.clear();
+  try {
+    if (!result || !file) throw std::invalid_argument("checked import requires output and path");
+    *result = mlx_imported_function_new_(mlx::core::alloy_import_checked_function(file));
+    return 0;
+  } catch (const std::exception& error) {
+    last_error = error.what();
+    return 1;
+  } catch (...) {
+    last_error = "unknown native checked import exception";
+    return 1;
+  }
 }
 
 extern "C" int mlx_alloy_vmap(mlx_closure* result, mlx_closure function,

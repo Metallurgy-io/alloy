@@ -12,7 +12,10 @@ fn replace(source: &mut String, old: &str, new: &str, count: usize) -> io::Resul
     if source.matches(old).count() != count {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "unsupported native import source: review pinned serialization validation",
+            format!(
+                "unsupported native import source: expected {count} matches, found {} for {old:?}",
+                source.matches(old).count()
+            ),
         ));
     }
     *source = source.replace(old, new);
@@ -31,6 +34,8 @@ fn adapt(input: &str) -> io::Result<String> {
         &mut source,
         "template <typename T>\nT deserialize(Reader& is) {",
         r#"
+thread_local bool alloy_import_checked = false;
+
 // Check file-backed counts before allocation or seeking past constant payloads.
 uint64_t alloy_import_remaining(Reader& is) {
   auto position = is.tell();
@@ -45,15 +50,23 @@ uint64_t alloy_import_remaining(Reader& is) {
 
 void alloy_import_shape(const Shape& shape, Dtype dtype) {
   size_t elements = 1;
+  __int128 stride_product = 1;
   for (auto dimension : shape) {
     if (dimension < 0 || (dimension && elements > std::numeric_limits<size_t>::max() / static_cast<size_t>(dimension))) {
       throw std::runtime_error("[import_function] Invalid or overflowing shape.");
     }
     elements *= static_cast<size_t>(dimension);
+    if (alloy_import_checked) {
+      stride_product = std::min<__int128>(
+          stride_product * std::max(ShapeElem{1}, dimension),
+          static_cast<__int128>(std::numeric_limits<ShapeElem>::max()) + 1);
+    }
   }
   if (elements > std::numeric_limits<size_t>::max() / dtype.size()) {
     throw std::runtime_error("[import_function] Overflowing array byte size.");
   }
+  if (alloy_import_checked && stride_product > std::numeric_limits<ShapeElem>::max())
+    throw std::runtime_error("[checked_import] unsupported state: array exceeds checked native index capacity");
 }
 
 // The public op constructors cast and broadcast these stateless primitives
@@ -66,7 +79,7 @@ void alloy_import_elementwise(Primitive& primitive, const std::vector<array>& in
       "Add", "Subtract", "Multiply", "Divide", "Remainder", "Power",
       "Maximum", "Minimum", "LogAddExp", "DivMod"};
   static const std::unordered_set<std::string> comparison = {
-      "Equal", "NotEqual", "Greater", "GreaterEqual", "Less", "LessEqual"};
+      "Equal", "NaNEqual", "NotEqual", "Greater", "GreaterEqual", "Less", "LessEqual"};
   static const std::unordered_set<std::string> logical = {"LogicalAnd", "LogicalOr"};
   static const std::unordered_set<std::string> unary = {
       "Negative", "Sign", "Square", "Copy", "StopGradient", "Conjugate"};
@@ -257,10 +270,16 @@ void alloy_import_scan_indices(const array& value, AlloyIndexRanges& ranges) {
 }
 
 void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRanges& ranges) {
-  if (!issubdtype(value.dtype(), integer)) return;
+  if (!alloy_import_checked && !issubdtype(value.dtype(), integer)) return;
   // Own the bytes checked at import rather than retain a mutable lazy file load.
   array snapshot(allocator::malloc(value.nbytes()), value.shape(), value.dtype());
   if (value.nbytes()) reader.read(snapshot.data<char>(), value.nbytes());
+  if (value.dtype() == bool_) {
+    for (size_t i = 0; i < snapshot.nbytes(); ++i) {
+      if (snapshot.data<uint8_t>()[i] > 1)
+        throw std::runtime_error("[checked_import] Invalid Boolean constant payload.");
+    }
+  }
   value = std::move(snapshot);
   alloy_import_scan_indices(value, ranges);
 }
@@ -481,7 +500,15 @@ void alloy_import_layout(Primitive& primitive, const std::vector<array>& inputs,
           }
         }
       }
-      expected = primitive.output_shapes(inputs);
+      auto shape = input.shape();
+      int64_t total = 0;
+      for (const auto& other : inputs) {
+        total += other.shape(axis);
+        if (total > std::numeric_limits<ShapeElem>::max())
+          throw std::runtime_error("[import_function] Overflowing concatenate dimension.");
+      }
+      shape[axis] = static_cast<ShapeElem>(total);
+      expected.push_back(std::move(shape));
     } else {
       auto cuts = split->state().first;
       if (cuts.empty() || cuts.front() <= 0 || cuts.back() >= input.shape(axis) ||
@@ -653,6 +680,8 @@ T deserialize(Reader& is) {"#,
           alloy_import_broadcast_reduce_slice(*prim, inputs, {shape}, {type});
           alloy_import_indexed(*prim, inputs, {shape}, {type}, index_ranges);
           alloy_import_layout(*prim, inputs, {shape}, {type});
+          alloy_import_additional(*prim, inputs, {shape}, {type});
+          alloy_import_checked_values(*prim, inputs);
           tape.emplace_back(
               std::move(shape), type, std::move(prim), std::move(inputs));"#,
         1,
@@ -715,6 +744,8 @@ T deserialize(Reader& is) {"#,
           alloy_import_broadcast_reduce_slice(*prim, inputs, shapes, types);
           alloy_import_indexed(*prim, inputs, shapes, types, index_ranges);
           alloy_import_layout(*prim, inputs, shapes, types);
+          alloy_import_additional(*prim, inputs, shapes, types);
+          alloy_import_checked_values(*prim, inputs);
           auto arrays = array::make_arrays("#,
         1,
     )?;
@@ -743,6 +774,78 @@ T deserialize(Reader& is) {"#,
     }
     ftable->insert(
         std::move(kwarg_keys),"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "template <typename T>\nT deserialize(Reader& is) {",
+        &format!(
+            "{}\ntemplate <typename T>\nT deserialize(Reader& is) {{",
+            include_str!("import_policy.inc")
+        ),
+        1,
+    )?;
+    // Pinned export.cpp misspells this alias, while Scan::name uses AddExp.
+    replace(&mut source, "\"CumLogaddexp\"", "\"CumLogAddExp\"", 1)?;
+    let supported: Vec<_> = include_str!("import_policy.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(_, policy)| *policy != "reject")
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect();
+    replace(
+        &mut source,
+        "// ALLOY_CHECKED_PRIMITIVES",
+        &supported.join(",\n    "),
+        1,
+    )?;
+    replace(
+        &mut source,
+        "    auto name = deserialize<std::string>(is);",
+        "    auto name = deserialize<std::string>(is);\n    alloy_import_require_supported(name);",
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  bool shapeless;",
+        "  bool checked_import = alloy_import_checked;\n  bool shapeless;",
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  ftable->shapeless = deserialize<bool>(is);",
+        r#"  ftable->shapeless = deserialize<bool>(is);
+  if (ftable->checked_import && ftable->shapeless) {
+    throw std::runtime_error("[checked_import] unsupported state: shapeless graph");
+  }"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  auto inputs = args;\n  for (auto& [_, v] : sorted_kwargs) {",
+        r#"  struct CheckedScope {
+    bool previous = alloy_import_checked;
+    explicit CheckedScope(bool checked) { alloy_import_checked = checked; }
+    ~CheckedScope() { alloy_import_checked = previous; }
+  } checked_scope(ftable->checked_import);
+  auto inputs = args;
+  for (auto& [_, v] : sorted_kwargs) {"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "ImportedFunction import_function(const std::string& file) {",
+        r#"ImportedFunction alloy_import_checked_function(const std::string& file) {
+  struct CheckedScope {
+    bool previous = alloy_import_checked;
+    CheckedScope() { alloy_import_checked = true; }
+    ~CheckedScope() { alloy_import_checked = previous; }
+  } checked_scope;
+  return import_function(file);
+}
+
+ImportedFunction import_function(const std::string& file) {"#,
         1,
     )?;
     let compile = include_str!("../../../vendor/mlx/mlx/compile.cpp");
@@ -779,7 +882,9 @@ T deserialize(Reader& is) {"#,
     replace(
         &mut reconstruction,
         "      if (a.siblings().empty()) {",
-        r#"      alloy_import_runtime_indices(a.primitive(), real_inputs, index_ranges);
+        r#"      if (alloy_import_checked && shapeless)
+        throw std::runtime_error("[checked_import] unsupported state: shapeless graph");
+      alloy_import_runtime_indices(a.primitive(), real_inputs, index_ranges);
       auto checked_outputs = a.outputs();
       std::vector<Shape> checked_shapes;
       std::vector<Dtype> checked_types;
@@ -788,6 +893,12 @@ T deserialize(Reader& is) {"#,
         checked_types.push_back(output.dtype());
       }
       if (shapeless) checked_shapes = a.primitive().output_shapes(real_inputs);
+      alloy_import_elementwise(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_stateful(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_broadcast_reduce_slice(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_layout(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_additional(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_checked_values(a.primitive(), real_inputs);
       alloy_import_indexed(a.primitive(), real_inputs, checked_shapes, checked_types, index_ranges);
       if (a.siblings().empty()) {"#,
         1,
@@ -812,6 +923,55 @@ T deserialize(Reader& is) {"#,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn checked_policy_accounts_for_every_pinned_primitive() {
+        use std::collections::BTreeSet;
+        let source = include_str!("../../../vendor/mlx/mlx/export.cpp");
+        let registry = source
+            .split("struct PrimitiveFactory {")
+            .nth(1)
+            .unwrap()
+            .split("  std::unordered_map<std::string, std::string> name_remap;")
+            .next()
+            .unwrap();
+        let names: BTreeSet<_> = registry
+            .split("SERIALIZE_PRIMITIVE(")
+            .skip(1)
+            .map(|entry| {
+                entry
+                    .trim_start()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .next()
+                    .unwrap()
+            })
+            .collect();
+        let mut accounted = BTreeSet::new();
+        let mut supported = 0;
+        for line in include_str!("import_policy.tsv")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+        {
+            let (name, policy) = line.split_once('\t').unwrap();
+            assert!(accounted.insert(name), "duplicate policy for {name}");
+            assert!(["existing", "additional", "reject"].contains(&policy));
+            if policy != "reject" {
+                supported += 1;
+            }
+        }
+        assert_eq!(names, accounted);
+        assert_eq!(supported, 84);
+        let generated = adapt(source).unwrap();
+        assert!(
+            generated
+                .find("alloy_import_require_supported(name);")
+                .unwrap()
+                < generated
+                    .find("return it->second.deserialize(is, stream);")
+                    .unwrap()
+        );
+        assert!(generated.contains("\"CumLogAddExp\""));
+    }
+
     #[test]
     fn pinned_import_validation_rejects_source_drift() {
         let source = include_str!("../../../vendor/mlx/mlx/export.cpp");

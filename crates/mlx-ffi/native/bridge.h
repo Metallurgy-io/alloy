@@ -3,6 +3,7 @@
 #include "mlx/c/array.h"
 #include "mlx/c/closure.h"
 #include "mlx/c/stream.h"
+#include "mlx/c/export.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,6 +13,10 @@ extern "C" {
  * Borrowed until the next recorded error or supplemental operation on this
  * thread. Explicit raw mlx-c error-handler overrides retain their behavior. */
 const char* mlx_alloy_last_error(void);
+
+/* Shape-specialized import with fail-closed primitive validation. No custom
+ * kernel state is deserialized. Returns an owned handle only on success. */
+int mlx_alloy_import_function(mlx_imported_function* result, const char* file);
 
 /* Status-bearing backend query: false availability is distinct from failure. */
 int mlx_alloy_distributed_is_available(bool* result, const char* backend);

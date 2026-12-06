@@ -177,6 +177,53 @@ def main():
 
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
+        ('shape-squeeze-high','Squeeze',vec('i',[1]),[f4],[f4],'Invalid additional axis'),
+        ('shape-squeeze-nonsingleton','Squeeze',vec('i',[0]),[f4],[([],10)],'Invalid squeeze axes'),
+        ('shape-expand-high','ExpandDims',vec('i',[2]),[f4],[([1,4],10)],'Invalid expand axes'),
+        ('shape-expand-duplicate','ExpandDims',vec('i',[0,0]),[f4],[([1,1,4],10)],'Invalid expand axes'),
+        ('shape-flatten-axis','Flatten',struct.pack('<ii',0,2),[([2,2],10)],[f4],'Invalid additional axis'),
+        ('shape-flatten-order','Flatten',struct.pack('<ii',1,0),[([2,2],10)],[f4],'Invalid flatten axes'),
+        ('shape-flatten-overflow','Flatten',struct.pack('<ii',0,1),[([65536,65536],10)],[f4],'Overflowing flatten dimension'),
+        ('shape-unflatten-empty','Unflatten',struct.pack('<i',0)+vec('i',[]),[f4],[f4],'Empty unflatten shape'),
+        ('shape-unflatten-size','Unflatten',struct.pack('<i',0)+vec('i',[2,3]),[f4],[([2,3],10)],'Invalid unflatten size'),
+        ('math-exp-arity','Exp',b'',[],[f4],'Invalid additional primitive arity'),
+        ('math-exp-integer','Exp',b'',[([4],7)],[f4],'Invalid floating unary dtype'),
+        ('math-exp-output','Exp',b'',[f4],[f2],'Inconsistent additional output metadata'),
+        ('math-real-input','Real',b'',[f4],[f4],'Invalid complex projection dtype'),
+        ('math-log-base','Log',struct.pack('<i',99),[f4],[f4],'Invalid logarithm base'),
+        ('math-logical-dtype','LogicalNot',b'',[f4],[([4],0)],'Invalid logical unary dtype'),
+        ('matrix-arity','Matmul',b'',[f4],[f4],'Invalid additional primitive arity'),
+        ('matrix-rank','Matmul',b'',[f4,f4],[f4],'Invalid matrix input metadata'),
+        ('matrix-k','Matmul',b'',[([2,3],10),([2,2],10)],[([2,2],10)],'Invalid matrix input metadata'),
+        ('matrix-batch','Matmul',b'',[([2,2,2],10),([3,2,2],10)],[([2,2,2],10)],'Invalid matrix batch dimensions'),
+        ('matrix-dtype','Matmul',b'',[([2,2],10),([2,2],7)],[([2,2],10)],'Invalid matrix input metadata'),
+        ('matrix-output','Matmul',b'',[([2,2],10),([2,2],10)],[([2,3],10)],'Inconsistent additional output metadata'),
+        ('matrix-addmm-accumulator','AddMM',struct.pack('<ff',1,1),[([2,2],10),([2,2],10),f4],[([2,2],10)],'Invalid addmm accumulator metadata'),
+        ('axis-sort-scalar','Sort',struct.pack('<i',0),[([],10)],[([],10)],'Invalid additional axis'),
+        ('axis-sort-high','Sort',struct.pack('<i',1),[f4],[f4],'Invalid additional axis'),
+        ('axis-sort-output','Sort',struct.pack('<i',0),[f4],[f2],'Inconsistent additional output metadata'),
+        ('axis-argsort-dtype','ArgSort',struct.pack('<i',0),[f4],[f4],'Inconsistent additional output metadata'),
+        ('axis-partition-kth','Partition',struct.pack('<ii',4,0),[f4],[f4],'Invalid partition kth'),
+        ('axis-argpartition-axis','ArgPartition',struct.pack('<ii',0,-1),[f4],[([4],3)],'Invalid additional axis'),
+        ('axis-argreduce-kind','ArgReduce',struct.pack('<ii',99,0),[f4],[([1],3)],'Invalid arg reduction state'),
+        ('axis-argreduce-empty','ArgReduce',struct.pack('<ii',0,0),[([0],10)],[([1],3)],'Invalid arg reduction state'),
+        ('axis-argreduce-output','ArgReduce',struct.pack('<ii',0,0),[f4],[([2],3)],'Inconsistent additional output metadata'),
+        ('axis-scan-kind','Scan',struct.pack('<iiBB',99,0,0,1),[f4],[f4],'Invalid scan kind'),
+        ('axis-scan-axis','Scan',struct.pack('<iiBB',2,1,0,1),[f4],[f4],'Invalid additional axis'),
+        ('axis-scan-log-integer','Scan',struct.pack('<iiBB',4,0,0,1),[([4],7)],[([4],7)],'Invalid logarithmic scan dtype'),
+        ('axis-scan-bool-output','Scan',struct.pack('<iiBB',2,0,0,1),[([4],0)],[([4],0)],'Inconsistent additional output metadata'),
+        ('axis-softmax-scalar','Softmax',b'\0',[([],10)],[([],10)],'Invalid softmax input metadata'),
+        ('axis-softmax-integer','Softmax',b'\0',[([4],7)],[([4],7)],'Invalid softmax input metadata'),
+        ('axis-searchsorted-rank','SearchSorted',b'\0',[([2,2],10),f4],[([4],3)],'Invalid searchsorted input metadata'),
+        ('axis-searchsorted-dtype','SearchSorted',b'\0',[f4,([4],7)],[([4],3)],'Invalid searchsorted input metadata'),
+        ('full-shape','Full',b'',[f4],[f2],'Inconsistent additional output metadata'),
+        ('valid-broadcast-dependencies','Broadcast',vec('i',[4]),[f4,f4],[f4],'OK'),
+        ('layout-concat-overflow','Concatenate',struct.pack('<i',0),[([2**31-1],10),([1],10)],[f4],'Overflowing concatenate dimension'),
+        ('select-arity','Select',b'',[f4,f4],[f4],'Invalid select arity'),
+        ('select-condition','Select',b'',[f4,f4,f4],[f4],'Invalid select input metadata'),
+        ('select-broadcast','Select',b'',[([1],0),f4,f4],[f4],'Invalid select input metadata'),
+        ('select-branch-dtype','Select',b'',[([4],0),f4,([4],7)],[f4],'Invalid select input metadata'),
+        ('select-output','Select',b'',[([4],0),f4,f4],[f2],'Inconsistent select output metadata'),
         ('indexed-gather-arity','Gather',vec('i',[0])+vec('i',[1]),[f4],[f4],'Invalid indexed primitive arity'),
         ('indexed-gather-axis-negative','Gather',vec('i',[-1])+vec('i',[1]),[f4,i2],[f4],'Invalid indexed axis'),
         ('indexed-gather-axis-high','Gather',vec('i',[1])+vec('i',[1]),[f4,i2],[f4],'Invalid indexed axis'),
@@ -235,6 +282,30 @@ def main():
         ('indexed-scatter-axis-constant-bounds','ScatterAxis',struct.pack('<ii',1,0),[f4,([1],7,struct.pack('<i',-5)),([1],10)]),
     ]:
         graph(name,primitive,state,ins,[f4],'Constant index outside source slice bounds')
+    graph('axis-softmax-empty','Softmax',b'\0',[([0],10)],[([0],10)],'Empty CPU softmax axis')
+    # Metal explicitly supports empty softmax; the CPU evaluator divides by zero.
+    manifest[-1]['expected'] = 'OK'
+    # Checked-only policy fixtures deliberately omit primitive state: rejection
+    # must happen at the name, before any constructor/state parser can run.
+    checked_rows = []
+    policy = root/'crates/mlx-ffi/native/import_policy.tsv'
+    for line in policy.read_text().splitlines():
+        if line.startswith('#'): continue
+        primitive, status = line.split('\t')
+        if status != 'reject': continue
+        start = len(manifest)
+        graph('checked-reject-'+primitive,primitive,b'',[f4],[f4],
+              '[checked_import] unsupported primitive: '+primitive)
+        checked_rows.extend(manifest[start:])
+        del manifest[start:]
+    for name,primitive,state,ins,outs,error in [
+        ('checked-bool-payload','Select',b'',[([4],0,b'\0\1\2\0'),f4,f4],[f4],'Invalid Boolean constant payload'),
+        ('checked-integer-divmod','DivMod',b'',[([4],7),([4],7)],[([4],7),([4],7)],'[checked_import] unsupported state: integral division or remainder'),
+    ]:
+        start = len(manifest)
+        graph(name,primitive,state,ins,outs,error)
+        checked_rows.extend(manifest[start:]); del manifest[start:]
+    (args.output/'checked-manifest.tsv').write_text(''.join(row['name']+'\t'+row['expected']+'\n' for row in checked_rows))
     save('graph-trailing-data',data+b'\0','Trailing serialized data')
     version=bytearray(data); version[fields['version_length']+8:fields['version_length']+14]=b'0.32.4'
     save('graph-version',version,'Unsupported serialized MLX version')
@@ -264,8 +335,8 @@ def main():
             save(f'additional-{index}-truncated-{length}', contents[:length], 'ERROR')
         save(f'valid-additional-{index}', contents, 'OK')
     (args.output/'manifest.tsv').write_text(''.join(row['name']+'\t'+row['expected']+'\n' for row in manifest))
-    (args.output/'manifest.json').write_text(json.dumps({'input_sha256':hashlib.sha256(data).hexdigest(),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'cases':manifest},indent=2)+'\n')
-    print(json.dumps({'cases':len(manifest),'output':str(args.output)}))
+    (args.output/'manifest.json').write_text(json.dumps({'input_sha256':hashlib.sha256(data).hexdigest(),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'cases':manifest,'checked_cases':checked_rows,'policy_sha256':hashlib.sha256(policy.read_bytes()).hexdigest()},indent=2)+'\n')
+    print(json.dumps({'cases':len(manifest),'checked_cases':len(checked_rows),'output':str(args.output)}))
 
 
 if __name__ == '__main__':

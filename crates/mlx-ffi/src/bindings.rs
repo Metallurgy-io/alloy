@@ -5507,6 +5507,12 @@ unsafe extern "C" {
     pub fn mlx_alloy_last_error() -> *const ::std::os::raw::c_char;
 }
 unsafe extern "C" {
+    pub fn mlx_alloy_import_function(
+        result: *mut mlx_imported_function,
+        file: *const ::std::os::raw::c_char,
+    ) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
     pub fn mlx_alloy_distributed_is_available(
         result: *mut bool,
         backend: *const ::std::os::raw::c_char,

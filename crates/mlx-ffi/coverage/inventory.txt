@@ -16,6 +16,7 @@ fn	mlx_all_axes	ops.h	declared
 fn	mlx_all_axis	ops.h	declared
 fn	mlx_allclose	ops.h	declared
 fn	mlx_alloy_distributed_is_available	alloy/bridge.h	declared
+fn	mlx_alloy_import_function	alloy/bridge.h	declared
 fn	mlx_alloy_last_error	alloy/bridge.h	declared
 fn	mlx_alloy_vmap	alloy/bridge.h	declared
 fn	mlx_any	ops.h	declared

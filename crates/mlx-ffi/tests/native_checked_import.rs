@@ -1,0 +1,325 @@
+//! Exercise the safe public entry point with independent CPU and Metal graphs.
+use mlx_ffi::{
+    Array, DType, Device, DeviceType, Stream, ops,
+    serialization::{self, ImportError},
+};
+use std::{
+    ffi::CString,
+    path::{Path, PathBuf},
+};
+
+fn filename(path: &Path) -> CString {
+    CString::new(path.as_os_str().as_encoded_bytes()).unwrap()
+}
+fn fixture_root() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("ALLOY_MLX_IMPORT_ELEMENTWISE").expect("independent fixture directory"),
+    )
+}
+
+#[test]
+#[ignore = "requires ALLOY_MLX_IMPORT_ELEMENTWISE independent CPU/Metal fixtures"]
+fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
+    let root = fixture_root();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    let manifest = std::fs::read_to_string(root.join("outputs.tsv")).unwrap();
+    let mut passed = 0;
+    let mut shapeless = 0;
+    for line in manifest.lines() {
+        let (name, encoded) = line.split_once('\t').unwrap();
+        let result = serialization::import_function(&filename(&root.join(name)));
+        if name.contains("BroadcastDynamic") || name.contains("BroadcastAxes") {
+            assert!(
+                matches!(result, Err(ImportError::UnsupportedState(_))),
+                "{name}"
+            );
+            shapeless += 1;
+            continue;
+        }
+        let function = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+        let wrong = Array::from_f32_slice(&[1., 2.], &[2]).unwrap();
+        assert!(
+            function.apply(&[wrong]).is_err(),
+            "{name}: signature accepted"
+        );
+        let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+        let outputs = function
+            .apply(&[input])
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        drop(function);
+        let expected: Vec<_> = encoded.split(';').collect();
+        assert_eq!(outputs.len(), expected.len(), "{name}");
+        for (output, expected) in outputs.iter().zip(expected) {
+            let parts: Vec<_> = expected.split(':').collect();
+            let dtype = match parts[0] {
+                "float32" => DType::Float32,
+                "float16" => DType::Float16,
+                "bfloat16" => DType::BFloat16,
+                "int32" => DType::Int32,
+                "uint32" => DType::Uint32,
+                "bool" | "bool_" => DType::Bool,
+                dtype => panic!("unexpected reference dtype {dtype}"),
+            };
+            assert_eq!(output.dtype(), dtype, "{name}");
+            let shape: Vec<usize> = if parts[1] == "-" {
+                vec![]
+            } else {
+                parts[1].split(',').map(|x| x.parse().unwrap()).collect()
+            };
+            assert_eq!(output.shape(), shape, "{name}");
+            let values: Vec<f32> = if parts[2] == "-" {
+                vec![]
+            } else {
+                parts[2].split(',').map(|x| x.parse().unwrap()).collect()
+            };
+            let actual = ops::to_vec_f32(
+                &ops::astype(output, DType::Float32, &readback).unwrap(),
+                &readback,
+            )
+            .unwrap();
+            assert_eq!(actual.len(), values.len(), "{name}");
+            for (a, b) in actual.iter().zip(values) {
+                assert_eq!(a.to_bits(), b.to_bits(), "{name}");
+            }
+        }
+        passed += 1;
+    }
+    assert_eq!(passed, 300);
+    assert_eq!(shapeless, 4);
+}
+
+#[test]
+#[ignore = "requires ALLOY_MLX_IMPORT_CORPUS external malformed and policy corpus"]
+fn checked_public_import_rejects_malformed_metadata_and_every_unaudited_primitive() {
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_CORPUS").unwrap());
+    let mut checked = 0;
+    let mut rejected = std::collections::BTreeSet::new();
+    let mut rejected_calls = 0;
+    for manifest in ["manifest.tsv", "checked-manifest.tsv"] {
+        for line in std::fs::read_to_string(root.join(manifest))
+            .unwrap()
+            .lines()
+        {
+            let (name, expected) = line.split_once('\t').unwrap();
+            let result =
+                serialization::import_function(&filename(&root.join(format!("{name}.mlxfn"))));
+            if expected == "OK" {
+                let function = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+                if name == "axis-softmax-empty-metal" {
+                    let input = Array::from_f32_slice(&[], &[0]).unwrap();
+                    let outputs = function.apply(&[input]).unwrap();
+                    assert_eq!(outputs.len(), 1);
+                    assert_eq!(outputs[0].shape(), [0]);
+                    outputs[0].eval().unwrap();
+                }
+            } else {
+                let error = match result {
+                    Ok(_) => panic!("accepted {name}"),
+                    Err(e) => e,
+                };
+                if let Some(primitive) =
+                    expected.strip_prefix("[checked_import] unsupported primitive: ")
+                {
+                    rejected.insert(primitive.to_owned());
+                    rejected_calls += 1;
+                    assert_eq!(
+                        error,
+                        ImportError::UnsupportedPrimitive(primitive.to_owned()),
+                        "{name}"
+                    );
+                } else if let Some(state) =
+                    expected.strip_prefix("[checked_import] unsupported state: ")
+                {
+                    assert_eq!(
+                        error,
+                        ImportError::UnsupportedState(state.to_owned()),
+                        "{name}"
+                    );
+                } else if name.starts_with("layout-strided-density")
+                    || name.starts_with("shape-flatten-overflow")
+                {
+                    assert_eq!(
+                        error,
+                        ImportError::UnsupportedState(
+                            "array exceeds checked native index capacity".into()
+                        ),
+                        "{name}"
+                    );
+                } else if expected != "ERROR" {
+                    assert!(
+                        error.to_string().contains(expected),
+                        "{name}: {error}; expected {expected}"
+                    );
+                }
+            }
+            checked += 1;
+        }
+    }
+    assert!(
+        checked > 500,
+        "incomplete malformed/policy corpus: {checked}"
+    );
+    let expected_rejected: std::collections::BTreeSet<_> =
+        include_str!("../native/import_policy.tsv")
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .filter(|(_, policy)| *policy == "reject")
+            .map(|(name, _)| name.to_owned())
+            .collect();
+    assert_eq!(rejected, expected_rejected);
+    assert_eq!(rejected_calls, 2 * expected_rejected.len());
+    // Constructor errors restore the checked-mode scope and allow recovery.
+    let function = serialization::import_function(&filename(&root.join("valid.mlxfn"))).unwrap();
+    let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+    assert_eq!(function.apply(&[input]).unwrap().len(), 1);
+}
+
+#[test]
+#[ignore = "requires independent fixtures and new ALLOY_MLX_CHECKED_MUTATION_OUTPUT directory"]
+fn checked_import_owns_all_constant_payloads_after_file_mutation_and_drop() {
+    let source = fixture_root();
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_CHECKED_MUTATION_OUTPUT").unwrap());
+    std::fs::create_dir(&root).unwrap();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        for (name, expected) in [
+            ("Add", vec![3., 4., 5., 6.]),
+            ("LogicalAnd", vec![1., 0., 1., 0.]),
+            ("GatherTake", vec![4., 1., 2.]),
+        ] {
+            let path = root.join(format!("{backend}-{name}.mlxfn"));
+            std::fs::copy(source.join(path.file_name().unwrap()), &path).unwrap();
+            let function = serialization::import_function(&filename(&path)).unwrap();
+            let bytes = std::fs::metadata(&path).unwrap().len() as usize;
+            std::fs::write(&path, vec![0xff; bytes]).unwrap();
+            let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+            let outputs = function.apply(&[input]).unwrap();
+            drop(function);
+            std::fs::remove_file(&path).unwrap();
+            let output = ops::astype(&outputs[0], DType::Float32, &readback).unwrap();
+            assert_eq!(
+                ops::to_vec_f32(&output, &readback).unwrap(),
+                expected,
+                "{backend}-{name}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires ALLOY_MLX_IMPORT_ELEMENTWISE runtime-index fixtures"]
+fn checked_import_validates_computed_indices_on_each_application() {
+    let root = fixture_root();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        for name in [
+            "RuntimeGather",
+            "RuntimeGatherI64",
+            "RuntimeGatherU64",
+            "RuntimeGatherNegative",
+            "RuntimeGatherAxis",
+            "RuntimeScatter",
+            "RuntimeScatterAxis",
+            "RuntimeNested",
+        ] {
+            let function = serialization::import_function(&filename(
+                &root.join(format!("{backend}-{name}.mlxfn")),
+            ))
+            .unwrap();
+            let bad = if name == "RuntimeGatherNegative" {
+                [0., 2., 3., 4.]
+            } else {
+                [1., 2., 3., 5.]
+            };
+            let input = Array::from_f32_slice(&bad, &[4]).unwrap();
+            let error = match function.apply(&[input]) {
+                Ok(_) => panic!("accepted {backend}-{name}"),
+                Err(e) => e,
+            };
+            assert!(
+                error
+                    .to_string()
+                    .contains("index outside source slice bounds"),
+                "{backend}-{name}: {error}"
+            );
+            let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+            let outputs = function.apply(&[input]).unwrap();
+            let expected = match name {
+                "RuntimeScatter" => vec![2., 3., 4., 5.],
+                "RuntimeScatterAxis" => vec![1.; 4],
+                _ => vec![1., 2., 3., 4.],
+            };
+            assert_eq!(
+                ops::to_vec_f32(&outputs[0], &readback).unwrap(),
+                expected,
+                "{backend}-{name}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires independent scan reference and external checked mutation output base"]
+fn checked_log_scan_exports_and_imports_with_the_native_alias() {
+    use mlx_ffi::{Closure, bindings as sys};
+    use std::rc::Rc;
+    let mut root = PathBuf::from(std::env::var_os("ALLOY_MLX_CHECKED_MUTATION_OUTPUT").unwrap());
+    root.set_extension("scan-export");
+    std::fs::create_dir(&root).unwrap();
+    let reference = std::fs::read_to_string(fixture_root().join("outputs.tsv")).unwrap();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for (backend, kind) in [("Cpu", DeviceType::Cpu), ("Gpu", DeviceType::Gpu)] {
+        let stream = Rc::new(Stream::new(&Device::new(kind, 0).unwrap()).unwrap());
+        let captured = Rc::clone(&stream);
+        let callback = Closure::wrap_fn(move |inputs| {
+            let mut raw = sys::mlx_array {
+                ctx: std::ptr::null_mut(),
+            };
+            // SAFETY: fixed F32 rank-one input and normalized axis, live output
+            // slot and captured stream. The callback retains this worker's stream.
+            let status = unsafe {
+                sys::mlx_logcumsumexp_axis(
+                    &mut raw,
+                    inputs[0].as_raw(),
+                    0,
+                    false,
+                    true,
+                    captured.as_raw(),
+                )
+            };
+            assert_eq!(status, 0, "{}", mlx_ffi::attention::native_error_message());
+            // SAFETY: status-checked, uniquely owned native array result.
+            vec![unsafe { Array::from_raw(raw) }.unwrap()]
+        })
+        .unwrap();
+        let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+        let path = filename(&root.join(format!("{backend}-LogScan.mlxfn")));
+        serialization::export_function(&path, &callback, &[input]).unwrap();
+        drop(callback);
+        let function = serialization::import_function(&path).unwrap();
+        let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+        let output = function.apply(&[input]).unwrap();
+        drop(function);
+        let actual = ops::to_vec_f32(&output[0], &readback).unwrap();
+        let name = format!("{backend}-CumLogAddExp.mlxfn");
+        let row = reference
+            .lines()
+            .find_map(|line| {
+                let (file, values) = line.split_once('\t').unwrap();
+                (file == name).then_some(values)
+            })
+            .unwrap();
+        let expected: Vec<f32> = row
+            .split(':')
+            .nth(2)
+            .unwrap()
+            .split(',')
+            .map(|s| s.parse().unwrap())
+            .collect();
+        assert_eq!(
+            actual.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            expected.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            "{backend}"
+        );
+    }
+}

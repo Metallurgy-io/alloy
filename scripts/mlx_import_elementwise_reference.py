@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import struct
 from pathlib import Path
 
 
@@ -62,6 +63,50 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'ExpandDims':lambda x:mx.expand_dims(x,(0,2)),
+        'Squeeze':lambda x:mx.squeeze(x.reshape(1,4,1),(0,2)),
+        'Flatten':lambda x:mx.flatten(x.reshape(2,2)),
+        'Unflatten':lambda x:mx.unflatten(x,0,(2,2)),
+        'Abs':lambda x:mx.abs(-x),
+        'Ceil':lambda x:mx.ceil(x/3), 'Floor':lambda x:mx.floor(x/3),
+        'Round':lambda x:mx.round(x/3),
+        'ArcCos':lambda x:mx.arccos(x/5), 'ArcCosh':lambda x:mx.arccosh(x+1),
+        'ArcSin':lambda x:mx.arcsin(x/5), 'ArcSinh':lambda x:mx.arcsinh(x),
+        'ArcTan':lambda x:mx.arctan(x), 'ArcTan2':lambda x:mx.arctan2(x,-x),
+        'ArcTanh':lambda x:mx.arctanh(x/5),
+        'Cos':lambda x:mx.cos(x), 'Cosh':lambda x:mx.cosh(x),
+        'Erf':lambda x:mx.erf(x), 'ErfInv':lambda x:mx.erfinv(x/5),
+        'Exp':lambda x:mx.exp(x), 'Expm1':lambda x:mx.expm1(x),
+        'Log':lambda x:mx.log(x), 'Log2':lambda x:mx.log2(x),
+        'Log10':lambda x:mx.log10(x), 'Log1p':lambda x:mx.log1p(x),
+        'Sigmoid':lambda x:mx.sigmoid(x), 'Sin':lambda x:mx.sin(x),
+        'Sinh':lambda x:mx.sinh(x), 'Sqrt':lambda x:mx.sqrt(x),
+        'Rsqrt':lambda x:mx.rsqrt(x), 'Tan':lambda x:mx.tan(x), 'Tanh':lambda x:mx.tanh(x),
+        'LogicalNot':lambda x:mx.logical_not(x>2),
+        'Real':lambda x:mx.real(x.astype(mx.complex64)*(1+2j)),
+        'Imag':lambda x:mx.imag(x.astype(mx.complex64)*(1+2j)),
+        'NaNEqual':lambda x:mx.array_equal(x,x,equal_nan=True),
+        'FloorDivide':lambda x:mx.floor_divide(x,3),
+        'BitwiseAnd':lambda x:mx.bitwise_and(x.astype(mx.int32),3),
+        'BitwiseOr':lambda x:mx.bitwise_or(x.astype(mx.int32),3),
+        'BitwiseXor':lambda x:mx.bitwise_xor(x.astype(mx.int32),3),
+        'LeftShift':lambda x:mx.left_shift(x.astype(mx.int32),1),
+        'RightShift':lambda x:mx.right_shift(x.astype(mx.int32),1),
+        'Matmul':lambda x:x.reshape(2,2)@x.reshape(2,2).T,
+        'AddMM':lambda x:mx.addmm(x.reshape(2,2),x.reshape(2,2),x.reshape(2,2)),
+        'Sort':lambda x:mx.sort(-x), 'ArgSort':lambda x:mx.argsort(-x),
+        'Partition':lambda x:mx.partition(-x,2), 'ArgPartition':lambda x:mx.argpartition(-x,2),
+        'ArgMin':lambda x:mx.argmin(x), 'ArgMax':lambda x:mx.argmax(x),
+        'CumSum':lambda x:mx.cumsum(x), 'CumProd':lambda x:mx.cumprod(x),
+        'CumMin':lambda x:mx.cummin(x), 'CumMax':lambda x:mx.cummax(x),
+        'CumSumBool':lambda x:mx.cumsum(x>2),
+        'CumSumReverseExclusive':lambda x:mx.cumsum(x,reverse=True,inclusive=False),
+        'CumSumEmpty':lambda x:mx.cumsum(x[:0]),
+        'CumLogAddExp':lambda x:mx.logcumsumexp(x),
+        'Softmax':lambda x:mx.softmax(x),
+        'SearchSorted':lambda x:mx.searchsorted(x,x+0.5),
+        'Full':lambda x:mx.full_like(x,x[0]),
+        'Select':lambda x:mx.where(x>2,x,-x),
         'GatherTake':lambda x:mx.take(x,mx.array([3,0,1],dtype=mx.int32)),
         'GatherNegative':lambda x:mx.take(x,mx.array([-1,-4],dtype=mx.int32)),
         'GatherInt64':lambda x:mx.take(x,mx.array([-1,-4],dtype=mx.int64)),
@@ -115,23 +160,41 @@ def main():
             x = mx.array([1.,2.,3.,4.],dtype=mx.float32)
             for name, function in functions.items():
                 path = args.output / f'{backend}-{name}.mlxfn'
-                mx.export_function(str(path),function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes'})
+                export_function = function
+                if name == 'CumLogAddExp':
+                    # The independent wheel cannot export this alias (upstream
+                    # spells it CumLogaddexp). Export the identical Scan layout,
+                    # change only its enum, then verify using Python import/eval.
+                    export_function = lambda x: mx.cumsum(x)
+                mx.export_function(str(path),export_function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes'})
+                if name == 'CumLogAddExp':
+                    contents = path.read_bytes()
+                    marker = struct.pack('<Q',4)+b'Scan'
+                    assert contents.count(marker) == 1
+                    at = contents.index(marker)+len(marker)
+                    assert struct.unpack_from('<i',contents,at)[0] == 2
+                    path.write_bytes(contents[:at]+struct.pack('<i',4)+contents[at+4:])
                 if name == 'BroadcastAxes' and b'BroadcastAxes' not in path.read_bytes():
                     raise AssertionError('fixture did not retain the intended BroadcastAxes primitive')
                 required={'GatherTake':'Gather','GatherAxis':'GatherAxis','ScatterSet':'Scatter',
                           'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
-                          'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split'}.get(name)
+                          'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split',
+                          'ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
                 if required and required.encode() not in path.read_bytes():
                     raise AssertionError(f'{name} did not retain {required}')
                 ys = mx.import_function(str(path))(x)
                 mx.eval(*ys)
+                if name == 'CumLogAddExp':
+                    oracle = function(x)
+                    mx.eval(oracle)
+                    assert len(ys) == 1 and ys[0].tolist() == oracle.tolist()
                 encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+
                                    (','.join(map(str,y.shape)) or '-')+':'+
                                    (','.join(repr(v) for v in y.astype(mx.float32).reshape(-1).tolist()) or '-') for y in ys)
                 rows.append('\t'.join([path.name,encoded]))
     data = ('\n'.join(rows)+'\n').encode()
     (args.output/'outputs.tsv').write_bytes(data)
-    (args.output/'provenance.json').write_text(json.dumps({'mlx_version':mx.__version__,'cases':len(rows),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'outputs_sha256':hashlib.sha256(data).hexdigest(),'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.glob('*.mlxfn')}},indent=2)+'\n')
+    (args.output/'provenance.json').write_text(json.dumps({'mlx_version':mx.__version__,'scan_alias_workaround':'CumLogAddExp enum patched in independent CumSum export and verified against Python oracle','cases':len(rows),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'outputs_sha256':hashlib.sha256(data).hexdigest(),'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.glob('*.mlxfn')}},indent=2)+'\n')
     print(json.dumps({'cases':len(rows),'output':str(args.output)}))
 
 
