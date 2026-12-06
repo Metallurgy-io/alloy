@@ -4,6 +4,61 @@ use mlx_ffi::{attention::native_error_message, bindings as sys};
 use std::{ffi::CString, path::PathBuf};
 
 #[test]
+#[ignore = "requires independent fixtures and a new ALLOY_MLX_IMPORT_MUTATION_OUTPUT directory"]
+fn imported_constant_indices_survive_file_mutation() {
+    use mlx_ffi::{Array, Device, DeviceType, Stream, VectorArray, ops};
+    struct Imported(sys::mlx_imported_function);
+    impl Drop for Imported {
+        fn drop(&mut self) {
+            // SAFETY: uniquely owned native imported function.
+            unsafe { sys::mlx_imported_function_free(self.0) };
+        }
+    }
+    let source = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_ELEMENTWISE").unwrap());
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_MUTATION_OUTPUT").unwrap());
+    assert!(!root.starts_with(env!("CARGO_MANIFEST_DIR")));
+    std::fs::create_dir(&root).unwrap();
+    let cpu = Device::new(DeviceType::Cpu, 0).unwrap();
+    let stream = Stream::new(&cpu).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        let path = root.join(format!("{backend}-GatherTake.mlxfn"));
+        std::fs::copy(source.join(path.file_name().unwrap()), &path).unwrap();
+        let filename = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: independent trusted fixture with the audited fixed input.
+        let function = Imported(unsafe { sys::mlx_imported_function_new(filename.as_ptr()) });
+        assert!(!function.0.ctx.is_null(), "{}", native_error_message());
+        let size = std::fs::metadata(&path).unwrap().len() as usize;
+        // Mutate only the disposable copy after import, before graph execution.
+        std::fs::write(&path, vec![0xff; size]).unwrap();
+        let arguments =
+            VectorArray::from_arrays(&[Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap()])
+                .unwrap();
+        let mut raw = sys::mlx_vector_array {
+            ctx: std::ptr::null_mut(),
+        };
+        // SAFETY: live owned function, exact input signature and output slot.
+        let status =
+            unsafe { sys::mlx_imported_function_apply(&mut raw, function.0, arguments.as_raw()) };
+        if status != 0 {
+            if !raw.ctx.is_null() {
+                // SAFETY: release uniquely owned partial output on failure.
+                unsafe { sys::mlx_vector_array_free(raw) };
+            }
+            panic!("{backend}: {}", native_error_message());
+        }
+        // SAFETY: status-checked, uniquely owned native output vector.
+        let outputs = unsafe { VectorArray::from_raw(raw) }
+            .unwrap()
+            .to_arrays()
+            .unwrap();
+        drop(function);
+        drop(arguments);
+        assert_eq!(outputs.len(), 1);
+        assert_eq!(ops::to_vec_f32(&outputs[0], &stream).unwrap(), [4., 1., 2.]);
+    }
+}
+
+#[test]
 #[ignore = "requires ALLOY_MLX_IMPORT_ELEMENTWISE independent external graph fixtures"]
 fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
     use mlx_ffi::{Array, DType, Device, DeviceType, Stream, VectorArray, ops};
@@ -111,7 +166,10 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
             "slice" => 12,
             "broadcast" => 10,
             "reduction" => 28,
-            "all" => 112,
+            "indexed" => 30,
+            "layout" => 22,
+            "runtime" => 16,
+            "all" => 180,
             _ => panic!("unknown case group"),
         }
     );
@@ -132,6 +190,8 @@ fn malformed_native_import_metadata_is_rejected_and_valid_import_recovers() {
                 "slice" => name.starts_with("slice-"),
                 "broadcast" => name.starts_with("broadcast-"),
                 "reduction" => name.starts_with("reduce-"),
+                "indexed" => name.starts_with("indexed-"),
+                "layout" => name.starts_with("layout-"),
                 _ => panic!("unknown case group"),
             }
         {
@@ -174,4 +234,85 @@ fn malformed_native_import_metadata_is_rejected_and_valid_import_recovers() {
         count >= if family == "all" { 206 } else { 6 },
         "incomplete corpus: {count}"
     );
+}
+
+#[test]
+#[ignore = "requires ALLOY_MLX_IMPORT_RUNTIME independent runtime-index fixtures"]
+fn runtime_indices_are_checked_before_indexed_execution_and_recover() {
+    use mlx_ffi::{Array, Device, DeviceType, Stream, VectorArray, ops};
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_RUNTIME").unwrap());
+    let cpu = Device::new(DeviceType::Cpu, 0).unwrap();
+    let readback = Stream::new(&cpu).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        for name in [
+            "RuntimeGather",
+            "RuntimeGatherI64",
+            "RuntimeGatherU64",
+            "RuntimeGatherNegative",
+            "RuntimeGatherAxis",
+            "RuntimeScatter",
+            "RuntimeScatterAxis",
+            "RuntimeNested",
+        ] {
+            let path = root.join(format!("{backend}-{name}.mlxfn"));
+            let filename = CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: fixed independently exported fixture; native handle checked below.
+            let function = unsafe { sys::mlx_imported_function_new(filename.as_ptr()) };
+            assert!(!function.ctx.is_null(), "{}", native_error_message());
+            // Check each side of the one-wrap interval, then reuse the same
+            // function successfully after both failures.
+            let (low, high): (&[f32], &[f32]) = if name == "RuntimeGatherNegative" {
+                (&[0., 2., 3., 4.], &[9., 2., 3., 4.])
+            } else {
+                (&[-4., 2., 3., 4.], &[1., 2., 3., 5.])
+            };
+            for (values, valid) in [(low, false), (high, false), (&[1., 2., 3., 4.][..], true)] {
+                let arguments =
+                    VectorArray::from_arrays(&[Array::from_f32_slice(values, &[4]).unwrap()])
+                        .unwrap();
+                let mut raw = sys::mlx_vector_array {
+                    ctx: std::ptr::null_mut(),
+                };
+                // SAFETY: live function, matching input signature, unique output slot.
+                let status = unsafe {
+                    sys::mlx_imported_function_apply(&mut raw, function, arguments.as_raw())
+                };
+                if valid {
+                    assert_eq!(status, 0, "{backend}-{name}: {}", native_error_message());
+                    // SAFETY: successful call transferred an owned output vector.
+                    let outputs = unsafe { VectorArray::from_raw(raw) }
+                        .unwrap()
+                        .to_arrays()
+                        .unwrap();
+                    assert_eq!(outputs.len(), 1);
+                    let expected = match name {
+                        "RuntimeScatter" => vec![2., 3., 4., 5.],
+                        "RuntimeScatterAxis" => vec![1.; 4],
+                        _ => vec![1., 2., 3., 4.],
+                    };
+                    assert_eq!(
+                        ops::to_vec_f32(&outputs[0], &readback).unwrap(),
+                        expected,
+                        "{backend}-{name}"
+                    );
+                } else {
+                    assert_ne!(
+                        status, 0,
+                        "{backend}-{name} accepted invalid computed indices"
+                    );
+                    let error = native_error_message();
+                    if !raw.ctx.is_null() {
+                        // SAFETY: uniquely owned partial output on native error.
+                        unsafe { sys::mlx_vector_array_free(raw) };
+                    }
+                    assert!(
+                        error.contains("index outside source slice bounds"),
+                        "{backend}-{name}: {error}"
+                    );
+                }
+            }
+            // SAFETY: uniquely owned imported function after all applications.
+            unsafe { sys::mlx_imported_function_free(function) };
+        }
+    }
 }

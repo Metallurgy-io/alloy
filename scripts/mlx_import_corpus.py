@@ -148,6 +148,96 @@ def main():
         primitive = b'Reduce'
         state = struct.pack('<iQi',kind,1,0)
         save(name,bytes(empty_input)+stream_data+struct.pack('<Q',len(primitive))+primitive+state+output_data,'Empty min/max reduction axis')
+    def vec(kind, values):
+        return struct.pack('<Q',len(values))+b''.join(struct.pack('<'+kind,v) for v in values)
+
+    def spec(shape, dtype=10, payload=None):
+        sizes={0:1,1:1,2:2,3:4,4:8,5:1,6:2,7:4,8:8,10:4}
+        return vec('i',shape)+struct.pack('<iB',dtype,sizes[dtype])
+
+    def graph(name, primitive, state, inputs, outputs, error):
+        # Fresh minimal tape with typed placeholders. Invalid graphs are only
+        # imported, never evaluated. Independent Python generates valid graphs.
+        ids=list(range(100,100+len(inputs))); out_ids=list(range(200,200+len(outputs)))
+        header=data[:fields['kwargs_count']]+struct.pack('<Q',0)
+        placeholders=[(i,s) for i,s in zip(ids,inputs) if len(s)==2]
+        header+=vec('Q',[i for i,_ in placeholders])+struct.pack('<Q',len(placeholders))+b''.join(spec(*s) for _,s in placeholders)+vec('Q',[200])
+        tape=struct.pack('<Q',len(inputs)+1)
+        for i,s in zip(ids,inputs):
+            tape+=struct.pack('<QBB',i,0,int(len(s)==3))
+            if len(s)==3: tape+=spec(*s)+s[2]
+        prefix=struct.pack('<QB',200,1)+vec('Q',ids)
+        node=prefix+stream_data
+        encoded=primitive.encode(); node+=struct.pack('<Q',len(encoded))+encoded+state
+        if len(outputs)==1: node+=struct.pack('<Q',0)+spec(*outputs[0])
+        else: node+=struct.pack('<Q',len(outputs)-1)+vec('Q',out_ids)+struct.pack('<Q',len(outputs))+b''.join(vec('i',s[0]) for s in outputs)+struct.pack('<Q',len(outputs))+b''.join(spec([],s[1])[-5:] for s in outputs)
+        save(name,header+tape+node,error)
+        metal_node=prefix+struct.pack('<iii',0,1,0)+node[len(prefix)+len(stream_data):]
+        save(name+'-metal',header+tape+metal_node,error)
+
+    f4=([4],10); i2=([2],7); f2=([2],10)
+    for name,primitive,state,ins,outs,error in [
+        ('indexed-gather-arity','Gather',vec('i',[0])+vec('i',[1]),[f4],[f4],'Invalid indexed primitive arity'),
+        ('indexed-gather-axis-negative','Gather',vec('i',[-1])+vec('i',[1]),[f4,i2],[f4],'Invalid indexed axis'),
+        ('indexed-gather-axis-high','Gather',vec('i',[1])+vec('i',[1]),[f4,i2],[f4],'Invalid indexed axis'),
+        ('indexed-gather-duplicate','Gather',vec('i',[0,0])+vec('i',[1,1]),[([2,2],10),i2,i2],[f4],'Duplicate indexed axis'),
+        ('indexed-gather-float-index','Gather',vec('i',[0])+vec('i',[1]),[f4,f2],[f4],'Invalid index dtype'),
+        ('indexed-gather-bool-index','Gather',vec('i',[0])+vec('i',[1]),[f4,([2],0)],[f4],'Invalid index dtype'),
+        ('indexed-gather-index-shape','Gather',vec('i',[0,1])+vec('i',[1,1]),[([2,2],10),i2,([1],3)],[f4],'Inconsistent index metadata'),
+        ('indexed-gather-slice-rank','Gather',vec('i',[0])+vec('i',[]),[f4,i2],[f4],'Invalid gather slice rank'),
+        ('indexed-gather-slice-negative','Gather',vec('i',[0])+vec('i',[-1]),[f4,i2],[f4],'Invalid gather slice size'),
+        ('indexed-gather-slice-high','Gather',vec('i',[0])+vec('i',[5]),[f4,i2],[f4],'Invalid gather slice size'),
+        ('indexed-gather-output','Gather',vec('i',[0])+vec('i',[1]),[f4,i2],[f4],'Inconsistent indexed output metadata'),
+        ('indexed-axis-arity','GatherAxis',struct.pack('<i',0),[f4],[f4],'Invalid indexed primitive arity'),
+        ('indexed-axis-invalid','GatherAxis',struct.pack('<i',1),[f4,i2],[f2],'Invalid indexed axis'),
+        ('indexed-axis-rank','GatherAxis',struct.pack('<i',0),[f4,([1,2],3)],[f4],'Invalid axis index shape'),
+        ('indexed-axis-broadcast','GatherAxis',struct.pack('<i',1),[([2,2],10),([1,2],3)],[f4],'Invalid axis index shape'),
+        ('indexed-axis-empty','GatherAxis',struct.pack('<i',0),[([0],10),i2],[f2],'Empty indexed dimension'),
+        ('indexed-axis-dtype','GatherAxis',struct.pack('<i',0),[f4,f2],[f2],'Invalid index dtype'),
+        ('indexed-scatter-kind','Scatter',struct.pack('<i',99)+vec('i',[0]),[f4,i2,([2,1],10)],[f4],'Invalid scatter reduction'),
+        ('indexed-scatter-update-rank','Scatter',struct.pack('<i',4)+vec('i',[0]),[f4,i2,f2],[f4],'Invalid scatter update metadata'),
+        ('indexed-scatter-update-prefix','Scatter',struct.pack('<i',4)+vec('i',[0]),[f4,i2,([3,1],10)],[f4],'Invalid scatter update metadata'),
+        ('indexed-scatter-update-size','Scatter',struct.pack('<i',4)+vec('i',[0]),[f4,i2,([2,5],10)],[f4],'Invalid scatter update metadata'),
+        ('indexed-scatter-update-dtype','Scatter',struct.pack('<i',4)+vec('i',[0]),[f4,i2,([2,1],3)],[f4],'Invalid scatter update metadata'),
+        ('indexed-scatter-axis-kind','ScatterAxis',struct.pack('<ii',99,0),[f4,i2,f2],[f4],'Invalid scatter reduction'),
+        ('indexed-scatter-axis-update','ScatterAxis',struct.pack('<ii',1,0),[f4,i2,f4],[f4],'Invalid scatter update metadata'),
+        ('layout-strided-rank','AsStrided',vec('i',[4])+vec('q',[])+struct.pack('<Q',0),[f4],[f4],'Invalid strided rank'),
+        ('layout-strided-high','AsStrided',vec('i',[4])+vec('q',[2])+struct.pack('<Q',0),[f4],[f4],'Strided view outside input'),
+        ('layout-strided-low','AsStrided',vec('i',[4])+vec('q',[-1])+struct.pack('<Q',0),[f4],[f4],'Strided view outside input'),
+        ('layout-strided-offset','AsStrided',vec('i',[4])+vec('q',[1])+struct.pack('<Q',2**64-1),[f4],[f4],'Strided view outside input'),
+        ('layout-strided-overflow','AsStrided',vec('i',[4])+vec('q',[2**63-1])+struct.pack('<Q',0),[f4],[f4],'Overflowing strided span'),
+        ('layout-strided-density','AsStrided',vec('i',[2**31-1,2**31-1,3])+vec('q',[1,1,1])+struct.pack('<Q',0),[([4],0)],[([4],0)],'Overflowing strided density'),
+        ('layout-strided-empty-overflow','AsStrided',vec('i',[0])+vec('q',[-2**63])+struct.pack('<Q',0),[f4],[([0],10)],'Overflowing strided span'),
+        ('layout-strided-output','AsStrided',vec('i',[2])+vec('q',[1])+struct.pack('<Q',0),[f4],[f4],'Inconsistent layout output metadata'),
+        ('layout-concat-axis','Concatenate',struct.pack('<i',1),[f4,f4],[f4],'Invalid layout axis'),
+        ('layout-concat-dtype','Concatenate',struct.pack('<i',0),[f4,([4],3)],[f4],'Invalid concatenate input metadata'),
+        ('layout-concat-rank','Concatenate',struct.pack('<i',0),[f4,([2,2],10)],[f4],'Invalid concatenate input metadata'),
+        ('layout-concat-shape','Concatenate',struct.pack('<i',0),[([2,2],10),([2,3],10)],[f4],'Invalid concatenate input metadata'),
+        ('layout-concat-output','Concatenate',struct.pack('<i',0),[f4,f4],[f4],'Inconsistent layout output metadata'),
+        ('layout-split-axis','Split',vec('i',[2])+struct.pack('<i',1),[f4],[f2,f2],'Invalid layout axis'),
+        ('layout-split-order','Split',vec('i',[3,1])+struct.pack('<i',0),[f4],[f2,f2],'Invalid split indices'),
+        ('layout-split-high','Split',vec('i',[5])+struct.pack('<i',0),[f4],[f2,f2],'Invalid split indices'),
+        ('layout-split-output','Split',vec('i',[1])+struct.pack('<i',0),[f4],[f2,f2],'Inconsistent layout output metadata'),
+    ]:
+        graph(name,primitive,state,ins,outs,error)
+    for name,primitive,state,index,outputs,error in [
+        ('indexed-constant-positive','Gather',vec('i',[0])+vec('i',[1]),([2],7,struct.pack('<ii',0,4)),[([2,1],10)],'Constant index outside source slice bounds'),
+        ('indexed-constant-negative','Gather',vec('i',[0])+vec('i',[1]),([2],7,struct.pack('<ii',-5,0)),[([2,1],10)],'Constant index outside source slice bounds'),
+        ('indexed-constant-slice-crossing','Gather',vec('i',[0])+vec('i',[2]),([2],7,struct.pack('<ii',-1,0)),[([2,2],10)],'Constant index outside source slice bounds'),
+        ('indexed-constant-u64','GatherAxis',struct.pack('<i',0),([1],4,struct.pack('<Q',2**64-1)),[([1],10)],'Constant index outside source slice bounds'),
+        ('indexed-constant-i64','GatherAxis',struct.pack('<i',0),([1],8,struct.pack('<q',-2**63)),[([1],10)],'Constant index outside source slice bounds'),
+        ('valid-indexed-constant-negative','Gather',vec('i',[0])+vec('i',[1]),([2],7,struct.pack('<ii',-4,-1)),[([2,1],10)],'OK'),
+        ('valid-indexed-constant-mixed','Gather',vec('i',[0])+vec('i',[1]),([2],7,struct.pack('<ii',-1,0)),[([2,1],10)],'OK'),
+    ]:
+        graph(name,primitive,state,[f4,index],outputs,error)
+    for name,primitive,state,ins in [
+        ('indexed-scatter-constant-bounds','Scatter',struct.pack('<i',4)+vec('i',[0]),[f4,([1],7,struct.pack('<i',4)),([1,1],10)]),
+        ('indexed-scatter-axis-constant-bounds','ScatterAxis',struct.pack('<ii',1,0),[f4,([1],7,struct.pack('<i',-5)),([1],10)]),
+    ]:
+        graph(name,primitive,state,ins,[f4],'Constant index outside source slice bounds')
+    save('graph-trailing-data',data+b'\0','Trailing serialized data')
+    version=bytearray(data); version[fields['version_length']+8:fields['version_length']+14]=b'0.32.4'
+    save('graph-version',version,'Unsupported serialized MLX version')
     mutate('duplicate-tape','node_1_id','Q',input_id,'Duplicate tape identity')
     input_spec = data[fields['input_0_shape_count']:fields['output_ids_count']]
     duplicate_inputs = struct.pack('<QQQ',2,input_id,input_id) + struct.pack('<Q',2) + input_spec*2

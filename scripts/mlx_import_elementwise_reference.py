@@ -10,13 +10,18 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--family',choices=('all','slice','broadcast','reduction'),default='all')
+    parser.add_argument('--family',choices=('all','slice','broadcast','reduction','indexed','layout','runtime'),default='all')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     if args.output.exists() or args.output.resolve().is_relative_to(root):
         parser.error('requires a new external output directory')
     import mlx.core as mx
     assert mx.__version__ == importlib.metadata.version('mlx') == '0.32.5'
+    def scatter_set(x):
+        result = mx.asarray(x,copy=True)
+        result[mx.array([0,2],dtype=mx.int32)] = mx.array([8.,9.])
+        return result
+
     functions = {
         'Add':lambda x:x+2, 'Subtract':lambda x:x-2, 'Multiply':lambda x:x*2,
         'Divide':lambda x:x/2, 'Remainder':lambda x:mx.remainder(x,2),
@@ -57,13 +62,50 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'GatherTake':lambda x:mx.take(x,mx.array([3,0,1],dtype=mx.int32)),
+        'GatherNegative':lambda x:mx.take(x,mx.array([-1,-4],dtype=mx.int32)),
+        'GatherInt64':lambda x:mx.take(x,mx.array([-1,-4],dtype=mx.int64)),
+        'GatherUInt64':lambda x:mx.take(x,mx.array([3,0],dtype=mx.uint64)),
+        'GatherMatrix':lambda x:mx.take(x.reshape(2,2),mx.array([1,0],dtype=mx.int32),axis=1),
+        'GatherEmpty':lambda x:mx.take(x,mx.array([],dtype=mx.int32)),
+        'GatherAxis':lambda x:mx.take_along_axis(x.reshape(2,2),mx.array([[1],[0]],dtype=mx.int32),axis=1),
+        'GatherAxisNegative':lambda x:mx.take_along_axis(x,mx.array([-1,0],dtype=mx.int32),axis=0),
+        'ScatterSet':scatter_set,
+        'ScatterAdd':lambda x:x.at[mx.array([0,0],dtype=mx.int32)].add(mx.array([1.,2.])),
+        'ScatterProd':lambda x:x.at[mx.array([0,2],dtype=mx.int32)].multiply(mx.array([2.,3.])),
+        'ScatterMin':lambda x:x.at[mx.array([0,2],dtype=mx.int32)].minimum(mx.array([0.,2.])),
+        'ScatterMax':lambda x:x.at[mx.array([0,2],dtype=mx.int32)].maximum(mx.array([8.,9.])),
+        'ScatterAxis':lambda x:mx.put_along_axis(x,mx.array([0,2],dtype=mx.int32),mx.array([8.,9.]),axis=0),
+        'ScatterAxisAdd':lambda x:mx.grad(lambda a:mx.sum(mx.take_along_axis(a,mx.array([0,0],dtype=mx.int32),axis=0)**2))(x),
+        'RuntimeGather':lambda x:mx.take(x,x.astype(mx.int32)-1),
+        'RuntimeGatherI64':lambda x:mx.take(x,x.astype(mx.int64)-1),
+        'RuntimeGatherU64':lambda x:mx.take(x,x.astype(mx.uint64)-1),
+        'RuntimeGatherNegative':lambda x:mx.take(x,x.astype(mx.int32)-5),
+        'RuntimeGatherAxis':lambda x:mx.take_along_axis(x,x.astype(mx.int32)-1,axis=0),
+        'RuntimeScatter':lambda x:x.at[x.astype(mx.int32)-1].add(mx.ones((4,))),
+        'RuntimeScatterAxis':lambda x:mx.put_along_axis(x,x.astype(mx.int32)-1,mx.ones((4,)),axis=0),
+        'RuntimeNested':lambda x:mx.take(x,mx.take(x,x.astype(mx.int32)-1).astype(mx.int32)-1),
+        'StridedForward':lambda x:mx.as_strided(x,(2,),(2,),0),
+        'StridedReverse':lambda x:mx.as_strided(x,(4,),(-1,),3),
+        'StridedZero':lambda x:mx.as_strided(x,(3,),(0,),1),
+        'StridedEmpty':lambda x:mx.as_strided(x,(0,),(1,),0),
+        'StridedEmptyEnd':lambda x:mx.as_strided(x,(0,),(1,),4),
+        'StridedOverlap':lambda x:mx.as_strided(x,(2,2),(1,1),0),
+        'StridedNoncontiguous':lambda x:mx.as_strided(x.reshape(2,2).T,(4,),(1,),0),
+        'Concat':lambda x:mx.concatenate([x,x],axis=0),
+        'ConcatEmpty':lambda x:mx.concatenate([x,x[:0]],axis=0),
+        'Split':lambda x:mx.split(x,[1,3]),
+        'SplitDuplicate':lambda x:mx.split(x,[2,2]),
     }
     reductions = {'SumKeep','Sum','Prod','Min','Max','All','Any','SumInt8','SumBool','ProdU8','SumEmpty','ProdEmpty','AllEmpty','AnyEmpty'}
     if args.family != 'all':
         functions = {name:function for name,function in functions.items() if
                      (args.family == 'slice' and name.startswith('Slice')) or
                      (args.family == 'broadcast' and name.startswith('Broadcast')) or
-                     (args.family == 'reduction' and name in reductions)}
+                     (args.family == 'reduction' and name in reductions) or
+                     (args.family == 'indexed' and name.startswith(('Gather','Scatter'))) or
+                     (args.family == 'runtime' and name.startswith('Runtime')) or
+                     (args.family == 'layout' and name.startswith(('Strided','Concat','Split')))}
     args.output.mkdir(parents=True)
     rows = []
     for backend, device in [('Cpu',mx.cpu),('Gpu',mx.gpu)]:
@@ -76,6 +118,11 @@ def main():
                 mx.export_function(str(path),function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes'})
                 if name == 'BroadcastAxes' and b'BroadcastAxes' not in path.read_bytes():
                     raise AssertionError('fixture did not retain the intended BroadcastAxes primitive')
+                required={'GatherTake':'Gather','GatherAxis':'GatherAxis','ScatterSet':'Scatter',
+                          'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
+                          'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split'}.get(name)
+                if required and required.encode() not in path.read_bytes():
+                    raise AssertionError(f'{name} did not retain {required}')
                 ys = mx.import_function(str(path))(x)
                 mx.eval(*ys)
                 encoded = ';'.join(str(y.dtype).removeprefix('mlx.core.')+':'+

@@ -24,7 +24,7 @@ fn adapt(input: &str) -> io::Result<String> {
     replace(
         &mut source,
         "#include <map>",
-        "#include <map>\n#include <limits>\n#include <unordered_set>",
+        "#include <map>\n#include <limits>\n#include <cstring>\n#include <unordered_set>\n#include \"mlx/ops.h\"",
         1,
     )?;
     replace(
@@ -221,6 +221,289 @@ void alloy_import_broadcast_reduce_slice(Primitive& primitive,
   }
 }
 
+// Inspect integral constant payloads directly, without evaluating a file-supplied
+// graph. Track negative and nonnegative ranges separately for one-wrap indexing.
+struct AlloyIndexRange {
+  __int128 low = 0;
+  __int128 negative_high = -(__int128{1} << 100);
+  __int128 positive_high = -1;
+};
+using AlloyIndexRanges = std::unordered_map<std::uintptr_t, AlloyIndexRange>;
+
+template <typename T>
+void alloy_import_scan_indices(const array& snapshot, AlloyIndexRanges& ranges) {
+  AlloyIndexRange range;
+  for (size_t i = 0; i < snapshot.size(); ++i) {
+    __int128 index = snapshot.data<T>()[i];
+    range.low = std::min(range.low, index);
+    if (index < 0) range.negative_high = std::max(range.negative_high, index);
+    else range.positive_high = std::max(range.positive_high, index);
+  }
+  ranges.emplace(snapshot.id(), range);
+}
+
+void alloy_import_scan_indices(const array& value, AlloyIndexRanges& ranges) {
+  switch (value.dtype().val()) {
+    case Dtype::Val::int8: alloy_import_scan_indices<int8_t>(value, ranges); break;
+    case Dtype::Val::int16: alloy_import_scan_indices<int16_t>(value, ranges); break;
+    case Dtype::Val::int32: alloy_import_scan_indices<int32_t>(value, ranges); break;
+    case Dtype::Val::int64: alloy_import_scan_indices<int64_t>(value, ranges); break;
+    case Dtype::Val::uint8: alloy_import_scan_indices<uint8_t>(value, ranges); break;
+    case Dtype::Val::uint16: alloy_import_scan_indices<uint16_t>(value, ranges); break;
+    case Dtype::Val::uint32: alloy_import_scan_indices<uint32_t>(value, ranges); break;
+    case Dtype::Val::uint64: alloy_import_scan_indices<uint64_t>(value, ranges); break;
+    default: break;
+  }
+}
+
+void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRanges& ranges) {
+  if (!issubdtype(value.dtype(), integer)) return;
+  // Own the bytes checked at import rather than retain a mutable lazy file load.
+  array snapshot(allocator::malloc(value.nbytes()), value.shape(), value.dtype());
+  if (value.nbytes()) reader.read(snapshot.data<char>(), value.nbytes());
+  value = std::move(snapshot);
+  alloy_import_scan_indices(value, ranges);
+}
+
+// Called in tape order, before constructing any indexed consumer. Evaluating
+// an index can execute earlier nodes, whose own indexed inputs are checked first.
+void alloy_import_runtime_indices(Primitive& primitive, std::vector<array>& inputs,
+    AlloyIndexRanges& ranges) {
+  size_t count = 0;
+  if (dynamic_cast<GatherAxis*>(&primitive) || dynamic_cast<ScatterAxis*>(&primitive)) count = 1;
+  else if (auto* gather = dynamic_cast<Gather*>(&primitive)) count = gather->state().first.size();
+  else if (auto* scatter = dynamic_cast<Scatter*>(&primitive)) count = scatter->state().second.size();
+  for (size_t i = 1; i <= count; ++i) {
+    auto& value = inputs.at(i);
+    if (ranges.count(value.id())) continue;
+    auto host = contiguous(copy(value, Device::cpu), false, Device::cpu);
+    host.eval();
+    // Freeze the exact checked values, including aliases of caller-owned inputs.
+    array snapshot(allocator::malloc(host.nbytes()), host.shape(), host.dtype());
+    if (host.nbytes()) std::memcpy(snapshot.data<char>(), host.data<char>(), host.nbytes());
+    value = std::move(snapshot);
+    alloy_import_scan_indices(value, ranges);
+  }
+}
+
+// Shared bounds contract for import-time constants and call-time computed values.
+void alloy_import_indexed(Primitive& primitive, const std::vector<array>& inputs,
+    const std::vector<Shape>& shapes, const std::vector<Dtype>& types,
+    const AlloyIndexRanges& ranges) {
+  auto* gather = dynamic_cast<Gather*>(&primitive);
+  auto* gather_axis = dynamic_cast<GatherAxis*>(&primitive);
+  auto* scatter = dynamic_cast<Scatter*>(&primitive);
+  auto* scatter_axis = dynamic_cast<ScatterAxis*>(&primitive);
+  if (!gather && !gather_axis && !scatter && !scatter_axis) return;
+  if (inputs.empty() || shapes.size() != 1 || types.size() != 1) {
+    throw std::runtime_error("[import_function] Invalid indexed primitive arity.");
+  }
+  const auto& source = inputs[0];
+  auto valid_axis = [&](int axis) {
+    if (axis < 0 || static_cast<size_t>(axis) >= source.ndim()) {
+      throw std::runtime_error("[import_function] Invalid indexed axis.");
+    }
+  };
+  auto index_type = [](Dtype type) {
+    if (!issubdtype(type, integer)) {
+      throw std::runtime_error("[import_function] Invalid index dtype.");
+    }
+  };
+  auto constant_bounds = [&](const array& index, int axis, int slice) {
+    auto found = ranges.find(index.id());
+    if (found == ranges.end() || !index.size() || !slice) return;
+    const auto& r = found->second;
+    __int128 size = source.shape(axis);
+    if (r.low < -size || r.negative_high > -static_cast<__int128>(slice) ||
+        r.positive_high > size - slice) {
+      throw std::runtime_error("[import_function] Constant index outside source slice bounds.");
+    }
+  };
+  Shape expected;
+  if (gather_axis || scatter_axis) {
+    if (inputs.size() != (gather_axis ? 2 : 3)) {
+      throw std::runtime_error("[import_function] Invalid indexed primitive arity.");
+    }
+    int axis;
+    if (gather_axis) axis = gather_axis->state();
+    else {
+      auto [kind, ax] = scatter_axis->state();
+      if (kind != ScatterAxis::Sum && kind != ScatterAxis::None) {
+        throw std::runtime_error("[import_function] Invalid scatter reduction.");
+      }
+      axis = ax;
+    }
+    valid_axis(axis);
+    index_type(inputs[1].dtype());
+    if (inputs[1].ndim() != source.ndim()) {
+      throw std::runtime_error("[import_function] Invalid axis index shape.");
+    }
+    for (size_t dim = 0; dim < source.ndim(); ++dim) {
+      if (dim != static_cast<size_t>(axis) && source.shape(dim) != inputs[1].shape(dim)) {
+        throw std::runtime_error("[import_function] Invalid axis index shape.");
+      }
+    }
+    if (scatter_axis && (inputs[2].shape() != inputs[1].shape() || inputs[2].dtype() != source.dtype())) {
+      throw std::runtime_error("[import_function] Invalid scatter update metadata.");
+    }
+    expected = gather_axis ? inputs[1].shape() : source.shape();
+    // A nonempty result cannot read or write an empty indexed dimension.
+    if (!source.shape(axis) && (gather_axis ? inputs[1].size() : inputs[2].size())) {
+      throw std::runtime_error("[import_function] Empty indexed dimension.");
+    }
+    if (gather_axis ? inputs[1].size() : inputs[2].size()) constant_bounds(inputs[1], axis, 1);
+  } else {
+    std::vector<int> axes;
+    Shape slices;
+    if (gather) std::tie(axes, slices) = gather->state();
+    else {
+      auto [kind, ax] = scatter->state();
+      if (kind < Scatter::Max || kind > Scatter::None) {
+        throw std::runtime_error("[import_function] Invalid scatter reduction.");
+      }
+      axes = std::move(ax);
+    }
+    if (axes.size() > source.ndim() || inputs.size() != axes.size() + (gather ? 1 : 2)) {
+      throw std::runtime_error("[import_function] Invalid indexed primitive arity.");
+    }
+    std::unordered_set<int> seen;
+    for (auto axis : axes) {
+      valid_axis(axis);
+      if (!seen.insert(axis).second) throw std::runtime_error("[import_function] Duplicate indexed axis.");
+    }
+    Shape index_shape;
+    if (!axes.empty()) {
+      index_shape = inputs[1].shape();
+      for (size_t i = 1; i <= axes.size(); ++i) {
+        index_type(inputs[i].dtype());
+        if (inputs[i].shape() != index_shape || inputs[i].dtype() != inputs[1].dtype()) {
+          throw std::runtime_error("[import_function] Inconsistent index metadata.");
+        }
+      }
+    }
+    if (gather) {
+      if (slices.size() != source.ndim()) throw std::runtime_error("[import_function] Invalid gather slice rank.");
+      for (size_t i = 0; i < slices.size(); ++i) {
+        if (slices[i] < 0 || slices[i] > source.shape(i)) {
+          throw std::runtime_error("[import_function] Invalid gather slice size.");
+        }
+      }
+      expected = index_shape;
+      expected.insert(expected.end(), slices.begin(), slices.end());
+      alloy_import_shape(expected, source.dtype());
+      if (std::find(expected.begin(), expected.end(), 0) == expected.end()) {
+        for (size_t i = 0; i < axes.size(); ++i) constant_bounds(inputs[i + 1], axes[i], slices[axes[i]]);
+      }
+    } else {
+      const auto& update = inputs.back();
+      if (update.dtype() != source.dtype() || update.ndim() != index_shape.size() + source.ndim() ||
+          !std::equal(index_shape.begin(), index_shape.end(), update.shape().begin())) {
+        throw std::runtime_error("[import_function] Invalid scatter update metadata.");
+      }
+      for (size_t i = 0; i < source.ndim(); ++i) {
+        if (update.shape(i + index_shape.size()) > source.shape(i)) {
+          throw std::runtime_error("[import_function] Invalid scatter update metadata.");
+        }
+      }
+      if (primitive.stream().device == Device::gpu && source.dtype().size() == 8 &&
+          !(source.dtype() == complex64 && scatter->state().first == Scatter::Sum)) {
+        throw std::runtime_error("[import_function] Unsupported Metal scatter dtype.");
+      }
+      expected = source.shape();
+      if (update.size()) {
+        for (size_t i = 0; i < axes.size(); ++i) constant_bounds(inputs[i + 1], axes[i], update.shape(index_shape.size() + axes[i]));
+      }
+    }
+  }
+  if (shapes[0] != expected || types[0] != source.dtype()) {
+    throw std::runtime_error("[import_function] Inconsistent indexed output metadata.");
+  }
+}
+
+void alloy_import_layout(Primitive& primitive, const std::vector<array>& inputs,
+    const std::vector<Shape>& shapes, const std::vector<Dtype>& types) {
+  auto* strided = dynamic_cast<AsStrided*>(&primitive);
+  auto* split = dynamic_cast<Split*>(&primitive);
+  auto* concat = dynamic_cast<Concatenate*>(&primitive);
+  if (!strided && !split && !concat) return;
+  if (inputs.empty() || ((!concat) && inputs.size() != 1) ||
+      shapes.empty() || types.size() != shapes.size() || ((!split) && shapes.size() != 1)) {
+    throw std::runtime_error("[import_function] Invalid layout primitive arity.");
+  }
+  const auto& input = inputs[0];
+  std::vector<Shape> expected;
+  if (strided) {
+    auto [shape, strides, offset] = strided->state();
+    alloy_import_shape(shape, input.dtype());
+    if (shape.size() != strides.size()) throw std::runtime_error("[import_function] Invalid strided rank.");
+    // Wide intermediate arithmetic prevents the bounds check itself overflowing.
+    __int128 low = offset, high = offset;
+    bool empty = std::find(shape.begin(), shape.end(), 0) != shape.end();
+    __int128 native_low = 0, native_high = 0, dense_product = 1;
+    for (size_t i = 0; i < shape.size(); ++i) {
+      __int128 delta = static_cast<__int128>(strides[i]) * (shape[i] - 1);
+      if (delta < std::numeric_limits<int64_t>::min() || delta > std::numeric_limits<int64_t>::max()) {
+        throw std::runtime_error("[import_function] Overflowing strided span.");
+      }
+      // The pinned evaluator computes this span even for an empty output.
+      if (strides[i] < 0) native_low += delta; else native_high += delta;
+      if (shape[i] > 1 && strides[i] != 0) {
+        dense_product *= shape[i];
+        if (dense_product > std::numeric_limits<int64_t>::max()) {
+          throw std::runtime_error("[import_function] Overflowing strided density.");
+        }
+      }
+      if (!empty) { if (delta < 0) low += delta; else high += delta; }
+    }
+    if (native_low < std::numeric_limits<int64_t>::min() ||
+        native_high > std::numeric_limits<int64_t>::max() ||
+        native_high - native_low >= std::numeric_limits<int64_t>::max()) {
+      throw std::runtime_error("[import_function] Overflowing strided span.");
+    }
+    if (offset > input.size() || (!empty && (low < 0 || high >= input.size())) ||
+        high - low > std::numeric_limits<int64_t>::max()) {
+      throw std::runtime_error("[import_function] Strided view outside input.");
+    }
+    expected.push_back(std::move(shape));
+  } else {
+    int axis = concat ? concat->state() : split->state().second;
+    if (axis < 0 || static_cast<size_t>(axis) >= input.ndim()) {
+      throw std::runtime_error("[import_function] Invalid layout axis.");
+    }
+    if (concat) {
+      for (const auto& other : inputs) {
+        if (other.ndim() != input.ndim() || other.dtype() != input.dtype()) {
+          throw std::runtime_error("[import_function] Invalid concatenate input metadata.");
+        }
+        for (size_t i = 0; i < input.ndim(); ++i) {
+          if (i != static_cast<size_t>(axis) && other.shape(i) != input.shape(i)) {
+            throw std::runtime_error("[import_function] Invalid concatenate input metadata.");
+          }
+        }
+      }
+      expected = primitive.output_shapes(inputs);
+    } else {
+      auto cuts = split->state().first;
+      if (cuts.empty() || cuts.front() <= 0 || cuts.back() >= input.shape(axis) ||
+          !std::is_sorted(cuts.begin(), cuts.end())) {
+        throw std::runtime_error("[import_function] Invalid split indices.");
+      }
+      int start = 0;
+      for (size_t i = 0; i <= cuts.size(); ++i) {
+        auto shape = input.shape();
+        int stop = i < cuts.size() ? cuts[i] : input.shape(axis);
+        shape[axis] = stop - start;
+        expected.push_back(std::move(shape));
+        start = stop;
+      }
+    }
+  }
+  if (shapes != expected || std::any_of(types.begin(), types.end(),
+      [&](Dtype type) { return type != input.dtype(); })) {
+    throw std::runtime_error("[import_function] Inconsistent layout output metadata.");
+  }
+}
+
 template <typename T>
 T deserialize(Reader& is) {"#,
         1,
@@ -368,6 +651,8 @@ T deserialize(Reader& is) {"#,
         r#"          alloy_import_elementwise(*prim, inputs, {shape}, {type});
           alloy_import_stateful(*prim, inputs, {shape}, {type});
           alloy_import_broadcast_reduce_slice(*prim, inputs, {shape}, {type});
+          alloy_import_indexed(*prim, inputs, {shape}, {type}, index_ranges);
+          alloy_import_layout(*prim, inputs, {shape}, {type});
           tape.emplace_back(
               std::move(shape), type, std::move(prim), std::move(inputs));"#,
         1,
@@ -378,6 +663,26 @@ T deserialize(Reader& is) {"#,
         r#"  auto function_count = deserialize<int>(is);
   if (function_count < 0 || static_cast<uint64_t>(function_count) > alloy_import_remaining(is)) {
     throw std::runtime_error("[import_function] Invalid function count.");
+  }"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  auto mlx_version = deserialize<std::string>(is);",
+        r#"  auto mlx_version = deserialize<std::string>(is);
+  if (mlx_version != "0.32.5") {
+    throw std::runtime_error("[import_function] Unsupported serialized MLX version.");
+  }"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  for (int i = 0; i < function_count; ++i) {\n    import_one();\n  }",
+        r#"  for (int i = 0; i < function_count; ++i) {
+    import_one();
+  }
+  if (alloy_import_remaining(is) != 0) {
+    throw std::runtime_error("[import_function] Trailing serialized data.");
   }"#,
         1,
     )?;
@@ -408,6 +713,8 @@ T deserialize(Reader& is) {"#,
           alloy_import_elementwise(*prim, inputs, shapes, types);
           alloy_import_stateful(*prim, inputs, shapes, types);
           alloy_import_broadcast_reduce_slice(*prim, inputs, shapes, types);
+          alloy_import_indexed(*prim, inputs, shapes, types, index_ranges);
+          alloy_import_layout(*prim, inputs, shapes, types);
           auto arrays = array::make_arrays("#,
         1,
     )?;
@@ -417,7 +724,14 @@ T deserialize(Reader& is) {"#,
         r#"            if (tape.back().nbytes() > alloy_import_remaining(is)) {
               throw std::runtime_error("[import_function] Truncated constant data.");
             }
+            alloy_import_constant_indices(is, tape.back(), index_ranges);
             is.seek(offset + tape.back().nbytes());"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  std::unordered_map<std::uintptr_t, array> constants;",
+        "  std::unordered_map<std::uintptr_t, array> constants;\n  AlloyIndexRanges index_ranges;",
         1,
     )?;
     replace(
@@ -429,6 +743,67 @@ T deserialize(Reader& is) {"#,
     }
     ftable->insert(
         std::move(kwarg_keys),"#,
+        1,
+    )?;
+    let compile = include_str!("../../../vendor/mlx/mlx/compile.cpp");
+    let start = compile
+        .find("std::vector<array> compile_replace(\n")
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "missing pinned graph reconstruction",
+            )
+        })?;
+    let end = compile[start..]
+        .find("\nbool skip_compile()")
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "missing pinned reconstruction boundary",
+            )
+        })?
+        + start;
+    let mut reconstruction = compile[start..end].to_owned();
+    replace(
+        &mut reconstruction,
+        "compile_replace(",
+        "alloy_import_replace(",
+        1,
+    )?;
+    replace(
+        &mut reconstruction,
+        "  std::unordered_map<uintptr_t, array> trace_to_real;",
+        "  AlloyIndexRanges index_ranges;\n  std::unordered_map<uintptr_t, array> trace_to_real;",
+        1,
+    )?;
+    replace(
+        &mut reconstruction,
+        "      if (a.siblings().empty()) {",
+        r#"      alloy_import_runtime_indices(a.primitive(), real_inputs, index_ranges);
+      auto checked_outputs = a.outputs();
+      std::vector<Shape> checked_shapes;
+      std::vector<Dtype> checked_types;
+      for (auto& output : checked_outputs) {
+        checked_shapes.push_back(output.shape());
+        checked_types.push_back(output.dtype());
+      }
+      if (shapeless) checked_shapes = a.primitive().output_shapes(real_inputs);
+      alloy_import_indexed(a.primitive(), real_inputs, checked_shapes, checked_types, index_ranges);
+      if (a.siblings().empty()) {"#,
+        1,
+    )?;
+    replace(
+        &mut source,
+        "  return detail::compile_replace(",
+        "  return alloy_import_replace(",
+        1,
+    )?;
+    replace(
+        &mut source,
+        "std::vector<array> ImportedFunction::operator()(const Kwargs& kwargs) const {",
+        &format!(
+            "{reconstruction}\nstd::vector<array> ImportedFunction::operator()(const Kwargs& kwargs) const {{"
+        ),
         1,
     )?;
     Ok(source)
