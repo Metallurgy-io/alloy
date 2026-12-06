@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Plugin collector output lifecycle
@@ -36,7 +36,7 @@ jobs:
       - name: Repository-owned runner service regressions
         run: python3 -B -m unittest discover -s scripts/tests -p test_runner_service.py
       - name: Node runtime
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
           cache: npm
@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: pins and corpus
@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: build native test image
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: build native test image
@@ -124,7 +124,7 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -214,7 +214,7 @@ jobs:
 
       - name: Retain W5 Linux evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w5-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w5-acceptance/linux/
@@ -223,7 +223,7 @@ jobs:
 
       - name: Retain W4 Linux evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w4-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w4-acceptance/linux/
@@ -267,7 +267,7 @@ jobs:
           printf 'PR_NATIVE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
 
       - name: Checkout exact pull-request candidate
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ env.CI_CANDIDATE }}
@@ -276,7 +276,7 @@ jobs:
           persist-credentials: false
 
       - name: Node runtime without a shared cache
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
 
@@ -294,7 +294,7 @@ jobs:
         run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
 
       - name: Pinned Python for independent position reference
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -312,7 +312,7 @@ jobs:
           printf 'ALLOY_QWEN35_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/qwen35-model/verified-reference.json" >> "$GITHUB_ENV"
 
       - name: Retain independent position reference
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: position-reference-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
@@ -378,7 +378,7 @@ jobs:
 
       - name: Retain isolated pull-request native evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: mac-pr-native-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PR_NATIVE_EVIDENCE }}/
@@ -418,7 +418,7 @@ jobs:
             "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
             > "$evidence/workflow.txt"
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -439,12 +439,12 @@ jobs:
         run: bash scripts/ci/prepare_vm_python_cache.sh
 
       - name: Pinned Python for independent position reference
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
       - name: Node runtime
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
           cache: npm
@@ -480,7 +480,7 @@ jobs:
 
       - name: Retain approval/storage macOS evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: approval-storage-macos-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/approval-storage-evidence-${{ github.run_id }}-${{ github.run_attempt }}-macos/
@@ -504,7 +504,7 @@ jobs:
 
       - name: Retain builtin macOS evidence
         if: ${{ always() && steps.clean_source.outcome == 'success' && hashFiles('target/w4-acceptance/macos/**') != '' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w4-macos-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w4-acceptance/macos/
@@ -526,7 +526,7 @@ jobs:
 
       - name: Retain plugin macOS evidence
         if: ${{ always() && steps.clean_source.outcome == 'success' && hashFiles('target/w5-acceptance/macos/**') != '' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w5-macos-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w5-acceptance/macos/
@@ -554,7 +554,7 @@ jobs:
       ALLOY_ACCEPTANCE_OUTPUT_DIR: ${{ github.workspace }}/target/phase-1-acceptance
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -579,7 +579,7 @@ jobs:
           test -d "$ALLOY_MODELS_ROOT/alloy-qwen3-14b-4bit"
 
       - name: Node runtime
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
           cache: npm
@@ -589,7 +589,7 @@ jobs:
 
       - name: Retain early Homebrew host evidence
         if: ${{ always() && steps.clean_source.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: homebrew-host-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/phase-1-acceptance/homebrew-host/
@@ -652,7 +652,7 @@ jobs:
 
       - name: Retain Phase 1 and Homebrew acceptance evidence
         if: ${{ always() && steps.clean_source.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: phase-1-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/phase-1-acceptance/
