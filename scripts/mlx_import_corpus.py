@@ -152,7 +152,7 @@ def main():
         return struct.pack('<Q',len(values))+b''.join(struct.pack('<'+kind,v) for v in values)
 
     def spec(shape, dtype=10, payload=None):
-        sizes={0:1,1:1,2:2,3:4,4:8,5:1,6:2,7:4,8:8,10:4}
+        sizes={0:1,1:1,2:2,3:4,4:8,5:1,6:2,7:4,8:8,9:2,10:4,11:8,12:2,13:8}
         return vec('i',shape)+struct.pack('<iB',dtype,sizes[dtype])
 
     def graph(name, primitive, state, inputs, outputs, error):
@@ -177,6 +177,47 @@ def main():
 
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
+        ('numel-inverted-encoding','NumberOfElements',vec('i',[0])+struct.pack('<B',2)+spec([],7)[-5:],[f4],[([],7)],'Invalid Boolean encoding'),
+        ('numel-state-dtype-size','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+struct.pack('<iB',10,8),[f4],[([],10)],'Invalid dtype encoding'),
+        ('numel-f16-overflow','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],9)[-5:],[([65536],10)],[([],9)],'Unrepresentable element count'),
+        ('numel-arity','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],7)[-5:],[],[([],7)],'Invalid additional primitive arity'),
+        ('numel-axis','NumberOfElements',vec('i',[1])+struct.pack('<B',0)+spec([],7)[-5:],[f4],[([],7)],'Invalid additional axis'),
+        ('numel-negative-axis','NumberOfElements',vec('i',[-1])+struct.pack('<B',0)+spec([],7)[-5:],[f4],[([],7)],'Invalid additional axis'),
+        ('numel-scalar-axis','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],7)[-5:],[([],10)],[([],7)],'Invalid additional axis'),
+        ('numel-shape','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],7)[-5:],[f4],[([1],7)],'Inconsistent additional output metadata'),
+        ('numel-output-dtype','NumberOfElements',vec('i',[0])+struct.pack('<B',0)+spec([],7)[-5:],[f4],[([],10)],'Inconsistent additional output metadata'),
+        ('numel-i8-overflow','NumberOfElements',vec('i',[0]*4)+struct.pack('<B',0)+spec([],5)[-5:],[f4],[([],5)],'Unrepresentable element count'),
+        ('numel-u8-overflow','NumberOfElements',vec('i',[0]*4)+struct.pack('<B',0)+spec([],1)[-5:],[f4],[([],1)],'Unrepresentable element count'),
+        ('numel-i64-overflow','NumberOfElements',vec('i',[0]*32)+struct.pack('<B',0)+spec([],8)[-5:],[f4],[([],8)],'Unrepresentable element count'),
+        ('numel-u64-overflow','NumberOfElements',vec('i',[0]*32)+struct.pack('<B',0)+spec([],4)[-5:],[f4],[([],4)],'Unrepresentable element count'),
+        ('numel-inverse-zero-integer','NumberOfElements',vec('i',[0])+struct.pack('<B',1)+spec([],7)[-5:],[([0],10)],[([],7)],'Unrepresentable element count'),
+        ('dynamic-slice-arity','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4],[f2],'Invalid additional primitive arity'),
+        ('dynamic-slice-region-rank','DynamicSlice',vec('i',[0])+vec('i',[]),[f4,([1],7)],[f2],'Invalid dynamic region rank'),
+        ('dynamic-slice-region-negative','DynamicSlice',vec('i',[0])+vec('i',[-1]),[f4,([1],7)],[f2],'Invalid dynamic region size'),
+        ('dynamic-slice-region-high','DynamicSlice',vec('i',[0])+vec('i',[5]),[f4,([1],7)],[f2],'Invalid dynamic region size'),
+        ('dynamic-start-float','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4,([1],10)],[f2],'Invalid dynamic start dtype'),
+        ('dynamic-start-bool','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4,([1],0)],[f2],'Invalid dynamic start dtype'),
+        ('dynamic-start-rank','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4,([1,1],7)],[f2],'Invalid dynamic start shape'),
+        ('dynamic-start-count','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4,([2],7)],[f2],'Invalid dynamic start shape'),
+        ('dynamic-start-axis','DynamicSlice',vec('i',[1])+vec('i',[2]),[f4,([1],7)],[f2],'Invalid additional axis'),
+        ('dynamic-start-negative-axis','DynamicSlice',vec('i',[-1])+vec('i',[2]),[f4,([1],7)],[f2],'Invalid additional axis'),
+        ('dynamic-start-duplicate','DynamicSlice',vec('i',[0,0])+vec('i',[1,1]),[([2,2],10),([2],7)],[([1,1],10)],'Duplicate dynamic axis'),
+        ('dynamic-slice-output','DynamicSlice',vec('i',[0])+vec('i',[2]),[f4,([1],7)],[f4],'Inconsistent additional output metadata'),
+        ('dynamic-update-arity','DynamicSliceUpdate',vec('i',[0]),[f4,([1],7)],[f4],'Invalid additional primitive arity'),
+        ('dynamic-update-dtype','DynamicSliceUpdate',vec('i',[0]),[f4,([2],7),([1],7)],[f4],'Invalid dynamic update dtype'),
+        ('dynamic-update-rank','DynamicSliceUpdate',vec('i',[0]),[f4,([1,2],10),([1],7)],[f4],'Invalid dynamic region rank'),
+        ('dynamic-update-size','DynamicSliceUpdate',vec('i',[0]),[f4,([5],10),([1],7)],[f4],'Invalid dynamic region size'),
+        ('dynamic-update-output','DynamicSliceUpdate',vec('i',[0]),[f4,f2,([1],7)],[f2],'Inconsistent additional output metadata'),
+        ('pad-arity','Pad',vec('i',[0])+vec('i',[1])+vec('i',[1]),[f4],[([6],10)],'Invalid additional primitive arity'),
+        ('pad-length','Pad',vec('i',[0])+vec('i',[])+vec('i',[1]),[f4,([],10)],[([6],10)],'Invalid pad state lengths'),
+        ('pad-axis','Pad',vec('i',[1])+vec('i',[1])+vec('i',[1]),[f4,([],10)],[([6],10)],'Invalid pad axis'),
+        ('pad-negative-axis','Pad',vec('i',[-2])+vec('i',[1])+vec('i',[1]),[f4,([],10)],[([6],10)],'Invalid pad axis'),
+        ('pad-low','Pad',vec('i',[0])+vec('i',[-1])+vec('i',[1]),[f4,([],10)],[f4],'Negative pad width'),
+        ('pad-high','Pad',vec('i',[0])+vec('i',[1])+vec('i',[-1]),[f4,([],10)],[f4],'Negative pad width'),
+        ('pad-value-size','Pad',vec('i',[0])+vec('i',[1])+vec('i',[1]),[f4,f2],[([6],10)],'Invalid pad value metadata'),
+        ('pad-value-dtype','Pad',vec('i',[0])+vec('i',[1])+vec('i',[1]),[f4,([],7)],[([6],10)],'Invalid pad value metadata'),
+        ('pad-overflow','Pad',vec('i',[0])+vec('i',[2**31-1])+vec('i',[1]),[f4,([],10)],[f4],'Overflowing padded dimension'),
+        ('pad-output','Pad',vec('i',[0])+vec('i',[1])+vec('i',[1]),[f4,([],10)],[f4],'Inconsistent additional output metadata'),
         ('shape-squeeze-high','Squeeze',vec('i',[1]),[f4],[f4],'Invalid additional axis'),
         ('shape-squeeze-nonsingleton','Squeeze',vec('i',[0]),[f4],[([],10)],'Invalid squeeze axes'),
         ('shape-expand-high','ExpandDims',vec('i',[2]),[f4],[([1,4],10)],'Invalid expand axes'),
@@ -282,6 +323,28 @@ def main():
         ('indexed-scatter-axis-constant-bounds','ScatterAxis',struct.pack('<ii',1,0),[f4,([1],7,struct.pack('<i',-5)),([1],10)]),
     ]:
         graph(name,primitive,state,ins,[f4],'Constant index outside source slice bounds')
+    for name,shape,axes,inverted,dtype,expected in [
+        ('valid-numel-repeated',[4],[0,0],False,7,'OK'),
+        ('valid-numel-inverse',[4],[0],True,10,'OK'),
+        ('valid-numel-i8',[4],[0,0,0],False,5,'OK'),
+        ('valid-numel-f16',[4],[0],False,9,'OK'),
+        ('valid-numel-scalar',[],[],False,7,'OK'),
+        ('valid-numel-empty-axes',[4],[],False,7,'OK'),
+        ('valid-numel-inverse-zero',[0],[0],True,10,'OK'),
+        ('valid-numel-inverse-zero-bool',[0],[0],True,0,'OK'),
+    ]:
+        graph(name,'NumberOfElements',vec('i',axes)+struct.pack('<B',inverted)+spec([],dtype)[-5:],[(shape,10)],[([],dtype)],expected)
+    graph('valid-pad-repeated-negative','Pad',vec('i',[-1,0])+vec('i',[1,2])+vec('i',[0,1]),
+          [f4,([],10,struct.pack('<f',9))],[([8],10)],'OK')
+    for dtype,kind,values in [(5,'b',[-1]),(6,'h',[-1]),(7,'i',[-1]),(8,'q',[-1]),(8,'q',[-2**63]),(8,'q',[2**63-1]),
+                               (1,'B',[255]),(2,'H',[65535]),(3,'I',[2**32-1]),(4,'Q',[2**64-1]),(7,'i',[3])]:
+        start=([1],dtype,struct.pack('<'+kind,values[0]))
+        graph('dynamic-slice-constant-'+kind+'-'+str(values[0]),'DynamicSlice',vec('i',[0])+vec('i',[2]),
+              [f4,start],[f2],'Dynamic start outside source region bounds')
+        graph('dynamic-update-constant-'+kind+'-'+str(values[0]),'DynamicSliceUpdate',vec('i',[0]),
+              [f4,f2,start],[f4],'Dynamic start outside source region bounds')
+    graph('dynamic-per-axis-constant','DynamicSlice',vec('i',[1,0])+vec('i',[1,2]),
+          [([1,4],10),([2],7,struct.pack('<ii',1,1))],[([1,2],10)],'Dynamic start outside source region bounds')
     graph('axis-softmax-empty','Softmax',b'\0',[([0],10)],[([0],10)],'Empty CPU softmax axis')
     # Metal explicitly supports empty softmax; the CPU evaluator divides by zero.
     manifest[-1]['expected'] = 'OK'

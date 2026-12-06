@@ -84,7 +84,7 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
         }
         passed += 1;
     }
-    assert_eq!(passed, 300);
+    assert_eq!(passed, 371);
     assert_eq!(shapeless, 4);
 }
 
@@ -186,6 +186,9 @@ fn checked_import_owns_all_constant_payloads_after_file_mutation_and_drop() {
             ("Add", vec![3., 4., 5., 6.]),
             ("LogicalAnd", vec![1., 0., 1., 0.]),
             ("GatherTake", vec![4., 1., 2.]),
+            ("DynamicSlice", vec![2., 3.]),
+            ("DynamicUpdate", vec![1., 8., 9., 4.]),
+            ("PadConstant", vec![9., 1., 2., 3., 4., 9., 9.]),
         ] {
             let path = root.join(format!("{backend}-{name}.mlxfn"));
             std::fs::copy(source.join(path.file_name().unwrap()), &path).unwrap();
@@ -321,5 +324,134 @@ fn checked_log_scan_exports_and_imports_with_the_native_alias() {
             expected.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
             "{backend}"
         );
+    }
+}
+
+#[test]
+#[ignore = "requires independent unavailable-backend fixture manifest"]
+fn checked_import_preserves_independent_backend_failures() {
+    let root = fixture_root();
+    let manifest = std::fs::read_to_string(root.join("unavailable.tsv")).unwrap();
+    let mut count = 0;
+    for line in manifest.lines() {
+        let (name, expected) = line.split_once('\t').unwrap();
+        let function = serialization::import_function(&filename(&root.join(name))).unwrap();
+        let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+        let outputs = function.apply(&[input]).unwrap();
+        assert!(outputs[0].eval().is_err(), "{name} unexpectedly available");
+        assert!(
+            mlx_ffi::attention::native_error_message().contains(expected),
+            "{name}: {}",
+            mlx_ffi::attention::native_error_message()
+        );
+        count += 1;
+    }
+    assert_eq!(count, 1);
+}
+
+#[test]
+#[ignore = "requires independent dynamic slice/update reference fixtures"]
+fn checked_dynamic_starts_are_checked_per_axis_and_recover_after_each_failure() {
+    let root = fixture_root();
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for backend in ["Cpu", "Gpu"] {
+        for name in [
+            "RuntimeDynamicSlice",
+            "RuntimeDynamicUpdate",
+            "RuntimeDynamicAxes",
+            "RuntimeDynamicUpdateAxes",
+        ] {
+            let function = serialization::import_function(&filename(
+                &root.join(format!("{backend}-{name}.mlxfn")),
+            ))
+            .unwrap();
+            let mut invalid = vec![[-1., 2., 3., 4.], [3., 2., 3., 4.]];
+            if name.ends_with("Axes") {
+                // These values fit the other axis: the proof must be per entry.
+                invalid.extend([[1., 3., 3., 4.], [1., 1., 3., 4.]]);
+            }
+            for bad in invalid {
+                let input = Array::from_f32_slice(&bad, &[4]).unwrap();
+                let error = match function.apply(&[input]) {
+                    Ok(_) => panic!("accepted {backend}-{name}: {bad:?}"),
+                    Err(e) => e,
+                };
+                assert!(
+                    error
+                        .to_string()
+                        .contains("Dynamic start outside source region bounds"),
+                    "{backend}-{name}: {error}"
+                );
+                let input = Array::from_f32_slice(&[1., 2., 3., 4.], &[4]).unwrap();
+                let outputs = function.apply(&[input]).unwrap();
+                let expected = if name.contains("Update") {
+                    vec![1., 8., 9., 4.]
+                } else {
+                    vec![2., 3.]
+                };
+                assert_eq!(
+                    ops::to_vec_f32(&outputs[0], &readback).unwrap(),
+                    expected,
+                    "{backend}-{name}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires generated direct Pad/NumberOfElements edge fixtures"]
+fn checked_pad_and_count_edge_states_execute_with_exact_outputs() {
+    let root = PathBuf::from(std::env::var_os("ALLOY_MLX_IMPORT_CORPUS").unwrap());
+    let readback = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
+    for suffix in ["", "-metal"] {
+        for (name, shape, input, expected) in [
+            (
+                "valid-numel-repeated",
+                vec![4],
+                vec![1., 2., 3., 4.],
+                vec![16.],
+            ),
+            (
+                "valid-numel-inverse",
+                vec![4],
+                vec![1., 2., 3., 4.],
+                vec![0.25],
+            ),
+            ("valid-numel-i8", vec![4], vec![1., 2., 3., 4.], vec![64.]),
+            ("valid-numel-f16", vec![4], vec![1., 2., 3., 4.], vec![4.]),
+            ("valid-numel-scalar", vec![], vec![1.], vec![1.]),
+            (
+                "valid-numel-empty-axes",
+                vec![4],
+                vec![1., 2., 3., 4.],
+                vec![1.],
+            ),
+            (
+                "valid-numel-inverse-zero",
+                vec![0],
+                vec![],
+                vec![f32::INFINITY],
+            ),
+            ("valid-numel-inverse-zero-bool", vec![0], vec![], vec![1.]),
+            (
+                "valid-pad-repeated-negative",
+                vec![4],
+                vec![1., 2., 3., 4.],
+                vec![9., 9., 9., 1., 2., 3., 4., 9.],
+            ),
+        ] {
+            let path = root.join(format!("{name}{suffix}.mlxfn"));
+            let function = serialization::import_function(&filename(&path)).unwrap();
+            let input = Array::from_f32_slice(&input, &shape).unwrap();
+            let outputs = function.apply(&[input]).unwrap();
+            let output = ops::astype(&outputs[0], DType::Float32, &readback).unwrap();
+            let actual = ops::to_vec_f32(&output, &readback).unwrap();
+            assert_eq!(
+                actual.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                expected.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                "{name}{suffix}"
+            );
+        }
     }
 }

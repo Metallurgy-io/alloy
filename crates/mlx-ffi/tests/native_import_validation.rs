@@ -168,8 +168,8 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
             "reduction" => 28,
             "indexed" => 30,
             "layout" => 22,
-            "runtime" => 16,
-            "all" => 304,
+            "runtime" => 24,
+            "all" => 375,
             _ => panic!("unknown case group"),
         }
     );

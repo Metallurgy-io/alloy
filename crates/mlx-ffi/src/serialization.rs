@@ -56,7 +56,8 @@ fn import_error() -> ImportError {
 /// import coverage. Raw bindings retain the caller's unsafe native contract.
 ///
 /// Constants are copied at import. Indexed consumers use frozen, range-checked
-/// values on every call. Their validation can synchronously evaluate an index
+/// values on every call, including per-axis dynamic slice/update starts. Their
+/// validation can synchronously evaluate an index
 /// subgraph and inspect its values on the CPU, including for Metal consumers.
 /// Numerical operations retain their serialized backend with no fallback.
 ///

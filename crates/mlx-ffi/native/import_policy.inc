@@ -15,10 +15,39 @@ void alloy_import_require_supported(const std::string& name) {
   }
 }
 
+// Starts are read only from owned, contiguous snapshots. One aggregate range
+// is insufficient: each entry has its own axis and slice/update extent.
+template <typename T>
+void alloy_import_dynamic_bounds_typed(const array& start, const std::vector<int>& axes,
+    const Shape& source, const Shape& region) {
+  for (size_t i = 0; i < axes.size(); ++i) {
+    __int128 value = start.data<T>()[i];
+    if (value < 0 || value > static_cast<__int128>(source[axes[i]]) - region[axes[i]])
+      throw std::runtime_error("[import_function] Dynamic start outside source region bounds.");
+  }
+}
+
+void alloy_import_dynamic_bounds(const array& start, const std::vector<int>& axes,
+    const Shape& source, const Shape& region, const AlloyIndexRanges& ranges) {
+  if (!ranges.count(start.id())) return; // Computed starts are checked per call.
+  switch (start.dtype().val()) {
+    case Dtype::Val::int8: alloy_import_dynamic_bounds_typed<int8_t>(start, axes, source, region); break;
+    case Dtype::Val::int16: alloy_import_dynamic_bounds_typed<int16_t>(start, axes, source, region); break;
+    case Dtype::Val::int32: alloy_import_dynamic_bounds_typed<int32_t>(start, axes, source, region); break;
+    case Dtype::Val::int64: alloy_import_dynamic_bounds_typed<int64_t>(start, axes, source, region); break;
+    case Dtype::Val::uint8: alloy_import_dynamic_bounds_typed<uint8_t>(start, axes, source, region); break;
+    case Dtype::Val::uint16: alloy_import_dynamic_bounds_typed<uint16_t>(start, axes, source, region); break;
+    case Dtype::Val::uint32: alloy_import_dynamic_bounds_typed<uint32_t>(start, axes, source, region); break;
+    case Dtype::Val::uint64: alloy_import_dynamic_bounds_typed<uint64_t>(start, axes, source, region); break;
+    default: throw std::runtime_error("[import_function] Invalid dynamic start dtype.");
+  }
+}
+
 // Called for raw and checked import. These proofs precede both output_shapes
 // and array construction; evaluator metadata access is not itself validation.
 void alloy_import_additional(Primitive& primitive, const std::vector<array>& inputs,
-    const std::vector<Shape>& shapes, const std::vector<Dtype>& types) {
+    const std::vector<Shape>& shapes, const std::vector<Dtype>& types,
+    const AlloyIndexRanges& ranges) {
   auto fail = [](const char* message) { throw std::runtime_error(message); };
   auto arity = [&](size_t n) {
     if (inputs.size() != n || shapes.size() != 1 || types.size() != 1)
@@ -201,6 +230,87 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     if (inputs[0].ndim() != 1 || inputs[0].size() > UINT32_MAX || inputs[0].dtype() != inputs[1].dtype())
       fail("[import_function] Invalid searchsorted input metadata.");
     output(inputs[1].shape(), uint32);
+    return;
+  }
+  if (auto* p = dynamic_cast<NumberOfElements*>(&primitive)) {
+    arity(1);
+    auto [axes, inverted, type] = p->state();
+    double value = 1;
+    // Repeated and unsorted normalized axes are part of the native contract.
+    for (int ax : axes) { axis(ax); value *= inputs[0].shape(ax); }
+    if (inverted) value = 1.0 / value;
+    if (issubdtype(type, integer)) {
+      int bits = type.size() * 8 - (issubdtype(type, signedinteger) ? 1 : 0);
+      if (!std::isfinite(value) || value >= std::ldexp(1.0, bits))
+        fail("[import_function] Unrepresentable element count.");
+    } else if (type != bool_) {
+      double maximum = type == float16 ? 65504.0 : type == bfloat16 ?
+          std::ldexp(2.0 - std::ldexp(1.0, -7), 127) : type == float64 ?
+          std::numeric_limits<double>::max() : std::numeric_limits<float>::max();
+      // Explicit infinities/NaNs are valid floating values (e.g. inverse zero).
+      if (std::isfinite(value) && value > maximum)
+        fail("[import_function] Unrepresentable element count.");
+    }
+    output({}, type);
+    return;
+  }
+  if (dynamic_cast<DynamicSlice*>(&primitive) || dynamic_cast<DynamicSliceUpdate*>(&primitive)) {
+    auto* sliced = dynamic_cast<DynamicSlice*>(&primitive);
+    arity(sliced ? 2 : 3);
+    const auto& source = inputs[0];
+    const auto& start = inputs[sliced ? 1 : 2];
+    std::vector<int> axes;
+    Shape region;
+    if (sliced) std::tie(axes, region) = sliced->state();
+    else {
+      axes = static_cast<DynamicSliceUpdate&>(primitive).state();
+      region = inputs[1].shape();
+      if (inputs[1].dtype() != source.dtype())
+        fail("[import_function] Invalid dynamic update dtype.");
+    }
+    if (region.size() != source.ndim())
+      fail("[import_function] Invalid dynamic region rank.");
+    for (size_t i = 0; i < region.size(); ++i) {
+      if (region[i] < 0 || region[i] > source.shape(i))
+        fail("[import_function] Invalid dynamic region size.");
+    }
+    if (!issubdtype(start.dtype(), integer))
+      fail("[import_function] Invalid dynamic start dtype.");
+    if (start.ndim() > 1 || start.size() != axes.size() || axes.size() > source.ndim())
+      fail("[import_function] Invalid dynamic start shape.");
+    std::unordered_set<int> seen;
+    for (int ax : axes) {
+      axis(ax);
+      if (!seen.insert(ax).second) fail("[import_function] Duplicate dynamic axis.");
+    }
+    alloy_import_dynamic_bounds(start, axes, source.shape(), region, ranges);
+    output(sliced ? region : source.shape(), source.dtype());
+    return;
+  }
+  if (auto* p = dynamic_cast<Pad*>(&primitive)) {
+    arity(2);
+    const auto& source = inputs[0];
+    auto [axes, low, high] = p->state();
+    if (axes.size() != low.size() || axes.size() != high.size())
+      fail("[import_function] Invalid pad state lengths.");
+    if (inputs[1].size() != 1 || inputs[1].dtype() != source.dtype())
+      fail("[import_function] Invalid pad value metadata.");
+    Shape shape = source.shape();
+    // Pad stores original axes, including negatives and repeated axes.
+    for (size_t i = 0; i < axes.size(); ++i) {
+      int64_t ax = axes[i];
+      if (ax < 0) ax += source.ndim();
+      if (ax < 0 || ax >= static_cast<int64_t>(source.ndim()))
+        fail("[import_function] Invalid pad axis.");
+      if (low[i] < 0 || high[i] < 0)
+        fail("[import_function] Negative pad width.");
+      int64_t size = static_cast<int64_t>(shape[ax]) + low[i] + high[i];
+      if (size > std::numeric_limits<ShapeElem>::max())
+        fail("[import_function] Overflowing padded dimension.");
+      shape[ax] = static_cast<ShapeElem>(size);
+    }
+    alloy_import_shape(shape, source.dtype());
+    output(shape, source.dtype());
     return;
   }
   if (dynamic_cast<Full*>(&primitive)) {

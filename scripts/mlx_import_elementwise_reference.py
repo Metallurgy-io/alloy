@@ -63,6 +63,26 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'NumberMean':lambda x:mx.mean(x),
+        'NumberMeanAxis':lambda x:mx.mean(x.reshape(2,2),axis=0),
+        'NumberVariance':lambda x:mx.var(x,ddof=1),
+        'DynamicSlice':lambda x:mx.slice(x,mx.array(1,dtype=mx.int32),(0,),(2,)),
+        'DynamicSliceMatrix':lambda x:mx.slice(x.reshape(2,2),mx.array([1,0],dtype=mx.int32),(0,1),(1,2)),
+        'DynamicSliceReverse':lambda x:mx.slice(x[::-1],mx.array([1],dtype=mx.int32),(0,),(2,)),
+        'DynamicSliceEmpty':lambda x:mx.slice(x,mx.array([4],dtype=mx.int32),(0,),(0,)),
+        'DynamicSliceNoAxes':lambda x:mx.slice(x,mx.array([],dtype=mx.int32),(),(2,)),
+        'DynamicUpdate':lambda x:mx.slice_update(x,mx.array([8.,9.]),mx.array(1,dtype=mx.int32),(0,)),
+        'DynamicUpdateMatrix':lambda x:mx.slice_update(x.reshape(2,2),mx.array([[8.,9.]]),mx.array([1,0],dtype=mx.int32),(0,1)),
+        'DynamicUpdateEmpty':lambda x:mx.slice_update(x,mx.array([],dtype=mx.float32),mx.array([4],dtype=mx.int32),(0,)),
+        'RuntimeDynamicSlice':lambda x:mx.slice(x,x[:1].astype(mx.int32),(0,),(2,)),
+        'RuntimeDynamicUpdate':lambda x:mx.slice_update(x,mx.array([8.,9.]),x[:1].astype(mx.int32),(0,)),
+        'RuntimeDynamicAxes':lambda x:mx.slice(x.reshape(1,4),x[:2].astype(mx.int32)-mx.array([0,2]),(1,0),(1,2)),
+        'RuntimeDynamicUpdateAxes':lambda x:mx.slice_update(x.reshape(1,4),mx.array([[8.,9.]]),x[:2].astype(mx.int32)-mx.array([0,2]),(1,0)),
+        'PadConstant':lambda x:mx.pad(x,(1,2),constant_values=9),
+        'PadMatrix':lambda x:mx.pad(x.reshape(2,2),((1,0),(0,2)),constant_values=-2),
+        'PadEmpty':lambda x:mx.pad(x[:0],(1,2),constant_values=9),
+        'PadScalar':lambda x:mx.pad(x[0],(),constant_values=9),
+        'PadF16':lambda x:mx.pad(x.astype(mx.float16),(2,1),constant_values=0.5),
         'ExpandDims':lambda x:mx.expand_dims(x,(0,2)),
         'Squeeze':lambda x:mx.squeeze(x.reshape(1,4,1),(0,2)),
         'Flatten':lambda x:mx.flatten(x.reshape(2,2)),
@@ -142,6 +162,9 @@ def main():
         'Split':lambda x:mx.split(x,[1,3]),
         'SplitDuplicate':lambda x:mx.split(x,[2,2]),
     }
+    for dtype in ('int8','uint8','int16','uint16','int32','uint32','int64','uint64'):
+        functions['DynamicSlice-'+dtype] = lambda x,dtype=dtype:mx.slice(x,mx.array([1],dtype=getattr(mx,dtype)),(0,),(2,))
+        functions['DynamicUpdate-'+dtype] = lambda x,dtype=dtype:mx.slice_update(x,mx.array([8.,9.]),mx.array([1],dtype=getattr(mx,dtype)),(0,))
     reductions = {'SumKeep','Sum','Prod','Min','Max','All','Any','SumInt8','SumBool','ProdU8','SumEmpty','ProdEmpty','AllEmpty','AnyEmpty'}
     if args.family != 'all':
         functions = {name:function for name,function in functions.items() if
@@ -153,6 +176,7 @@ def main():
                      (args.family == 'layout' and name.startswith(('Strided','Concat','Split')))}
     args.output.mkdir(parents=True)
     rows = []
+    unavailable = []
     for backend, device in [('Cpu',mx.cpu),('Gpu',mx.gpu)]:
         if backend == 'Gpu' and not mx.metal.is_available():
             raise RuntimeError('Metal required')
@@ -166,7 +190,16 @@ def main():
                     # spells it CumLogaddexp). Export the identical Scan layout,
                     # change only its enum, then verify using Python import/eval.
                     export_function = lambda x: mx.cumsum(x)
-                mx.export_function(str(path),export_function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes'})
+                mx.export_function(str(path),export_function,x,shapeless=name in {'BroadcastDynamic','BroadcastAxes','NumberMean','NumberMeanAxis','NumberVariance'})
+                if name.startswith('Number'):
+                    contents = bytearray(path.read_bytes())
+                    # Specialize the independent dynamically traced signature.
+                    # Numerical nodes and metadata remain unchanged; checked
+                    # import intentionally does not expose shapeless execution.
+                    at = 8+len(mx.__version__)+4
+                    assert contents[at] == 1 and b'NumberOfElements' in contents
+                    contents[at] = 0
+                    path.write_bytes(contents)
                 if name == 'CumLogAddExp':
                     contents = path.read_bytes()
                     marker = struct.pack('<Q',4)+b'Scan'
@@ -179,11 +212,17 @@ def main():
                 required={'GatherTake':'Gather','GatherAxis':'GatherAxis','ScatterSet':'Scatter',
                           'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
                           'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split',
-                          'ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
+                          'NumberMean':'NumberOfElements','DynamicSlice':'DynamicSlice','DynamicUpdate':'DynamicSliceUpdate','PadConstant':'Pad','ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
                 if required and required.encode() not in path.read_bytes():
                     raise AssertionError(f'{name} did not retain {required}')
                 ys = mx.import_function(str(path))(x)
-                mx.eval(*ys)
+                try:
+                    mx.eval(*ys)
+                except RuntimeError as error:
+                    if backend == 'Gpu' and name == 'PadScalar' and 'gg0_copyfloat32float32' in str(error):
+                        unavailable.append(path.name+'\tgg0_copyfloat32float32')
+                        continue
+                    raise
                 if name == 'CumLogAddExp':
                     oracle = function(x)
                     mx.eval(oracle)
@@ -194,7 +233,8 @@ def main():
                 rows.append('\t'.join([path.name,encoded]))
     data = ('\n'.join(rows)+'\n').encode()
     (args.output/'outputs.tsv').write_bytes(data)
-    (args.output/'provenance.json').write_text(json.dumps({'mlx_version':mx.__version__,'scan_alias_workaround':'CumLogAddExp enum patched in independent CumSum export and verified against Python oracle','cases':len(rows),'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'outputs_sha256':hashlib.sha256(data).hexdigest(),'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.glob('*.mlxfn')}},indent=2)+'\n')
+    (args.output/'unavailable.tsv').write_text('\n'.join(unavailable)+('\n' if unavailable else ''))
+    (args.output/'provenance.json').write_text(json.dumps({'mlx_version':mx.__version__,'number_shape_specialization':'Header shapeless flag cleared after independent tracing; unchanged nodes evaluated by Python importer','scan_alias_workaround':'CumLogAddExp enum patched in independent CumSum export and verified against Python oracle','cases':len(rows),'unavailable':unavailable,'generator_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'outputs_sha256':hashlib.sha256(data).hexdigest(),'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.glob('*.mlxfn')}},indent=2)+'\n')
     print(json.dumps({'cases':len(rows),'output':str(args.output)}))
 
 

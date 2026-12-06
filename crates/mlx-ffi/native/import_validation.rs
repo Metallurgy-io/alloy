@@ -27,7 +27,7 @@ fn adapt(input: &str) -> io::Result<String> {
     replace(
         &mut source,
         "#include <map>",
-        "#include <map>\n#include <limits>\n#include <cstring>\n#include <unordered_set>\n#include \"mlx/ops.h\"",
+        "#include <map>\n#include <limits>\n#include <cmath>\n#include <cstring>\n#include <unordered_set>\n#include \"mlx/ops.h\"",
         1,
     )?;
     replace(
@@ -288,11 +288,13 @@ void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRange
 // an index can execute earlier nodes, whose own indexed inputs are checked first.
 void alloy_import_runtime_indices(Primitive& primitive, std::vector<array>& inputs,
     AlloyIndexRanges& ranges) {
-  size_t count = 0;
-  if (dynamic_cast<GatherAxis*>(&primitive) || dynamic_cast<ScatterAxis*>(&primitive)) count = 1;
+  size_t count = 0, first = 1;
+  if (dynamic_cast<DynamicSlice*>(&primitive)) count = 1;
+  else if (dynamic_cast<DynamicSliceUpdate*>(&primitive)) { count = 1; first = 2; }
+  else if (dynamic_cast<GatherAxis*>(&primitive) || dynamic_cast<ScatterAxis*>(&primitive)) count = 1;
   else if (auto* gather = dynamic_cast<Gather*>(&primitive)) count = gather->state().first.size();
   else if (auto* scatter = dynamic_cast<Scatter*>(&primitive)) count = scatter->state().second.size();
-  for (size_t i = 1; i <= count; ++i) {
+  for (size_t i = first; i < first + count; ++i) {
     auto& value = inputs.at(i);
     if (ranges.count(value.id())) continue;
     auto host = contiguous(copy(value, Device::cpu), false, Device::cpu);
@@ -680,7 +682,7 @@ T deserialize(Reader& is) {"#,
           alloy_import_broadcast_reduce_slice(*prim, inputs, {shape}, {type});
           alloy_import_indexed(*prim, inputs, {shape}, {type}, index_ranges);
           alloy_import_layout(*prim, inputs, {shape}, {type});
-          alloy_import_additional(*prim, inputs, {shape}, {type});
+          alloy_import_additional(*prim, inputs, {shape}, {type}, index_ranges);
           alloy_import_checked_values(*prim, inputs);
           tape.emplace_back(
               std::move(shape), type, std::move(prim), std::move(inputs));"#,
@@ -744,7 +746,7 @@ T deserialize(Reader& is) {"#,
           alloy_import_broadcast_reduce_slice(*prim, inputs, shapes, types);
           alloy_import_indexed(*prim, inputs, shapes, types, index_ranges);
           alloy_import_layout(*prim, inputs, shapes, types);
-          alloy_import_additional(*prim, inputs, shapes, types);
+          alloy_import_additional(*prim, inputs, shapes, types, index_ranges);
           alloy_import_checked_values(*prim, inputs);
           auto arrays = array::make_arrays("#,
         1,
@@ -897,7 +899,7 @@ ImportedFunction import_function(const std::string& file) {"#,
       alloy_import_stateful(a.primitive(), real_inputs, checked_shapes, checked_types);
       alloy_import_broadcast_reduce_slice(a.primitive(), real_inputs, checked_shapes, checked_types);
       alloy_import_layout(a.primitive(), real_inputs, checked_shapes, checked_types);
-      alloy_import_additional(a.primitive(), real_inputs, checked_shapes, checked_types);
+      alloy_import_additional(a.primitive(), real_inputs, checked_shapes, checked_types, index_ranges);
       alloy_import_checked_values(a.primitive(), real_inputs);
       alloy_import_indexed(a.primitive(), real_inputs, checked_shapes, checked_types, index_ranges);
       if (a.siblings().empty()) {"#,
@@ -959,7 +961,7 @@ mod tests {
             }
         }
         assert_eq!(names, accounted);
-        assert_eq!(supported, 84);
+        assert_eq!(supported, 88);
         let generated = adapt(source).unwrap();
         assert!(
             generated

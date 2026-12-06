@@ -84,8 +84,8 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 84 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 32
+in the pinned factory (aliases share their type's row). Its 88 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 28
 reject at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
@@ -94,7 +94,8 @@ silently grant it checked-import support.
 The additional validators cover unary math and complex projections, Select,
 bitwise operations, normalized matrix/AddMM inputs and batches, sort/partition/
 arg-reduction axes, Scan enums and Boolean accumulation, Softmax, SearchSorted,
-Full, Squeeze, ExpandDims, Flatten and Unflatten. They check arity, normalized
+Full, Squeeze, ExpandDims, Flatten, Unflatten, Pad, NumberOfElements,
+DynamicSlice and DynamicSliceUpdate. They check arity, normalized
 state, input shapes/dtypes and every output shape/dtype before native array
 construction. Broadcast retains its additional shape-dependency inputs used
 by dynamic tracing. Concatenate sums and flattened sizes use checked wide
@@ -108,7 +109,7 @@ Checked import additionally:
   `UnsupportedState`, without changing raw shapeless behavior;
 - copies **all** constants during import, validates Boolean payload bytes, and
   retains no file-backed lazy constant loads;
-- validates computed gather/scatter indices in tape order on every application,
+- validates computed gather/scatter indices and dynamic starts in tape order on every application,
   freezes their checked values, and rechecks primitive metadata before graph
   reconstruction; a failed range check prevents that indexed consumer from
   being constructed;
@@ -129,14 +130,50 @@ qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
 Remaining checked-import implementations are explicit: Arange/RandomBits;
-Depends/NumberOfElements/Pad/View; DynamicSlice/DynamicSliceUpdate/SliceUpdate/
-MaskedScatter; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+Depends/View; SliceUpdate/MaskedScatter; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
 QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
 RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
 CustomKernel. These need their own state, shape, dtype, value, backend and
 transformation contracts before being admitted. View also needs Boolean
 representation proofs; CustomKernel must not gain implicit authorization to
 compile file-supplied code.
+
+### Padding, element counts, and dynamic regions
+
+Pad validates two inputs, matching value/input dtypes, a one-element fill value,
+axis and width-vector lengths, original negative axes, nonnegative widths, and
+checked cumulative padded dimensions. Repeated axes retain native cumulative
+padding semantics; the stored output shape/dtype must match the full footprint.
+The independent MLX wheel and this build both report a missing
+`gg0_copyfloat32float32` kernel for rank-zero Metal padding. This is preserved as
+an observable native evaluation error, without a CPU fallback. Vector, matrix,
+empty-input and F16 padding have exact CPU/Metal execution fixtures.
+
+NumberOfElements validates unary/scalar output metadata, normalized axes and the
+state-selected output dtype. Repeated/unsorted axes retain native multiplication
+order. The adapter computes the same double-valued cardinality or reciprocal
+from input metadata, rejecting unsafe integral conversions (including infinite
+inverse-zero counts and the rounded 64-bit upper boundary) and finite values
+outside the selected floating dtype's range. Floating inverse-zero infinity and
+Boolean conversion remain native. Scalar inputs with no axes and empty axis
+lists are supported. Independent mean/variance fixtures retain the actual
+NumberOfElements node from dynamic tracing, then specialize only the file's
+header flag to the recorded shape; general shapeless import remains rejected.
+
+DynamicSlice and DynamicSliceUpdate validate input/output arity and dtypes,
+region rank and dimensions, integer scalar/vector start metadata, normalized
+unique axes, and matching start/axis counts. Static integer constants are
+checked during import. On application, computed starts are copied to owned,
+contiguous snapshots before the indexed consumer is constructed, including
+nested index graphs. Every entry must satisfy
+`0 <= start[i] <= source.shape(axis[i]) - region.shape(axis[i])`.
+Each axis has its own bound; an aggregate minimum/maximum does not establish this
+proof. This checks all eight integer widths without narrowing UInt64/Int64
+values. Negative starts are rejected because these primitives form direct
+memory offsets rather than performing gather-style negative-index wrapping.
+Empty slices/updates and empty axis lists keep the same metadata/value contract.
+The fixtures cover scalar/vector starts, reversed/noncontiguous source views,
+all integer widths, computed starts, per-axis failures, recovery and file mutation.
 
 ### Reproduce import validation
 
@@ -152,7 +189,10 @@ Generate independent execution fixtures with
 the MLX 0.32.5 reference environment. The provenance records the upstream
 logcumsumexp export workaround: change the Scan enum in an independent CumSum
 export and compare its imported evaluation with Python's logcumsumexp result.
-All reference comparisons remain exact; no tolerance is widened.
+NumberOfElements specialization and explicitly unavailable backend cases are
+also recorded in the provenance. `unavailable.tsv` records native errors to
+replay without fallback. All reference comparisons remain exact; no tolerance
+is widened.
 
 Run `native_import_validation` and `native_checked_import` explicitly with
 `--ignored --test-threads=1`, setting `ALLOY_MLX_IMPORT_CORPUS`,

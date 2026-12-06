@@ -32,8 +32,8 @@ CustomKernel	reject
 Depends	reject
 DivMod	existing
 Divide	existing
-DynamicSlice	reject
-DynamicSliceUpdate	reject
+DynamicSlice	additional
+DynamicSliceUpdate	additional
 Eig	reject
 Eigh	reject
 Equal	existing
@@ -74,8 +74,8 @@ Minimum	existing
 Multiply	existing
 Negative	existing
 NotEqual	existing
-NumberOfElements	reject
-Pad	reject
+NumberOfElements	additional
+Pad	additional
 Partition	additional
 Power	existing
 QRF	reject
