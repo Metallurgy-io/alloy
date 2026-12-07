@@ -963,7 +963,7 @@ mod tests {
             }
         }
         assert_eq!(names, accounted);
-        assert_eq!(supported, 90);
+        assert_eq!(supported, 92);
         let generated = adapt(source).unwrap();
         assert!(
             generated

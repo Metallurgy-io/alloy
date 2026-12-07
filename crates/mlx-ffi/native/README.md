@@ -84,8 +84,8 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 90 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 26
+in the pinned factory (aliases share their type's row). Its 92 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 24
 reject at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
@@ -129,14 +129,58 @@ This boundary is not a file/resource quota, a sandbox, a performance claim, or
 qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
-Remaining checked-import implementations are explicit: Arange/RandomBits;
-Depends/View; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+Remaining checked-import implementations are explicit: Depends/View; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
 QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
 RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
 CustomKernel. These need their own state, shape, dtype, value, backend and
 transformation contracts before being admitted. View also needs Boolean
 representation proofs; CustomKernel must not gain implicit authorization to
 compile file-supplied code.
+
+### Arange and random bits
+
+Arange requires zero inputs and one rank-one output. Before calling any native
+length inference, it validates finite start/stop/step, a nonzero step, a finite
+ceil-based length within the native signed shape-inference range, and exact
+stored output length. Bool outputs reject. The typed start and next value must
+be representable; signed 32/64-bit progression checks also cover native typed
+step subtraction and the CPU loop's increment after its final write. Defined
+narrow-integer and unsigned arithmetic retain native semantics. Infinite-step
+public arange results are constants, not admitted Arange primitive states.
+Native backend dtype availability remains observable without fallback.
+
+RandomBits validates unary arity, width in {1,2,4}, the corresponding UInt8/
+UInt16/UInt32 output dtype, state/output shape agreement, UInt32 keys ending in a
+pair dimension of two, and equality of key-batch and output-batch prefixes.
+Empty key batches require empty outputs. Key/output counts are bounded before
+native indexing arithmetic. Explicit key values remain unrestricted UInt32
+words; no global RNG state or request key is mutated.
+
+The pinned Metal `rbits`/`rbitsc` kernels store a full four-byte primary word even
+for a final odd partial word. The adapter rejects that layout before execution:
+for a nonempty output, `bytes_per_key % 4 != 0` and
+`ceil(bytes_per_key / 4) % 2 != 0` returns
+`UnsupportedState("unaligned Metal random tail")`. These are source-qualified
+policy rejections, not numerical tolerance exceptions or observed independent
+kernel successes. CPU bounded tails remain admitted. Metal's aligned and
+bounded secondary-tail layouts execute normally. Kernel correction is required
+before widening this particular Metal capability.
+
+`scripts/mlx_import_generator_reference.py --family all --output <new-external-dir>`
+builds minimal version-locked wire fixtures and evaluates them with independent
+MLX 0.32.5. This keeps zero-input Arange primitives from being constant-folded
+away by export. Arange results also match public arange; random byte counts
+compatible with public split also match split, using explicit keys. The matrix
+covers all output widths, partial byte tails on CPU, scalar/empty outputs,
+multiple/nested/empty key batches, transposed and broadcast keys, exact wide
+integer values, and CPU F64. Metal F64 execution is not qualified here.
+
+Run `native_import_generators` with `ALLOY_MLX_IMPORT_GENERATORS` naming the
+all-family directory and `--ignored --test-threads=1`. Output dtype, shape and
+raw integer/floating words must match exactly. No conversion of random values
+to Float32 is used. The tests replay calls with the same key, recover after a
+wrong key signature, retain outputs after dropping function/input handles, and
+verify all entries in `guarded.tsv` reject without executing the unsafe kernel.
 
 ### Slice updates and masked assignment
 

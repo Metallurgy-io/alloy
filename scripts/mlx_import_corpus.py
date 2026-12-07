@@ -177,6 +177,36 @@ def main():
 
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
+        ('arange-input-arity','Arange',struct.pack('<ddd',0,4,1),[f4],[f4],'Invalid additional primitive arity'),
+        ('arange-output-arity','Arange',struct.pack('<ddd',0,4,1),[],[f4,f4],'Invalid additional primitive arity'),
+        ('arange-zero-step','Arange',struct.pack('<ddd',0,4,0),[],[f4],'Invalid arange state'),
+        ('arange-nan-start','Arange',struct.pack('<ddd',float('nan'),4,1),[],[f4],'Invalid arange state'),
+        ('arange-inf-stop','Arange',struct.pack('<ddd',0,float('inf'),1),[],[f4],'Invalid arange state'),
+        ('arange-inf-step','Arange',struct.pack('<ddd',0,4,float('inf')),[],[f4],'Invalid arange state'),
+        ('arange-overflow-length','Arange',struct.pack('<ddd',0,2**31,1),[],[f4],'Invalid arange length'),
+        ('arange-negative-overflow-length','Arange',struct.pack('<ddd',0,-1e30,1),[],[([0],10)],'Invalid arange length'),
+        ('arange-output-shape','Arange',struct.pack('<ddd',0,4,1),[],[f2],'Inconsistent additional output metadata'),
+        ('arange-bool','Arange',struct.pack('<ddd',0,4,1),[],[([4],0)],'Invalid arange dtype'),
+        ('arange-next-overflow','Arange',struct.pack('<ddd',1e308,1.1e308,1e308),[],[([1],10)],'Invalid arange next value'),
+        ('arange-i8-scalar','Arange',struct.pack('<ddd',127,128,1),[],[([1],5)],'Unrepresentable arange scalar'),
+        ('arange-u64-scalar','Arange',struct.pack('<ddd',float(2**64),float(2**64+4096),4096),[],[([1],4)],'Unrepresentable arange scalar'),
+        ('arange-unsigned-negative','Arange',struct.pack('<ddd',-1,3,1),[],[([4],3)],'Unrepresentable arange scalar'),
+        ('arange-signed-after-last','Arange',struct.pack('<ddd',2**31-2,2**31,1),[],[([2],7)],'Overflowing signed arange progression'),
+        ('arange-signed-delta','Arange',struct.pack('<ddd',-2**31,2**31,2**31),[],[([2],7)],'Overflowing signed arange progression'),
+        ('arange-f16-scalar','Arange',struct.pack('<ddd',70000,70001,1),[],[([1],9)],'Unrepresentable arange scalar'),
+        ('random-arity','RandomBits',vec('i',[4])+struct.pack('<i',4),[],[([4],3)],'Invalid additional primitive arity'),
+        ('random-width-zero','RandomBits',vec('i',[4])+struct.pack('<i',0),[([2],3)],[([4],3)],'Invalid random bit width'),
+        ('random-width-eight','RandomBits',vec('i',[4])+struct.pack('<i',8),[([2],3)],[([4],3)],'Invalid random bit width'),
+        ('random-width-negative','RandomBits',vec('i',[4])+struct.pack('<i',-1),[([2],3)],[([4],3)],'Invalid random bit width'),
+        ('random-key-dtype','RandomBits',vec('i',[4])+struct.pack('<i',4),[f2],[([4],3)],'Invalid random key metadata'),
+        ('random-key-scalar','RandomBits',vec('i',[4])+struct.pack('<i',4),[([],3)],[([4],3)],'Invalid random key metadata'),
+        ('random-key-length','RandomBits',vec('i',[4])+struct.pack('<i',4),[([3],3)],[([4],3)],'Invalid random key metadata'),
+        ('random-output-dtype','RandomBits',vec('i',[4])+struct.pack('<i',2),[([2],3)],[([4],3)],'Inconsistent additional output metadata'),
+        ('random-output-shape','RandomBits',vec('i',[4])+struct.pack('<i',4),[([2],3)],[([5],3)],'Inconsistent additional output metadata'),
+        ('random-state-negative','RandomBits',vec('i',[-1])+struct.pack('<i',4),[([2],3)],[([4],3)],'Invalid or overflowing shape'),
+        ('random-batch-prefix','RandomBits',vec('i',[2,4])+struct.pack('<i',4),[([3,2],3)],[([2,4],3)],'Invalid random key batch prefix'),
+        ('random-batch-rank','RandomBits',vec('i',[])+struct.pack('<i',4),[([3,2],3)],[([],3)],'Invalid random key batch prefix'),
+        ('random-empty-keys-nonempty','RandomBits',vec('i',[1])+struct.pack('<i',4),[([0,2],3)],[([1],3)],'Invalid random key batch prefix'),
         ('masked-arity','MaskedScatter',b'',[([1,4],10),([1,4],0)],[([1,4],10)],'Invalid additional primitive arity'),
         ('masked-destination-scalar','MaskedScatter',b'',[([],10),([],0),([1],10)],[([],10)],'Invalid masked scatter mask metadata'),
         ('masked-mask-dtype','MaskedScatter',b'',[([1,4],10),([1,4],7),([1,2],10)],[([1,4],10)],'Invalid masked scatter mask metadata'),
@@ -371,6 +401,8 @@ def main():
           [([1,4],10),([1,4],0,b'\0'*4),([1,0],10,b'')],[([1,4],10)],'OK')
     graph('valid-masked-empty-batch','MaskedScatter',b'',
           [([0,2],10),([0,2],0,b''),([0,1],10,b'')],[([0,2],10)],'OK')
+    graph('valid-random-short-tail','RandomBits',vec('i',[1])+struct.pack('<i',1),[([2],3)],[([1],1)],'OK')
+    manifest[-1]['expected'] = '[checked_import] unsupported state: unaligned Metal random tail'
     graph('axis-softmax-empty','Softmax',b'\0',[([0],10)],[([0],10)],'Empty CPU softmax axis')
     # Metal explicitly supports empty softmax; the CPU evaluator divides by zero.
     manifest[-1]['expected'] = 'OK'

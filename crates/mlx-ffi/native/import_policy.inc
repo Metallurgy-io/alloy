@@ -232,6 +232,83 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     output(inputs[1].shape(), uint32);
     return;
   }
+  if (auto* p = dynamic_cast<Arange*>(&primitive)) {
+    arity(0);
+    auto [start, stop, step] = p->state();
+    if (!std::isfinite(start) || !std::isfinite(stop) || !std::isfinite(step) || step == 0)
+      fail("[import_function] Invalid arange state.");
+    double length = std::ceil((stop - start) / step);
+    if (!std::isfinite(length) || length < std::numeric_limits<int>::min() ||
+        length > std::numeric_limits<ShapeElem>::max())
+      fail("[import_function] Invalid arange length.");
+    auto size = static_cast<ShapeElem>(std::max(length, 0.0));
+    Dtype type = types[0];
+    if (type == bool_) fail("[import_function] Invalid arange dtype.");
+    double next = start + step;
+    if (!std::isfinite(next)) fail("[import_function] Invalid arange next value.");
+    if (issubdtype(type, integer)) {
+      bool is_signed = issubdtype(type, signedinteger);
+      int bits = type.size() * 8;
+      double upper = std::ldexp(1.0, bits - (is_signed ? 1 : 0));
+      double lower = is_signed ? -upper : 0;
+      auto valid_cast = [&](double value) {
+        value = std::trunc(value);
+        return value >= lower && value < upper;
+      };
+      if (!valid_cast(start) || !valid_cast(next))
+        fail("[import_function] Unrepresentable arange scalar.");
+      if (is_signed && bits >= 32) {
+        __int128 first = static_cast<__int128>(std::trunc(start));
+        __int128 delta = static_cast<__int128>(std::trunc(next)) - first;
+        __int128 limit = __int128{1} << (bits - 1);
+        __int128 after_last = first + static_cast<__int128>(size) * delta;
+        // CPU increments once after writing the last element. Prove that
+        // increment and the native typed subtraction, not just stored values.
+        if (delta < -limit || delta >= limit || after_last < -limit || after_last >= limit)
+          fail("[import_function] Overflowing signed arange progression.");
+      }
+    } else {
+      double maximum = type == float16 ? 65504.0 : type == bfloat16 ?
+          std::ldexp(2.0 - std::ldexp(1.0, -7), 127) : type == float64 ?
+          std::numeric_limits<double>::max() : std::numeric_limits<float>::max();
+      if (std::abs(start) > maximum || std::abs(next) > maximum)
+        fail("[import_function] Unrepresentable arange scalar.");
+    }
+    output({size}, type);
+    return;
+  }
+  if (auto* p = dynamic_cast<RandomBits*>(&primitive)) {
+    arity(1);
+    auto [shape, width] = p->state();
+    if (width != 1 && width != 2 && width != 4)
+      fail("[import_function] Invalid random bit width.");
+    Dtype type = width == 1 ? uint8 : width == 2 ? uint16 : uint32;
+    alloy_import_shape(shape, type);
+    const auto& keys = inputs[0];
+    if (keys.dtype() != uint32 || keys.ndim() == 0 || keys.shape(-1) != 2)
+      fail("[import_function] Invalid random key metadata.");
+    if (shape.size() + 1 < keys.ndim() ||
+        !std::equal(keys.shape().begin(), keys.shape().end()-1, shape.begin()))
+      fail("[import_function] Invalid random key batch prefix.");
+    if (keys.size() > static_cast<size_t>(std::numeric_limits<ShapeElem>::max()))
+      fail("[import_function] Random key count exceeds native indexing capacity.");
+    output(shape, type);
+    size_t elements = 1;
+    for (int dim : shape) elements *= static_cast<size_t>(dim);
+    if (elements > static_cast<size_t>(std::numeric_limits<ShapeElem>::max()))
+      fail("[import_function] Random output exceeds native indexing capacity.");
+    if (elements) {
+      size_t key_count = keys.size()/2;
+      // Prefix equality guarantees nonzero key_count for a nonempty output.
+      size_t bytes_per_key = (elements/key_count)*width;
+      size_t words_per_key = (bytes_per_key+3)/4;
+      // Pinned Metal rbits{c} always stores four bytes for the primary word,
+      // including its final odd word. Do not dispatch an unbounded short tail.
+      if (primitive.stream().device == Device::gpu && bytes_per_key%4 && words_per_key%2)
+        throw std::runtime_error("[checked_import] unsupported state: unaligned Metal random tail");
+    }
+    return;
+  }
   if (dynamic_cast<MaskedScatter*>(&primitive)) {
     arity(3);
     const auto& destination = inputs[0];

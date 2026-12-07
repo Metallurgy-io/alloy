@@ -3,7 +3,7 @@
 Abs	additional
 Add	existing
 AddMM	additional
-Arange	reject
+Arange	additional
 ArcCos	additional
 ArcCosh	additional
 ArcSin	additional
@@ -83,7 +83,7 @@ Quantize	reject
 QuantizedMatmul	reject
 RMSNorm	reject
 RMSNormVJP	reject
-RandomBits	reject
+RandomBits	additional
 Real	additional
 Reduce	existing
 Remainder	existing
