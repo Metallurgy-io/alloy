@@ -84,8 +84,8 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 92 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 24
+in the pinned factory (aliases share their type's row). Its 94 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 22
 reject at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
@@ -129,12 +129,11 @@ This boundary is not a file/resource quota, a sandbox, a performance claim, or
 qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
-Remaining checked-import implementations are explicit: Depends/View; Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+Remaining checked-import implementations are explicit: Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
 QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
 RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
 CustomKernel. These need their own state, shape, dtype, value, backend and
-transformation contracts before being admitted. View also needs Boolean
-representation proofs; CustomKernel must not gain implicit authorization to
+transformation contracts before being admitted. CustomKernel must not gain implicit authorization to
 compile file-supplied code.
 
 ### Arange and random bits
@@ -312,3 +311,36 @@ to `compile_shapeless()`. Its owned `ShapelessClosure` requires an unsafe
 application with explicit dynamic graph-shape guarantees. This preserves the
 native feature without treating a first-shape index proof as valid for every
 subsequent shape. General safe shape-polymorphic constraints remain open.
+
+### Depends and View
+
+Depends requires at least one output and strictly more inputs than outputs.
+Each output must match the corresponding leading input's shape and dtype;
+remaining inputs remain execution dependencies. Tests cover mixed output shapes
+and dtypes, shared aliases, chains and empty arrays. A dependency containing the
+independently failing Metal scalar Pad still fails when Depends returns an
+otherwise valid array; the validator does not prune dependency effects.
+
+View requires one input and one output with the serialized target dtype.
+Scalars preserve element width. For non-scalars, the last-axis byte count must
+be divisible by the target width; the resulting last dimension and total shape
+must fit the import bounds. Output metadata must match that exact result.
+Before runtime reconstruction, View receives an owned, aligned, contiguous
+snapshot, avoiding native aliasing of misaligned offsets or truncated stride
+scaling. Snapshots preserve raw bytes; numerical producers retain their original
+backend. Boolean targets additionally require every source byte to be 0 or 1,
+proved from owned constants or on every application before constructing the
+Boolean View. An invalid application does not poison later valid applications.
+Raw import also snapshots every constant so floating-point bytes viewed as
+Boolean are rejected at import rather than deferred until application.
+This introduces copying and is not a zero-copy or performance qualification.
+
+`scripts/mlx_import_view_reference.py` creates minimal pinned wire graphs and
+executes them independently in MLX 0.32.5. Its 31 exact-word CPU/Metal cases cover
+all 14 dtypes on CPU, all except float64 on Metal, and scalar views. Payloads
+include NaN payload bits, signed zero, low mantissa bits and wide integer words.
+Metal's native import rejects float64 metadata; no CPU fallback is supplied.
+Generic exported references also cover reverse and transposed inputs, empty
+views, Boolean round trips, and changed element widths. Tests use exact bits,
+with no tolerance widening, and retain graph ownership after file mutation and
+handle drop.

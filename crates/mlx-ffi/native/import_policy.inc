@@ -61,6 +61,16 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     if (ax < 0 || static_cast<size_t>(ax) >= inputs[0].ndim())
       fail("[import_function] Invalid additional axis.");
   };
+  if (dynamic_cast<Depends*>(&primitive)) {
+    if (shapes.empty() || types.size() != shapes.size() || inputs.size() <= shapes.size() ||
+        inputs.size() > static_cast<size_t>(std::numeric_limits<ShapeElem>::max()))
+      fail("[import_function] Invalid depends arity.");
+    for (size_t i = 0; i < shapes.size(); ++i) {
+      if (shapes[i] != inputs[i].shape() || types[i] != inputs[i].dtype())
+        fail("[import_function] Inconsistent depends output metadata.");
+    }
+    return;
+  }
   if (auto* log = dynamic_cast<Log*>(&primitive)) {
     if (log->state() < Log::two || log->state() > Log::e)
       fail("[import_function] Invalid logarithm base.");
@@ -230,6 +240,33 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     if (inputs[0].ndim() != 1 || inputs[0].size() > UINT32_MAX || inputs[0].dtype() != inputs[1].dtype())
       fail("[import_function] Invalid searchsorted input metadata.");
     output(inputs[1].shape(), uint32);
+    return;
+  }
+  if (auto* p = dynamic_cast<View*>(&primitive)) {
+    arity(1);
+    const auto& source = inputs[0];
+    Dtype type = p->state();
+    auto input_bytes = source.dtype().size(), output_bytes = type.size();
+    Shape shape = source.shape();
+    if (shape.empty()) {
+      if (input_bytes != output_bytes)
+        fail("[import_function] Invalid scalar view width.");
+    } else {
+      int64_t bytes = static_cast<int64_t>(shape.back()) * input_bytes;
+      if (bytes % output_bytes) fail("[import_function] Indivisible view last dimension.");
+      int64_t length = bytes/output_bytes;
+      if (length > std::numeric_limits<ShapeElem>::max())
+        fail("[import_function] Overflowing view last dimension.");
+      shape.back() = static_cast<ShapeElem>(length);
+    }
+    alloy_import_shape(shape, type);
+    output(shape, type);
+    if (type == bool_ && ranges.count(source.id())) {
+      for (size_t i = 0; i < source.nbytes(); ++i) {
+        if (source.data<uint8_t>()[i] > 1)
+          fail("[import_function] Invalid Boolean view representation.");
+      }
+    }
     return;
   }
   if (auto* p = dynamic_cast<Arange*>(&primitive)) {

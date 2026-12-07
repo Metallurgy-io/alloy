@@ -88,6 +88,24 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'ViewU32':lambda x:x.view(mx.uint32),
+        'ViewU8':lambda x:x.view(mx.uint8),
+        'ViewU16':lambda x:x.view(mx.uint16),
+        'ViewU64':lambda x:x.view(mx.uint64).view(mx.uint32),
+        'ViewRoundtrip':lambda x:x.view(mx.uint8).view(mx.float32),
+        'ViewTranspose':lambda x:x.reshape(2,2).T.view(mx.uint8),
+        'ViewReverse':lambda x:x[::-1].view(mx.uint16),
+        'ViewEmpty':lambda x:x[:0].view(mx.uint8),
+        'ViewScalar':lambda x:x[0].view(mx.uint32),
+        'ViewBool':lambda x:(x.astype(mx.uint32)&1).view(mx.bool_),
+        'ViewBoolRoundtrip':lambda x:(x>2).view(mx.uint8).view(mx.bool_),
+        'ViewLowBits':lambda x:(x.astype(mx.uint32)+0x3f800001).view(mx.float32),
+        'DependsPadFailure':lambda x:mx.depends([x],[mx.pad(x[0],(),constant_values=9)])[0],
+        'DependsSingle':lambda x:mx.depends([x],[x+1])[0],
+        'DependsMultiple':lambda x:mx.depends([x,x[:2],x.astype(mx.int32)],[x.sum()]),
+        'DependsShared':lambda x:mx.depends([x,x],[x+1]),
+        'DependsChain':lambda x:mx.depends(mx.depends([x],[x+1]),[x*2])[0],
+        'DependsEmpty':lambda x:mx.depends([x[:0]],[x.sum()])[0],
         'MaskedConstant':lambda x:masked(x,mx.array([True,False,True,False]),mx.array([8.,9.])),
         'MaskedAll':lambda x:masked(x,mx.array([True]*4),x[::-1]),
         'MaskedNone':lambda x:masked(x,mx.array([False]*4),mx.array([],dtype=mx.float32)),
@@ -263,6 +281,8 @@ def main():
                           'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
                           'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split',
                           'NumberMean':'NumberOfElements','DynamicSlice':'DynamicSlice','DynamicUpdate':'DynamicSliceUpdate','PadConstant':'Pad','ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
+                if name.startswith('View'): required = 'View'
+                if name.startswith('Depends'): required = 'Depends'
                 if name.startswith('SliceUpdate'): required = 'SliceUpdate'
                 if name.startswith('Masked') or name.startswith('RuntimeMask'): required = 'MaskedScatter'
                 if required and required.encode() not in path.read_bytes():
@@ -271,7 +291,7 @@ def main():
                 try:
                     mx.eval(*ys)
                 except RuntimeError as error:
-                    if backend == 'Gpu' and name == 'PadScalar' and 'gg0_copyfloat32float32' in str(error):
+                    if backend == 'Gpu' and name in ('PadScalar','DependsPadFailure') and 'gg0_copyfloat32float32' in str(error):
                         unavailable.append(path.name+'\tgg0_copyfloat32float32')
                         continue
                     raise

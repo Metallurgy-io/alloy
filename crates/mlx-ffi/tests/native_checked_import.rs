@@ -57,6 +57,8 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
                 "bfloat16" => DType::BFloat16,
                 "int32" => DType::Int32,
                 "uint32" => DType::Uint32,
+                "uint8" => DType::Uint8,
+                "uint16" => DType::Uint16,
                 "bool" | "bool_" => DType::Bool,
                 dtype => panic!("unexpected reference dtype {dtype}"),
             };
@@ -84,7 +86,7 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
         }
         passed += 1;
     }
-    assert_eq!(passed, 421);
+    assert_eq!(passed, 456);
     assert_eq!(shapeless, 4);
 }
 
@@ -184,6 +186,16 @@ fn checked_import_owns_all_constant_payloads_after_file_mutation_and_drop() {
     for backend in ["Cpu", "Gpu"] {
         for (name, expected) in [
             ("Add", vec![3., 4., 5., 6.]),
+            ("DependsSingle", vec![1., 2., 3., 4.]),
+            (
+                "ViewLowBits",
+                vec![
+                    f32::from_bits(0x3f800002),
+                    f32::from_bits(0x3f800003),
+                    f32::from_bits(0x3f800004),
+                    f32::from_bits(0x3f800005),
+                ],
+            ),
             ("LogicalAnd", vec![1., 0., 1., 0.]),
             ("GatherTake", vec![4., 1., 2.]),
             ("SliceUpdateSet", vec![1., 8., 9., 4.]),
@@ -348,7 +360,7 @@ fn checked_import_preserves_independent_backend_failures() {
         );
         count += 1;
     }
-    assert_eq!(count, 1);
+    assert_eq!(count, 2);
 }
 
 #[test]

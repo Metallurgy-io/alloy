@@ -132,6 +132,8 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
                     "bfloat16" => DType::BFloat16,
                     "int32" => DType::Int32,
                     "uint32" => DType::Uint32,
+                    "uint8" => DType::Uint8,
+                    "uint16" => DType::Uint16,
                     "bool" | "bool_" => DType::Bool,
                     _ => panic!("unexpected dtype {dtype}"),
                 }
@@ -169,7 +171,7 @@ fn valid_imported_elementwise_graphs_execute_against_independent_outputs() {
             "indexed" => 30,
             "layout" => 22,
             "runtime" => 32,
-            "all" => 425,
+            "all" => 460,
             _ => panic!("unknown case group"),
         }
     );

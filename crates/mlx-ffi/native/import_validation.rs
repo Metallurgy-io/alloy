@@ -266,12 +266,13 @@ void alloy_import_scan_indices(const array& value, AlloyIndexRanges& ranges) {
     case Dtype::Val::uint16: alloy_import_scan_indices<uint16_t>(value, ranges); break;
     case Dtype::Val::uint32: alloy_import_scan_indices<uint32_t>(value, ranges); break;
     case Dtype::Val::uint64: alloy_import_scan_indices<uint64_t>(value, ranges); break;
-    default: break;
+    // Non-integral snapshots need an ownership tag for View's byte proof.
+    // Their range is never used as an integer-index proof: dtype checks precede it.
+    default: ranges.emplace(value.id(), AlloyIndexRange{}); break;
   }
 }
 
 void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRanges& ranges) {
-  if (!alloy_import_checked && !issubdtype(value.dtype(), integer) && value.dtype() != bool_) return;
   // Own the bytes checked at import rather than retain a mutable lazy file load.
   array snapshot(allocator::malloc(value.nbytes()), value.shape(), value.dtype());
   if (value.nbytes()) reader.read(snapshot.data<char>(), value.nbytes());
@@ -285,12 +286,13 @@ void alloy_import_constant_indices(Reader& reader, array& value, AlloyIndexRange
   alloy_import_scan_indices(value, ranges);
 }
 
-// Called in tape order, before constructing any indexed consumer. Evaluating
-// an index can execute earlier nodes, whose own indexed inputs are checked first.
+// Called in tape order, before constructing indexed consumers or View.
+// Evaluating a snapshot can execute earlier nodes, whose inputs are checked first.
 void alloy_import_runtime_indices(Primitive& primitive, std::vector<array>& inputs,
     AlloyIndexRanges& ranges) {
   size_t count = 0, first = 1;
-  if (dynamic_cast<MaskedScatter*>(&primitive)) count = 1;
+  if (dynamic_cast<View*>(&primitive)) { count = 1; first = 0; }
+  else if (dynamic_cast<MaskedScatter*>(&primitive)) count = 1;
   else if (dynamic_cast<DynamicSlice*>(&primitive)) count = 1;
   else if (dynamic_cast<DynamicSliceUpdate*>(&primitive)) { count = 1; first = 2; }
   else if (dynamic_cast<GatherAxis*>(&primitive) || dynamic_cast<ScatterAxis*>(&primitive)) count = 1;
@@ -963,7 +965,7 @@ mod tests {
             }
         }
         assert_eq!(names, accounted);
-        assert_eq!(supported, 92);
+        assert_eq!(supported, 94);
         let generated = adapt(source).unwrap();
         assert!(
             generated

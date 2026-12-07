@@ -29,7 +29,7 @@ Copy	existing
 Cos	additional
 Cosh	additional
 CustomKernel	reject
-Depends	reject
+Depends	additional
 DivMod	existing
 Divide	existing
 DynamicSlice	additional
@@ -115,4 +115,4 @@ Tan	additional
 Tanh	additional
 Transpose	existing
 Unflatten	additional
-View	reject
+View	additional

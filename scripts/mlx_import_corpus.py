@@ -177,6 +177,23 @@ def main():
 
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
+        ('view-no-input','View',spec([],3)[-5:],[],[([4],3)],'Invalid additional primitive arity'),
+        ('view-extra-input','View',spec([],3)[-5:],[f4,f4],[([4],3)],'Invalid additional primitive arity'),
+        ('view-scalar-width','View',spec([],1)[-5:],[([],10)],[([],1)],'Invalid scalar view width'),
+        ('view-indivisible','View',spec([],3)[-5:],[([3],1)],[([1],3)],'Indivisible view last dimension'),
+        ('view-expanded-overflow','View',spec([],1)[-5:],[([2**30],11)],[([4],1)],'Overflowing view last dimension'),
+        ('view-output-shape','View',spec([],3)[-5:],[f4],[([3],3)],'Inconsistent additional output metadata'),
+        ('view-output-dtype','View',spec([],3)[-5:],[f4],[f4],'Inconsistent additional output metadata'),
+        ('view-invalid-bool-integer','View',spec([],0)[-5:],[([1],3,struct.pack('<I',2))],[([4],0)],'Invalid Boolean view representation'),
+        ('view-invalid-bool-float','View',spec([],0)[-5:],[([],10,struct.pack('<f',1))],[([4],0)],'Invalid scalar view width'),
+        ('view-invalid-bool-float-bytes','View',spec([],0)[-5:],[([1],10,struct.pack('<f',1))],[([4],0)],'Invalid Boolean view representation'),
+        ('depends-no-input','Depends',b'',[],[f4],'Invalid depends arity'),
+        ('depends-no-dependency','Depends',b'',[f4],[f4],'Invalid depends arity'),
+        ('depends-output-count','Depends',b'',[f4,f4],[f4,f4],'Invalid depends arity'),
+        ('depends-output-shape','Depends',b'',[f4,f4],[f2],'Inconsistent depends output metadata'),
+        ('depends-output-dtype','Depends',b'',[f4,f4],[([4],7)],'Inconsistent depends output metadata'),
+        ('depends-sibling-shape','Depends',b'',[f4,f2,f4],[f4,f4],'Inconsistent depends output metadata'),
+        ('depends-sibling-dtype','Depends',b'',[f4,f2,f4],[f4,([2],7)],'Inconsistent depends output metadata'),
         ('arange-input-arity','Arange',struct.pack('<ddd',0,4,1),[f4],[f4],'Invalid additional primitive arity'),
         ('arange-output-arity','Arange',struct.pack('<ddd',0,4,1),[],[f4,f4],'Invalid additional primitive arity'),
         ('arange-zero-step','Arange',struct.pack('<ddd',0,4,0),[],[f4],'Invalid arange state'),
