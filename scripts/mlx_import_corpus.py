@@ -155,7 +155,7 @@ def main():
         sizes={0:1,1:1,2:2,3:4,4:8,5:1,6:2,7:4,8:8,9:2,10:4,11:8,12:2,13:8}
         return vec('i',shape)+struct.pack('<iB',dtype,sizes[dtype])
 
-    def graph(name, primitive, state, inputs, outputs, error):
+    def graph(name, primitive, state, inputs, outputs, error, metal_error=None):
         # Fresh minimal tape with typed placeholders. Invalid graphs are only
         # imported, never evaluated. Independent Python generates valid graphs.
         ids=list(range(100,100+len(inputs))); out_ids=list(range(200,200+len(outputs)))
@@ -173,8 +173,81 @@ def main():
         else: node+=struct.pack('<Q',len(outputs)-1)+vec('Q',out_ids)+struct.pack('<Q',len(outputs))+b''.join(vec('i',s[0]) for s in outputs)+struct.pack('<Q',len(outputs))+b''.join(spec([],s[1])[-5:] for s in outputs)
         save(name,header+tape+node,error)
         metal_node=prefix+struct.pack('<iii',0,1,0)+node[len(prefix)+len(stream_data):]
-        save(name+'-metal',header+tape+metal_node,error)
+        save(name+'-metal',header+tape+metal_node,error if metal_error is None else metal_error)
 
+    def conv_state(strides=(1,),lo=(0,),hi=(0,),kd=(1,),id=(1,),groups=1,flip=False):
+        return b''.join(vec('i',v) for v in [strides,lo,hi,kd,id])+struct.pack('<i?',groups,flip)
+    def fft_state(axes=(0,),inverse=False,real=False,odd=False):
+        return vec('Q',axes)+struct.pack('<???',inverse,real,odd)
+    conv_in=([1,4,1],10); conv_w=([1,2,1],10); conv_out=([1,3,1],10)
+    for name,state,ins,outs,error in [
+        ('arity',conv_state(),[conv_in],[conv_out],'Invalid additional primitive arity'),
+        ('rank',conv_state(),[([4],10),conv_w],[conv_out],'Invalid convolution input metadata'),
+        ('weight-rank',conv_state(),[conv_in,([2,1],10)],[conv_out],'Invalid convolution input metadata'),
+        ('dtype',conv_state(),[conv_in,([1,2,1],9)],[conv_out],'Invalid convolution input metadata'),
+        ('integer',conv_state(),[([1,4,1],7),([1,2,1],7)],[([1,3,1],7)],'Invalid convolution input metadata'),
+        ('groups-zero',conv_state(groups=0),[conv_in,conv_w],[conv_out],'Invalid convolution groups or channels'),
+        ('groups-negative',conv_state(groups=-1),[conv_in,conv_w],[conv_out],'Invalid convolution groups or channels'),
+        ('channels',conv_state(),[conv_in,([1,2,2],10)],[conv_out],'Invalid convolution groups or channels'),
+        ('groups-output',conv_state(groups=2),[([1,4,2],10),([3,2,1],10)],[([1,3,3],10)],'Invalid convolution groups or channels'),
+        ('zero-channels',conv_state(),[([1,4,0],10),([1,2,0],10)],[conv_out],'Invalid convolution groups or channels'),
+        ('zero-spatial',conv_state(),[([1,0,1],10),conv_w],[conv_out],'Invalid convolution spatial state'),
+        ('zero-filter',conv_state(),[conv_in,([1,0,1],10)],[conv_out],'Invalid convolution spatial state'),
+        ('large-filter',conv_state(),[conv_in,([1,5,1],10)],[conv_out],'Convolution kernel exceeds padded input'),
+        ('output-shape',conv_state(),[conv_in,conv_w],[([1,4,1],10)],'Inconsistent additional output metadata'),
+        ('output-dtype',conv_state(),[conv_in,conv_w],[([1,3,1],9)],'Inconsistent additional output metadata'),
+        ('overflow-lcm',conv_state(kd=(50001,),id=(50000,)),[([1,3,1],10),([1,2,1],10)],[([1,1,1],10)],'convolution index arithmetic capacity'),
+        ('overflow-dilation',conv_state(id=(2147483647,)),[conv_in,conv_w],[conv_out],'convolution index arithmetic capacity'),
+        ('overflow-padding',conv_state(lo=(2147483647,)),[conv_in,conv_w],[conv_out],'convolution index arithmetic capacity'),
+        ('overflow-workspace',conv_state(),[([1,100000,1],10),([1,50000,1],10)],[([1,50001,1],10)],'convolution workspace capacity'),
+    ]:
+        graph('conv-'+name,'Convolution',state,ins,outs,error)
+    for field in ['strides','lo','hi','kd','id']:
+        for values in [(),(1,1)]:
+            graph('conv-'+field+'-length'+str(len(values)),'Convolution',conv_state(**{field:values}),[conv_in,conv_w],[conv_out],'Invalid convolution parameter lengths')
+        for value in ([0,-1] if field in ['strides','kd','id'] else [-1]):
+            graph('conv-'+field+'-value'+str(value),'Convolution',conv_state(**{field:(value,)}),[conv_in,conv_w],[conv_out],'Invalid convolution spatial state')
+    graph('conv-metal-padded-capacity','Convolution',conv_state(),[([1,100000000,1],10),([1,1,1],10)],[([1,100000000,1],10)],'OK','Metal convolution padded capacity')
+    graph('conv-metal-transform-capacity','Convolution',conv_state(strides=(1,1),lo=(0,0),hi=(0,0),kd=(1,1),id=(1,1)),[([1,64,64,1024],10),([32768,3,3,1024],10)],[([1,62,62,32768],10)],'OK','Metal convolution transformed capacity')
+    graph('conv-3d-groups','Convolution',conv_state(strides=(1,1,1),lo=(0,0,0),hi=(0,0,0),kd=(1,1,1),id=(1,1,1),groups=2),[([1,2,2,2,2],10),([2,1,1,1,1],10)],[([1,2,2,2,2],10)],'Invalid convolution groups or channels')
+    graph('fft-metal-capacity','FFT',fft_state(),[([2**29],13)],[([2**29],13)],'OK','Metal FFT workspace capacity')
+    graph('hadamard-no-input','Hadamard',struct.pack('<f',1),[],[([4],10)],'Invalid additional primitive arity')
+    c4=([4],13); r4=([4],10)
+    for name,state,ins,outs,error in [
+        ('arity',fft_state(),[],[c4],'Invalid additional primitive arity'),
+        ('scalar',fft_state(),[([],13)],[([],13)],'Invalid FFT state'),
+        ('no-axes',fft_state(()),[c4],[c4],'Invalid FFT state'),
+        ('axis-outside',fft_state((1,)),[c4],[c4],'Invalid FFT axes or lengths'),
+        ('axis-overflow',fft_state((2**64-1,)),[c4],[c4],'Invalid FFT axes or lengths'),
+        ('duplicate-axis',fft_state((0,0)),[([2,2],13)],[([2,2],13)],'Invalid FFT axes or lengths'),
+        ('zero-axis',fft_state(),[([0],13)],[([0],13)],'Invalid FFT axes or lengths'),
+        ('odd-complex',fft_state(odd=True),[c4],[c4],'Invalid FFT state'),
+        ('odd-forward-real',fft_state(real=True,odd=True),[r4],[([3],13)],'Invalid FFT state'),
+        ('complex-input',fft_state(),[r4],[c4],'Invalid FFT input dtype'),
+        ('real-input',fft_state(real=True),[c4],[([3],13)],'Invalid FFT input dtype'),
+        ('inverse-real-input',fft_state(real=True,inverse=True),[r4],[([6],10)],'Invalid FFT input dtype'),
+        ('output-shape',fft_state(),[c4],[([3],13)],'Inconsistent additional output metadata'),
+        ('output-dtype',fft_state(),[c4],[r4],'Inconsistent additional output metadata'),
+        ('real-shape',fft_state(real=True),[r4],[c4],'Inconsistent additional output metadata'),
+        ('inverse-even-zero',fft_state(real=True,inverse=True),[([1],13)],[([0],10)],'Invalid FFT real output length'),
+        ('inverse-overflow',fft_state(real=True,inverse=True),[([2147483647],13)],[r4],'Invalid FFT real output length'),
+    ]:
+        graph('fft-'+name,'FFT',state,ins,outs,error)
+    for name,shape,dtype,scale,out_shape,out_type,error in [
+        ('scalar',[],10,1.,[],10,'Invalid Hadamard input metadata'),
+        ('empty',[0],10,1.,[0],10,'Invalid Hadamard input metadata'),
+        ('identity',[1],10,1.,[1],10,'Invalid Hadamard input metadata'),
+        ('integer',[4],7,1.,[4],7,'Invalid Hadamard input metadata'),
+        ('complex',[4],13,1.,[4],13,'Invalid Hadamard input metadata'),
+        ('length',[3],10,1.,[3],10,'Invalid Hadamard length decomposition'),
+        ('residual',[36],10,1.,[36],10,'Invalid Hadamard length decomposition'),
+        ('capacity',[2**27],10,1.,[2**27],10,'Invalid Hadamard scale or capacity'),
+        ('inf',[4],10,float('inf'),[4],10,'Invalid Hadamard scale or capacity'),
+        ('nan',[4],10,float('nan'),[4],10,'Invalid Hadamard scale or capacity'),
+        ('output-shape',[4],10,1.,[2],10,'Inconsistent additional output metadata'),
+        ('output-dtype',[4],10,1.,[4],9,'Inconsistent additional output metadata'),
+    ]:
+        graph('hadamard-'+name,'Hadamard',struct.pack('<f',scale),[(shape,dtype)],[(out_shape,out_type)],error)
     f4=([4],10); i2=([2],7); f2=([2],10)
     for name,primitive,state,ins,outs,error in [
         ('view-no-input','View',spec([],3)[-5:],[],[([4],3)],'Invalid additional primitive arity'),

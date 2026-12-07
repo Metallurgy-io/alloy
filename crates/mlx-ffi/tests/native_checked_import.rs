@@ -86,7 +86,7 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
         }
         passed += 1;
     }
-    assert_eq!(passed, 456);
+    assert_eq!(passed, 518);
     assert_eq!(shapeless, 4);
 }
 
@@ -187,6 +187,9 @@ fn checked_import_owns_all_constant_payloads_after_file_mutation_and_drop() {
         for (name, expected) in [
             ("Add", vec![3., 4., 5., 6.]),
             ("DependsSingle", vec![1., 2., 3., 4.]),
+            ("Conv1d", vec![5., 8., 11.]),
+            ("FFTReal", vec![10., -2., -2.]),
+            ("HadamardBasic", vec![5., -1., -2., 0.]),
             (
                 "ViewLowBits",
                 vec![

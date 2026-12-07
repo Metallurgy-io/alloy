@@ -88,6 +88,37 @@ def main():
         'ProdU8':lambda x:x.astype(mx.uint8).prod(),
         'SumEmpty':lambda x:x[:0].sum(), 'ProdEmpty':lambda x:x[:0].prod(),
         'AllEmpty':lambda x:mx.all(x[:0]), 'AnyEmpty':lambda x:mx.any(x[:0]),
+        'FFTForward':lambda x:mx.fft.fft(x).real,
+        'FFTImag':lambda x:mx.fft.fft(x).imag,
+        'FFTInverse':lambda x:mx.fft.ifft(x).real,
+        'FFTReal':lambda x:mx.fft.rfft(x).real,
+        'FFTRealInverse':lambda x:mx.fft.irfft(x,n=6),
+        'FFTRealInverseOdd':lambda x:mx.fft.irfft(x,n=7),
+        'FFTMulti':lambda x:mx.fft.fftn(x.reshape(2,2),axes=(1,0)).real,
+        'FFTReverse':lambda x:mx.fft.fft(x[::-1]).imag,
+        'FFTPrime':lambda x:mx.fft.fft(x,n=7).real,
+        'FFTNorm':lambda x:mx.fft.fft(x,norm='ortho').real,
+        'HadamardBasic':lambda x:mx.hadamard_transform(x),
+        'HadamardScale':lambda x:mx.hadamard_transform(x,scale=0.25),
+        'HadamardReverse':lambda x:mx.hadamard_transform(x[::-1]),
+        'HadamardHalf':lambda x:mx.hadamard_transform(x.astype(mx.float16)),
+        'HadamardBFloat':lambda x:mx.hadamard_transform(x.astype(mx.bfloat16)),
+        'Hadamard12':lambda x:mx.hadamard_transform(mx.tile(x,3)),
+        'Hadamard20':lambda x:mx.hadamard_transform(mx.tile(x,5)),
+        'Hadamard28':lambda x:mx.hadamard_transform(mx.tile(x,7)),
+        'HadamardBatch':lambda x:mx.hadamard_transform(mx.stack([x,x+1])),
+        'Conv1dStride':lambda x:mx.conv1d(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),stride=2,padding=1),
+        'Conv1dDilated':lambda x:mx.conv1d(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),dilation=2),
+        'ConvInputDilated':lambda x:mx.conv_general(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),input_dilation=2),
+        'ConvFlipped':lambda x:mx.conv_general(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),flip=True),
+        'ConvAsymmetric':lambda x:mx.conv_general(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),padding=([1],[2])),
+        'ConvNegativePadding':lambda x:mx.conv_general(x.reshape(1,4,1),mx.array([[[1.],[2.]]]),padding=([-1],[1])),
+        'ConvGroups':lambda x:mx.conv1d(x.reshape(1,2,2),mx.array([[[1.]],[[2.]]]),groups=2),
+        'Conv2d':lambda x:mx.conv2d(x.reshape(1,2,2,1),mx.ones((1,2,2,1))),
+        'Conv3d':lambda x:mx.conv3d(x.reshape(1,1,2,2,1),mx.ones((1,1,2,2,1))),
+        'ConvHalf':lambda x:mx.conv1d(x.astype(mx.float16).reshape(1,4,1),mx.ones((1,2,1),dtype=mx.float16)),
+        'ConvBFloat':lambda x:mx.conv1d(x.astype(mx.bfloat16).reshape(1,4,1),mx.ones((1,2,1),dtype=mx.bfloat16)),
+        'Conv1d':lambda x:mx.conv1d(x.reshape(1,4,1),mx.array([[[1.],[2.]]])),
         'ViewU32':lambda x:x.view(mx.uint32),
         'ViewU8':lambda x:x.view(mx.uint8),
         'ViewU16':lambda x:x.view(mx.uint16),
@@ -281,6 +312,9 @@ def main():
                           'ScatterAxis':'ScatterAxis','ScatterAxisAdd':'ScatterAxis',
                           'StridedReverse':'AsStrided','Concat':'Concatenate','Split':'Split',
                           'NumberMean':'NumberOfElements','DynamicSlice':'DynamicSlice','DynamicUpdate':'DynamicSliceUpdate','PadConstant':'Pad','ExpandDims':'ExpandDims','Squeeze':'Squeeze','Flatten':'Flatten','Unflatten':'Unflatten'}.get(name)
+                if name.startswith('FFT'): required = 'FFT'
+                if name.startswith('Hadamard'): required = 'Hadamard'
+                if name.startswith('Conv'): required = 'Convolution'
                 if name.startswith('View'): required = 'View'
                 if name.startswith('Depends'): required = 'Depends'
                 if name.startswith('SliceUpdate'): required = 'SliceUpdate'

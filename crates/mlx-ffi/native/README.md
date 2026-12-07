@@ -84,8 +84,8 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 94 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 22
+in the pinned factory (aliases share their type's row). Its 97 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; the other 19
 reject at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
@@ -129,7 +129,7 @@ This boundary is not a file/resource quota, a sandbox, a performance claim, or
 qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
-Remaining checked-import implementations are explicit: Convolution/FFT/Hadamard; BlockMaskedMM/GatherMM/GatherQMM/
+Remaining checked-import implementations are explicit: BlockMaskedMM/GatherMM/GatherQMM/
 QuantizedMatmul/Quantize; QRF/SVD/Inverse/Cholesky/Eig/Eigh; LogSumExp;
 RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
 CustomKernel. These need their own state, shape, dtype, value, backend and
@@ -344,3 +344,48 @@ Generic exported references also cover reverse and transposed inputs, empty
 views, Boolean round trips, and changed element widths. Tests use exact bits,
 with no tolerance widening, and retain graph ownership after file mutation and
 handle drop.
+
+### Convolution, FFT and Hadamard
+
+Convolution requires two identically typed float32/float16/bfloat16 inputs,
+matching ranks with 1–3 spatial dimensions, and exactly one parameter per
+spatial dimension. Strides and both dilations are positive; serialized padding
+is nonnegative (public negative padding is lowered to Slice plus nonnegative
+padding). Groups and input/output channels must agree; grouped 3D primitives
+remain rejected, matching the public constructor. Nonempty spatial/filter
+extents and exact independently calculated output shapes are required.
+Arithmetic is widened before proving native signed-int index bounds, including
+full dilated extents, border expressions and dilation/stride LCMs. Unfolding
+workspace products are bounded too. Metal additionally bounds rounded channels
+and potential Winograd transformed buffers. These are conservative admission
+limits, not promises that all otherwise valid huge native workloads are admitted.
+Zero spatial/channel states and float64 convolution are excluded by this contract.
+
+FFT requires one float32 input for forward real transforms, or complex64 for
+complex and inverse real transforms. Axes must be nonempty, unique, in range,
+and have positive transform lengths. Only inverse real transforms may carry
+the odd-output flag. The final real axis has exactly n/2+1 output elements for
+forward transforms, or 2*(n-1)+odd for inverse transforms; all other dimensions
+are preserved. Types and output shape must match before array construction.
+Normalization products and Metal Bluestein power-of-two workspaces are bounded
+before native planning; some huge inputs that fit array metadata are explicitly
+rejected. Empty batch dimensions are supported when transform lengths are valid.
+
+Hadamard requires a nonempty nonscalar float32/float16/bfloat16 input, a finite
+scale, matching output metadata, and last dimension m*2^k with m in (1,12,20,28)
+and k <= 26. Length-one primitive states are excluded: the public operation
+lowers those to identity/multiply, while direct evaluators do not provide that
+contract. The residual must really be a power of two: native decomposition alone
+can accept unsafe lengths such as 36. Invalid states reject before evaluation.
+
+Independent exported references cover all three primitives on CPU and Metal.
+Convolution cases include 1D–3D, groups, stride, both dilations, flip, asymmetric
+and negative padding, and reduced precision. Hadamard covers the three nonbinary
+factors, reduced precision, batches, reversed inputs and custom scale.
+`scripts/mlx_import_fft_reference.py` adds 40 exact-word cases covering both
+complex components, complex inputs, real forward/inverse and odd outputs,
+non-default axis order, transposes, empty batches, prime/Rader and four-step
+sizes, identity axes and normalization. Typed contiguous readback preserves bits
+without numeric conversion. Expected values come from independent MLX 0.32.5 on
+the same serialized backend, with no tolerance widening. Mutation tests include
+a convolution weight constant, FFT casts and Hadamard state/graph lifetime.

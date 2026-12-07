@@ -242,6 +242,149 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     output(inputs[1].shape(), uint32);
     return;
   }
+  if (auto* p = dynamic_cast<FFT*>(&primitive)) {
+    arity(1);
+    const auto& a = inputs[0];
+    auto [axes, inverse, real, odd] = p->state();
+    if (a.ndim() == 0 || axes.empty() || axes.size() > a.ndim() ||
+        (odd && !(real && inverse)))
+      fail("[import_function] Invalid FFT state.");
+    std::unordered_set<size_t> seen;
+    int64_t transformed = 1;
+    for (auto ax : axes) {
+      if (ax >= a.ndim() || !seen.insert(ax).second || a.shape(ax) <= 0)
+        fail("[import_function] Invalid FFT axes or lengths.");
+      transformed *= a.shape(ax);
+      if (transformed > std::numeric_limits<ShapeElem>::max())
+        fail("[checked_import] unsupported state: FFT normalization capacity");
+    }
+    Dtype in_type = real && !inverse ? float32 : complex64;
+    Dtype out_type = real && inverse ? float32 : complex64;
+    if (a.dtype() != in_type) fail("[import_function] Invalid FFT input dtype.");
+    Shape shape = a.shape();
+    if (real) {
+      auto ax = axes.back();
+      int64_t length = inverse ? 2LL*(shape[ax]-1)+int(odd) : shape[ax]/2+1;
+      if (length <= 0 || length > std::numeric_limits<ShapeElem>::max())
+        fail("[import_function] Invalid FFT real output length.");
+      shape[ax] = static_cast<ShapeElem>(length);
+    }
+    alloy_import_shape(shape, out_type);
+    output(shape, out_type);
+    if (primitive.stream().device == Device::gpu) {
+      // The native planner computes 2*n-1 and rounds Bluestein workspaces
+      // up to a signed-int power of two, even for valid serialized shapes.
+      for (auto ax : axes) {
+        int64_t n = out_type == float32 ? shape[ax] : a.shape(ax);
+        int64_t workspace = 1;
+        while (workspace < 2*n-1 && workspace <= (1LL<<29)) workspace *= 2;
+        __int128 batch = 1;
+        for (size_t j = 0; j < shape.size(); ++j)
+          if (j != ax) batch *= std::max(shape[j], a.shape(j));
+        if (workspace > (1LL<<29) || batch*workspace > std::numeric_limits<ShapeElem>::max())
+          fail("[checked_import] unsupported state: Metal FFT workspace capacity");
+      }
+    }
+    return;
+  }
+  if (auto* p = dynamic_cast<Hadamard*>(&primitive)) {
+    arity(1);
+    const auto& a = inputs[0];
+    if (a.ndim() == 0 || a.size() == 0 || a.shape(-1) <= 1 ||
+        (a.dtype() != float32 && a.dtype() != float16 && a.dtype() != bfloat16))
+      fail("[import_function] Invalid Hadamard input metadata.");
+    int n = a.shape(-1);
+    if ((n & (n-1)) != 0) {
+      bool found = false;
+      for (int m : {12, 20, 28}) {
+        if (n % m == 0) { n /= m; found = true; break; }
+      }
+      if (!found || (n & (n-1)) != 0)
+        fail("[import_function] Invalid Hadamard length decomposition.");
+    }
+    if (n > (1<<26) || !std::isfinite(p->state()))
+      fail("[import_function] Invalid Hadamard scale or capacity.");
+    output(a.shape(), a.dtype());
+    return;
+  }
+  if (auto* p = dynamic_cast<Convolution*>(&primitive)) {
+    arity(2);
+    const auto& a = inputs[0]; const auto& w = inputs[1];
+    if (a.ndim() < 3 || a.ndim() > 5 || w.ndim() != a.ndim() ||
+        a.dtype() != w.dtype() ||
+        (a.dtype() != float32 && a.dtype() != float16 && a.dtype() != bfloat16))
+      fail("[import_function] Invalid convolution input metadata.");
+    auto [strides, lo, hi, kd, id, groups, flip] = p->state();
+    size_t dims = a.ndim() - 2;
+    if (strides.size() != dims || lo.size() != dims || hi.size() != dims ||
+        kd.size() != dims || id.size() != dims)
+      fail("[import_function] Invalid convolution parameter lengths.");
+    if (groups <= 0 || (dims == 3 && groups != 1) || a.shape(-1) <= 0 ||
+        w.shape(-1) <= 0 || w.shape(0) <= 0 || a.shape(-1) % groups ||
+        w.shape(0) % groups || static_cast<int64_t>(groups) * w.shape(-1) != a.shape(-1))
+      fail("[import_function] Invalid convolution groups or channels.");
+    Shape shape = a.shape(); shape.back() = w.shape(0);
+    constexpr int64_t limit = std::numeric_limits<ShapeElem>::max();
+    __int128 kernel = w.shape(-1), rows = std::max(ShapeElem{1}, a.shape(0));
+    auto gcd = [](int64_t x, int64_t y) {
+      while (y) { auto r = x % y; x = y; y = r; }
+      return x;
+    };
+    for (size_t i = 0; i < dims; ++i) {
+      if (strides[i] <= 0 || kd[i] <= 0 || id[i] <= 0 || lo[i] < 0 || hi[i] < 0 ||
+          a.shape(i+1) <= 0 || w.shape(i+1) <= 0)
+        fail("[import_function] Invalid convolution spatial state.");
+      int64_t dilated = 1 + static_cast<int64_t>(a.shape(i+1)-1)*id[i];
+      int64_t filter = 1 + static_cast<int64_t>(w.shape(i+1)-1)*kd[i];
+      int64_t padded = dilated + lo[i] + static_cast<int64_t>(hi[i]);
+      if (padded < filter) fail("[import_function] Convolution kernel exceeds padded input.");
+      int64_t length = (padded-filter)/strides[i]+1;
+      // Native CPU/Metal index expressions use signed int, including border
+      // ceil divisions and last output origin plus the dilated filter span.
+      int64_t full_input = static_cast<int64_t>(a.shape(i+1))*id[i];
+      int64_t full_filter = static_cast<int64_t>(w.shape(i+1))*kd[i];
+      if (full_input + lo[i] + static_cast<int64_t>(hi[i]) + strides[i] + full_filter > limit ||
+          static_cast<int64_t>(id[i])/gcd(id[i],kd[i])*kd[i] > limit ||
+          static_cast<int64_t>(id[i])/gcd(id[i],strides[i])*strides[i] > limit || length > limit)
+        fail("[checked_import] unsupported state: convolution index arithmetic capacity");
+      shape[i+1] = static_cast<ShapeElem>(length);
+      kernel *= w.shape(i+1); rows *= length;
+      if (kernel > limit || rows > limit)
+        fail("[checked_import] unsupported state: convolution workspace capacity");
+    }
+    if (kernel * rows > limit)
+      fail("[checked_import] unsupported state: convolution workspace capacity");
+    if (primitive.stream().device == Device::gpu && dims <= 2) {
+      auto aligned = [](int n) { return (static_cast<int64_t>(n)+31)/32*32; };
+      auto padded_capacity = [&](const Shape& sh) {
+        __int128 elements = aligned(sh.back());
+        for (size_t j = 0; j+1 < sh.size(); ++j) elements *= std::max(ShapeElem{1},sh[j]);
+        return elements <= limit;
+      };
+      if (!padded_capacity(a.shape()) || !padded_capacity(w.shape()) || !padded_capacity(shape) ||
+          rows * (kernel / w.shape(-1)) * aligned(w.shape(-1)) > limit)
+        fail("[checked_import] unsupported state: Metal convolution padded capacity");
+      if (dims == 2 && groups == 1 && !flip && w.shape(1) == 3 && w.shape(2) == 3 &&
+          strides[0] == 1 && strides[1] == 1 && kd[0] == 1 && kd[1] == 1 &&
+          id[0] == 1 && id[1] == 1 && a.shape(-1)%32 == 0 && w.shape(0)%32 == 0) {
+        __int128 padded = std::max(ShapeElem{1},a.shape(0))*static_cast<__int128>(a.shape(-1));
+        __int128 tiles = std::max(ShapeElem{1},a.shape(0));
+        for (size_t j = 0; j < 2; ++j) {
+          int64_t extent = static_cast<int64_t>(a.shape(j+1))+2LL*lo[j];
+          int64_t rounded = 6*((extent-2+5)/6)+2;
+          if (rounded > limit) fail("[checked_import] unsupported state: Metal convolution transformed capacity");
+          padded *= rounded;
+          tiles *= (static_cast<int64_t>(shape[j+1])+5)/6;
+        }
+        if (padded > limit || 64LL*static_cast<__int128>(a.shape(-1))*w.shape(0) > limit ||
+            64*tiles*(static_cast<int64_t>(a.shape(-1))+w.shape(0)) > limit)
+          fail("[checked_import] unsupported state: Metal convolution transformed capacity");
+      }
+    }
+    alloy_import_shape(shape, a.dtype());
+    output(shape, a.dtype());
+    return;
+  }
   if (auto* p = dynamic_cast<View*>(&primitive)) {
     arity(1);
     const auto& source = inputs[0];

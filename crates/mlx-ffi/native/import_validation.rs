@@ -965,7 +965,7 @@ mod tests {
             }
         }
         assert_eq!(names, accounted);
-        assert_eq!(supported, 94);
+        assert_eq!(supported, 97);
         let generated = adapt(source).unwrap();
         assert!(
             generated

@@ -24,7 +24,7 @@ Ceil	additional
 Cholesky	reject
 Concatenate	existing
 Conjugate	existing
-Convolution	reject
+Convolution	additional
 Copy	existing
 Cos	additional
 Cosh	additional
@@ -42,7 +42,7 @@ ErfInv	additional
 Exp	additional
 ExpandDims	additional
 Expm1	additional
-FFT	reject
+FFT	additional
 Flatten	additional
 Floor	additional
 FloorDivide	additional
@@ -53,7 +53,7 @@ GatherMM	reject
 GatherQMM	reject
 Greater	existing
 GreaterEqual	existing
-Hadamard	reject
+Hadamard	additional
 Imag	additional
 Inverse	reject
 LayerNorm	reject
