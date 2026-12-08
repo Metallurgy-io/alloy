@@ -31,9 +31,13 @@ fn single_rank_group_collectives_preserve_values_on_cpu_and_metal() {
     );
 
     let cpu = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
-    let gpu = Stream::new(&Device::new(DeviceType::Gpu, 0).unwrap()).unwrap();
+    let mut streams = vec![Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap()];
+    let gpu_dev = Device::new(DeviceType::Gpu, 0).unwrap();
+    if gpu_dev.is_available().unwrap_or(false) {
+        streams.push(Stream::new(&gpu_dev).unwrap());
+    }
 
-    for stream in [&cpu, &gpu] {
+    for stream in &streams {
         let input = Array::from_f32_slice(&[1.5, -2.0, 3.25, 4.0], &[2, 2]).unwrap();
         let expected = vec![1.5_f32, -2.0, 3.25, 4.0];
 

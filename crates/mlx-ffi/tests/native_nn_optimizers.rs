@@ -15,7 +15,15 @@ fn linear_regression_converges_with_sgd_on_cpu_and_metal() {
     let x = Array::from_f32_slice(&[1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, -1.0], &[4, 2]).unwrap();
     let y = Array::from_f32_slice(&[2.5, -2.5, -0.5, 7.5], &[4, 1]).unwrap();
 
-    for kind in [DeviceType::Cpu, DeviceType::Gpu] {
+    let mut kinds = vec![DeviceType::Cpu];
+    if Device::new(DeviceType::Gpu, 0)
+        .unwrap()
+        .is_available()
+        .unwrap_or(false)
+    {
+        kinds.push(DeviceType::Gpu);
+    }
+    for kind in kinds {
         let stream = Stream::new(&Device::new(kind, 0).unwrap()).unwrap();
         let mut model = Linear::new(
             Array::from_f32_slice(&[0.0, 0.0], &[1, 2]).unwrap(),
@@ -74,7 +82,15 @@ fn mlp_classifier_converges_with_adamw_and_cosine_schedule() {
     let x = Array::from_f32_slice(&[-1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0], &[4, 2]).unwrap();
     let targets = [0_u32, 1, 1, 0];
 
-    for kind in [DeviceType::Cpu, DeviceType::Gpu] {
+    let mut kinds = vec![DeviceType::Cpu];
+    if Device::new(DeviceType::Gpu, 0)
+        .unwrap()
+        .is_available()
+        .unwrap_or(false)
+    {
+        kinds.push(DeviceType::Gpu);
+    }
+    for kind in kinds {
         let stream = Stream::new(&Device::new(kind, 0).unwrap()).unwrap();
         let mut l1 = Linear::new(
             Array::from_f32_slice(&[0.5, -0.4, -0.3, 0.6, 0.2, 0.5, -0.6, -0.2], &[4, 2]).unwrap(),

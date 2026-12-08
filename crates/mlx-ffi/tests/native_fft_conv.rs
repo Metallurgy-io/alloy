@@ -10,9 +10,13 @@ use mlx_ffi::{
 #[test]
 fn fft_roundtrip_and_frequencies_match_on_cpu_and_metal() {
     let cpu = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
-    let gpu = Stream::new(&Device::new(DeviceType::Gpu, 0).unwrap()).unwrap();
+    let mut streams = vec![Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap()];
+    let gpu_dev = Device::new(DeviceType::Gpu, 0).unwrap();
+    if gpu_dev.is_available().unwrap_or(false) {
+        streams.push(Stream::new(&gpu_dev).unwrap());
+    }
 
-    for stream in [&cpu, &gpu] {
+    for stream in &streams {
         let x = Array::from_f32_slice(&[1.0, 2.0, 3.0, 4.0], &[4]).unwrap();
         let spec = fft::rfft(&x, 4, -1, FftNorm::Backward, stream).unwrap();
         spec.eval().unwrap();
@@ -48,9 +52,13 @@ fn fft_roundtrip_and_frequencies_match_on_cpu_and_metal() {
 #[test]
 fn conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal() {
     let cpu = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
-    let gpu = Stream::new(&Device::new(DeviceType::Gpu, 0).unwrap()).unwrap();
+    let mut streams = vec![Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap()];
+    let gpu_dev = Device::new(DeviceType::Gpu, 0).unwrap();
+    if gpu_dev.is_available().unwrap_or(false) {
+        streams.push(Stream::new(&gpu_dev).unwrap());
+    }
 
-    for stream in [&cpu, &gpu] {
+    for stream in &streams {
         let x1 = Array::from_f32_slice(&[1.0, 2.0, 3.0, 4.0], &[1, 4, 1]).unwrap();
         let w1 = Array::from_f32_slice(&[1.0, 2.0], &[1, 2, 1]).unwrap();
         let y1 = conv::conv1d(&x1, &w1, 1, 0, 1, 1, stream).unwrap();
