@@ -5,7 +5,7 @@ use crate::{error::EngineError, types::CacheMode};
 use qwen3::config::Qwen3Config;
 
 // Adapter dispatch is separate from the homogeneous decoder's family enum.
-/// Supported model-family adapter dispatch variants on [`MlxBackend`].
+/// Supported model-family adapter dispatch variants on [`crate::backends::mlx::MlxBackend`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackendFamily {
     /// Inkling looped hybrid/MoE architecture with TMLv0 protocol.

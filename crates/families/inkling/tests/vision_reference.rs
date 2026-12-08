@@ -96,6 +96,7 @@ fn image_dimensions_budgets_and_cancellation_are_checked_before_encoding() -> Re
     Ok(())
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn native_vision_embeddings_match_independent_pinned_model() -> Result<()> {
     use mlx_ffi::{DType, Device, DeviceType, Stream, ops};
@@ -207,6 +208,7 @@ fn native_vision_embeddings_match_independent_pinned_model() -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn original_names_preserve_non_square_position_table_and_cancel_recovers() -> Result<()> {
     use mlx_ffi::{DType, Device, DeviceType, Stream, ops};
