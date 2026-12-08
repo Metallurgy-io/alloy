@@ -658,7 +658,7 @@ impl Array {
     pub fn data_bf16_bits(&self) -> Result<&[u16]> {
         self.contiguous_data(DType::BFloat16, sys::mlx_array_data_bfloat16)
     }
-    /// Borrow evaluated row-contiguous complex64 as [real,imaginary] pairs.
+    /// Borrow evaluated row-contiguous complex64 as `[real, imaginary]` pairs.
     pub fn data_complex64(&self) -> Result<&[[f32; 2]]> {
         self.contiguous_data(DType::Complex64, complex_pairs_data)
     }

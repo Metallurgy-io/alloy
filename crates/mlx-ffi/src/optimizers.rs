@@ -1,4 +1,4 @@
-//! Array-native optimizers and learning-rate schedules over [`ArrayTree`].
+//! Array-native optimizers and learning-rate schedules over [`crate::tree_utils::ArrayTree`].
 use crate::ops::{
     OperationError, OperationResult,
     native::{Binary, Unary},
