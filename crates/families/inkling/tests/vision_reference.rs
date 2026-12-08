@@ -1,11 +1,14 @@
 //! Independent golden fixtures produced by the pinned upstream processor and
 //! Inkling2VisionModel, never by this native candidate. See fixture provenance.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+use inkling::vision::{VisionLimits, VisionModel};
 use inkling::{
     Result,
     config::VisionConfig,
-    vision::{VisionLimits, VisionModel, payload_plan, preprocess_pixels},
+    vision::{payload_plan, preprocess_pixels},
 };
 use serde_json::Value;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use std::path::PathBuf;
 
 fn fixture() -> Value {
