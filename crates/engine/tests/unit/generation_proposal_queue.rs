@@ -176,7 +176,9 @@ fn proposals_follow_text_and_precede_the_terminal_event() {
 #[test]
 fn full_queue_returns_the_unpublished_proposal() {
     let channel = shared(2, 4096, 1024);
-    lock(&channel.state).text.push_back(("hi".to_owned(), false));
+    lock(&channel.state)
+        .text
+        .push_back(("hi".to_owned(), false));
     assert!(matches!(
         try_enqueue_proposal(&channel, held("a")),
         ProposalEnqueue::Queued(_)

@@ -923,32 +923,56 @@ fn validate_render_input(
 /// identity. Extra identity binds effort, media and structured-history inputs.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn finish_token_render(
-    context:&ContextSnapshot,
-    binding:&RenderingBinding<'_>,
-    tokenizer:&PinnedTokenizer,
-    text:String,
-    token_ids:Vec<u32>,
-    renderer:RendererIdentity,
-    extra_identity:&[u8],
-) -> Result<RenderedContext,EngineError> {
-    if token_ids.is_empty() || context.profile_id()!=binding.profile_id {
-        return Err(EngineError::invalid_request("typed render","empty tokens or profile mismatch"));
+    context: &ContextSnapshot,
+    binding: &RenderingBinding<'_>,
+    tokenizer: &PinnedTokenizer,
+    text: String,
+    token_ids: Vec<u32>,
+    renderer: RendererIdentity,
+    extra_identity: &[u8],
+) -> Result<RenderedContext, EngineError> {
+    if token_ids.is_empty() || context.profile_id() != binding.profile_id {
+        return Err(EngineError::invalid_request(
+            "typed render",
+            "empty tokens or profile mismatch",
+        ));
     }
-    let mut hash=Sha256::new();
+    let mut hash = Sha256::new();
     hash.update(b"alloy.engine.typed-token-render.v1\0");
-    for field in [context.profile_id().as_str().as_bytes(),binding.artifact_id.as_str().as_bytes(),
-        tokenizer.identity.as_str().as_bytes(),renderer.implementation.as_bytes(),renderer.version.as_bytes(),
-        TOKENIZER_LIBRARY_VERSION.as_bytes(),text.as_bytes(),&binding.template_sha256,
-        &binding.artifact_manifest_sha256,&tokenizer.source_sha256,extra_identity] {
-        hash_field(&mut hash,field)?;
+    for field in [
+        context.profile_id().as_str().as_bytes(),
+        binding.artifact_id.as_str().as_bytes(),
+        tokenizer.identity.as_str().as_bytes(),
+        renderer.implementation.as_bytes(),
+        renderer.version.as_bytes(),
+        TOKENIZER_LIBRARY_VERSION.as_bytes(),
+        text.as_bytes(),
+        &binding.template_sha256,
+        &binding.artifact_manifest_sha256,
+        &tokenizer.source_sha256,
+        extra_identity,
+    ] {
+        hash_field(&mut hash, field)?;
     }
-    if let Some(tools)=context.tool_context(){hash_field(&mut hash,tools.schema_hash())?;}
+    if let Some(tools) = context.tool_context() {
+        hash_field(&mut hash, tools.schema_hash())?;
+    }
     hash.update(as_u64(token_ids.len())?.to_le_bytes());
-    for id in &token_ids{hash.update(id.to_le_bytes());}
-    Ok(RenderedContext{snapshot_id:context.snapshot_id().clone(),profile_id:context.profile_id().clone(),
-        artifact_id:binding.artifact_id.clone(),text,token_ids,render_hash:hash.finalize().into(),
-        template_hash:binding.template_sha256,tool_schema_hash:context.tool_context().map(|t|*t.schema_hash()),
-        tokenizer_id:tokenizer.identity.clone(),renderer})
+    for id in &token_ids {
+        hash.update(id.to_le_bytes());
+    }
+    Ok(RenderedContext {
+        snapshot_id: context.snapshot_id().clone(),
+        profile_id: context.profile_id().clone(),
+        artifact_id: binding.artifact_id.clone(),
+        text,
+        token_ids,
+        render_hash: hash.finalize().into(),
+        template_hash: binding.template_sha256,
+        tool_schema_hash: context.tool_context().map(|t| *t.schema_hash()),
+        tokenizer_id: tokenizer.identity.clone(),
+        renderer,
+    })
 }
 
 fn compute_render_hash(

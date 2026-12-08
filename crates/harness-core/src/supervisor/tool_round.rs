@@ -452,10 +452,15 @@ fn collect(
         )?;
         match event {
             GenerationEvent::ThinkingDelta { text: delta } => {
-                thinking_bytes=add(thinking_bytes,delta.len(),config.max_text_bytes,"reasoning byte limit exceeded")?;
-                on_event(&GenerationEvent::ThinkingDelta{text:delta})?;
+                thinking_bytes = add(
+                    thinking_bytes,
+                    delta.len(),
+                    config.max_text_bytes,
+                    "reasoning byte limit exceeded",
+                )?;
+                on_event(&GenerationEvent::ThinkingDelta { text: delta })?;
                 check()?;
-            },
+            }
             GenerationEvent::TextDelta { text: delta } => {
                 if !proposals.is_empty() {
                     return Err(invalid(

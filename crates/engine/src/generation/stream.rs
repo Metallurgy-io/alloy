@@ -841,7 +841,7 @@ impl Producer {
         Ok(())
     }
 
-    fn send_text(&mut self, text: String, thinking:bool) -> Result<(), EngineError> {
+    fn send_text(&mut self, text: String, thinking: bool) -> Result<(), EngineError> {
         self.check_running()?;
 
         if text.is_empty() {
@@ -890,7 +890,7 @@ impl Producer {
                         message: "generation producer lost its pending delta".to_owned(),
                     })?;
 
-                    state.text.push_back((text,thinking));
+                    state.text.push_back((text, thinking));
                     state.buffered_text_bytes = new_bytes;
                     consumer_to_wake = state.consumer_waker.take();
                     sent = true;
@@ -918,8 +918,8 @@ impl Producer {
     ) -> Result<(), EngineError> {
         for block in blocks {
             match block {
-                GenerationOutputBlock::Text(text) => self.send_text(text,false)?,
-                GenerationOutputBlock::Thinking(text) => self.send_text(text,true)?,
+                GenerationOutputBlock::Text(text) => self.send_text(text, false)?,
+                GenerationOutputBlock::Thinking(text) => self.send_text(text, true)?,
                 GenerationOutputBlock::ToolCall(proposal) => self.hold_proposal(held, proposal)?,
             }
         }
@@ -1093,7 +1093,7 @@ impl GenerationEventStream for EventStream {
         {
             let mut state = lock(&this.shared.state);
 
-            if let Some((text,thinking)) = state.text.pop_front() {
+            if let Some((text, thinking)) = state.text.pop_front() {
                 state.buffered_text_bytes -= text.capacity();
 
                 // Consuming queued text frees both an event position
@@ -1102,7 +1102,11 @@ impl GenerationEventStream for EventStream {
                 producer_to_wake = state.worker_thread.clone();
                 old_waker = state.consumer_waker.take();
 
-                result = Poll::Ready(Some(if thinking {GenerationEvent::ThinkingDelta{text}}else{GenerationEvent::TextDelta { text }}));
+                result = Poll::Ready(Some(if thinking {
+                    GenerationEvent::ThinkingDelta { text }
+                } else {
+                    GenerationEvent::TextDelta { text }
+                }));
             } else if let Some(held) = state.proposals.pop_front() {
                 state.buffered_text_bytes = state.buffered_text_bytes.saturating_sub(held.charge);
                 state.proposal_reserved = state.proposal_reserved.saturating_sub(held.charge);
