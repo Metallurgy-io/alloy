@@ -4754,6 +4754,1153 @@
         "Native close() state is distinct from consuming Rust finish/free",
         "Broader lifecycle/error recovery and safe-import qualification"
       ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::is_available"
+      ],
+      "c_abi": [
+        "mlx_alloy_distributed_is_available"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "is_available"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::clear_backends"
+      ],
+      "c_abi": [
+        "mlx_distributed_clear_backends"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "clear_backends"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::init"
+      ],
+      "c_abi": [
+        "mlx_distributed_init"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "init"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::all_gather"
+      ],
+      "c_abi": [
+        "mlx_distributed_all_gather"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "all_gather"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::all_max"
+      ],
+      "c_abi": [
+        "mlx_distributed_all_max"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "all_max"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::all_min"
+      ],
+      "c_abi": [
+        "mlx_distributed_all_min"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "all_min"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::all_sum"
+      ],
+      "c_abi": [
+        "mlx_distributed_all_sum"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "all_sum"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::sum_scatter"
+      ],
+      "c_abi": [
+        "mlx_distributed_sum_scatter"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "sum_scatter"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::send"
+      ],
+      "c_abi": [
+        "mlx_distributed_send"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "send"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::recv"
+      ],
+      "c_abi": [
+        "mlx_distributed_recv"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "recv"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::recv_like"
+      ],
+      "c_abi": [
+        "mlx_distributed_recv_like"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "recv_like"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank distributed backend qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::Group::rank"
+      ],
+      "c_abi": [
+        "mlx_distributed_group_get_rank"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "rank"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank group split qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::Group::size"
+      ],
+      "c_abi": [
+        "mlx_distributed_group_get_size"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "size"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank group split qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::distributed::Group::split"
+      ],
+      "c_abi": [
+        "mlx_distributed_group_split"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/distributed.rs",
+          "function": "split"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_distributed.rs::single_rank_group_collectives_preserve_values_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-rank group split qualification"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::fft"
+      ],
+      "c_abi": [
+        "mlx_fft_fft"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "fft"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::fft2"
+      ],
+      "c_abi": [
+        "mlx_fft_fft2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "fft2"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::fftn"
+      ],
+      "c_abi": [
+        "mlx_fft_fftn"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "fftn"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::ifft"
+      ],
+      "c_abi": [
+        "mlx_fft_ifft"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "ifft"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::ifft2"
+      ],
+      "c_abi": [
+        "mlx_fft_ifft2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "ifft2"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::ifftn"
+      ],
+      "c_abi": [
+        "mlx_fft_ifftn"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "ifftn"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::rfft"
+      ],
+      "c_abi": [
+        "mlx_fft_rfft"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "rfft"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::rfft2"
+      ],
+      "c_abi": [
+        "mlx_fft_rfft2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "rfft2"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::rfftn"
+      ],
+      "c_abi": [
+        "mlx_fft_rfftn"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "rfftn"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::irfft"
+      ],
+      "c_abi": [
+        "mlx_fft_irfft"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "irfft"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::irfft2"
+      ],
+      "c_abi": [
+        "mlx_fft_irfft2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "irfft2"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::irfftn"
+      ],
+      "c_abi": [
+        "mlx_fft_irfftn"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "irfftn"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::fftshift"
+      ],
+      "c_abi": [
+        "mlx_fft_fftshift"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "fftshift"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::ifftshift"
+      ],
+      "c_abi": [
+        "mlx_fft_ifftshift"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "ifftshift"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::fftfreq"
+      ],
+      "c_abi": [
+        "mlx_fft_fftfreq"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "fftfreq"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fft::rfftfreq"
+      ],
+      "c_abi": [
+        "mlx_fft_rfftfreq"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/fft.rs",
+          "function": "rfftfreq"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::fft_roundtrip_and_frequencies_match_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional ND/axis/norm edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv1d"
+      ],
+      "c_abi": [
+        "mlx_conv1d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv1d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv2d"
+      ],
+      "c_abi": [
+        "mlx_conv2d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv2d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv3d"
+      ],
+      "c_abi": [
+        "mlx_conv3d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv3d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv_general"
+      ],
+      "c_abi": [
+        "mlx_conv_general"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv_general"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv_transpose1d"
+      ],
+      "c_abi": [
+        "mlx_conv_transpose1d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv_transpose1d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv_transpose2d"
+      ],
+      "c_abi": [
+        "mlx_conv_transpose2d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv_transpose2d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conv_transpose3d"
+      ],
+      "c_abi": [
+        "mlx_conv_transpose3d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/conv.rs",
+          "function": "conv_transpose3d"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives the caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII handles freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; multi-rank/unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_fft_conv.rs::conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "3D/general dilation/groups edge cases and transformations"
+      ]
     }
   ]
 }
