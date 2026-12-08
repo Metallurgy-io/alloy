@@ -16,6 +16,9 @@
 //
 //   MLX_FFI_ASAN=1
 //       Enable the existing CMake USE_ASAN option.
+//   MACOSX_DEPLOYMENT_TARGET=15.0
+//       Explicitly select a newer native macOS baseline (default 14.0).
+//       MLX's CPU FP8 F64 kernels require a baseline of at least 15.0.
 //
 // Hermeticity: the CMake build never touches the network.
 //   - mlx, json, fmt and (on macOS) metal-cpp are redirected to the
@@ -29,6 +32,11 @@
 //
 // Canonical container regeneration is driven by
 // scripts/bindgen_check.sh.
+
+#[path = "native/import_validation.rs"]
+mod import_validation;
+#[path = "native/generator.rs"]
+mod native_adapter;
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -49,11 +57,13 @@ fn main() {
     println!("cargo:rerun-if-env-changed=MLX_FFI_REGENERATE");
     println!("cargo:rerun-if-env-changed=MLX_FFI_BINDGEN_ONLY");
     println!("cargo:rerun-if-env-changed=MLX_FFI_ASAN");
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     println!("cargo:rerun-if-env-changed=LIBCLANG_PATH");
     println!("cargo:rerun-if-env-changed=BINDGEN_EXTRA_CLANG_ARGS");
 
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=wrapper.h");
+    println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-changed={}", vendor.display());
 
     let regenerate = env::var_os("MLX_FFI_REGENERATE").is_some();
@@ -147,7 +157,32 @@ fn build_and_link(mlx_c: &Path, vendor: &Path, target_os: &str) {
     let on_macos = target_os == "macos";
     let on_linux = target_os == "linux";
 
-    let mut cfg = cmake::Config::new(mlx_c);
+    let native = vendor
+        .parent()
+        .expect("repository root")
+        .join("crates/mlx-ffi/native");
+    let generated =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("fast_compat.cpp");
+    native_adapter::generate(mlx_c, &vendor.join("mlx"), &generated)
+        .expect("generate pinned MLX attention compatibility adapter");
+    let generated_error =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("error_compat.cpp");
+    native_adapter::generate_error(mlx_c, &generated_error)
+        .expect("generate pinned mlx-c returning-error adapter");
+    let safe_errors =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("safe-error-sources");
+    native_adapter::generate_safe_errors(mlx_c, &safe_errors)
+        .expect("generate pinned literal-exception adapters");
+    let import_compat =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("import_compat.cpp");
+    import_validation::generate(&vendor.join("mlx"), &import_compat)
+        .expect("generate pinned native import validation");
+    let mut cfg = cmake::Config::new(&native);
+    cfg.define("ALLOY_MLX_C_SOURCE", mlx_c)
+        .define("ALLOY_MLX_FAST_COMPAT", &generated)
+        .define("ALLOY_MLX_ERROR_COMPAT", &generated_error)
+        .define("ALLOY_MLX_SAFE_ERRORS", &safe_errors)
+        .define("ALLOY_MLX_IMPORT_COMPAT", &import_compat);
 
     cfg.define("MLX_C_BUILD_EXAMPLES", "OFF")
         .define("BUILD_SHARED_LIBS", "OFF");
@@ -180,8 +215,21 @@ fn build_and_link(mlx_c: &Path, vendor: &Path, target_os: &str) {
         .define("MLX_USE_CCACHE", "OFF");
 
     if on_macos {
+        let deployment = env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "14.0".into());
+        let version: Vec<u32> = deployment
+            .split('.')
+            .map(|part| {
+                part.parse()
+                    .expect("MACOSX_DEPLOYMENT_TARGET must be a numeric version")
+            })
+            .collect();
+        assert!(
+            !version.is_empty() && version.len() <= 3 && version[0] >= 14,
+            "MLX requires MACOSX_DEPLOYMENT_TARGET >= 14.0"
+        );
+        println!("cargo:rustc-env=ALLOY_MLX_MACOS_DEPLOYMENT_TARGET={deployment}");
         cfg.define("MLX_BUILD_METAL", "ON")
-            .define("CMAKE_OSX_DEPLOYMENT_TARGET", "14.0");
+            .define("CMAKE_OSX_DEPLOYMENT_TARGET", &deployment);
     } else if on_linux {
         cfg.define("MLX_BUILD_METAL", "OFF");
         if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
@@ -212,7 +260,7 @@ fn build_and_link(mlx_c: &Path, vendor: &Path, target_os: &str) {
     println!("cargo:rustc-link-lib=static=mlx");
 
     if on_macos {
-        for framework in ["Metal", "Foundation", "QuartzCore", "Accelerate"] {
+        for framework in ["Metal", "Foundation", "QuartzCore", "Accelerate", "IOKit"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
 

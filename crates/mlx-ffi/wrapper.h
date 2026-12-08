@@ -19,3 +19,4 @@
  */
 
 #include "mlx/c/mlx.h"
+#include "native/bridge.h"

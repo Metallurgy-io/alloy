@@ -225,9 +225,17 @@ if [ -n "${2:-}" ]; then
   MLX_REF="$2"
   MLX_REF_PROVENANCE="explicit override on the command line"
 else
-  MLX_REF="$(derive_mlx_ref)"
-  MLX_REF_PROVENANCE="derived from mlx-c's CMakeLists.txt FetchContent pin"
-  echo "Derived MLX pin from mlx-c CMakeLists: ${MLX_REF}"
+  if [ "$#" -eq 0 ] && [ -f PINS.md ]; then
+    MLX_REF="$(awk '/^## MLX core / { core=1; next } core && /^- Ref: / { print $3; exit }' PINS.md)"
+  else
+    MLX_REF=""
+  fi
+  if [ -n "$MLX_REF" ]; then
+    MLX_REF_PROVENANCE="preserved explicit pin from PINS.md"
+  else
+    MLX_REF="$(derive_mlx_ref)"
+    MLX_REF_PROVENANCE="derived from mlx-c's CMakeLists.txt FetchContent pin"
+  fi
 fi
 echo "Vendoring MLX core at ${MLX_REF}..."
 export_tree "$MLX_REPO" "$MLX_REF" vendor/mlx
@@ -335,6 +343,8 @@ every network FetchContent in the mlx-c + MLX build:
 
 - Rust channel: ${RUST_CHANNEL} (rust-toolchain.toml)
 EOF
+
+
 
 echo
 echo "Pins updated:"

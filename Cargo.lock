@@ -46,6 +46,7 @@ dependencies = [
  "engine",
  "harness-core",
  "inference-infra",
+ "inkling",
  "llama3",
  "mlx-ffi",
  "qwen3",
@@ -492,6 +493,7 @@ dependencies = [
  "blake3",
  "cc",
  "inference-infra",
+ "inkling",
  "llama3",
  "minijinja",
  "mlx-ffi",
@@ -881,6 +883,17 @@ dependencies = [
  "safetensors",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "inkling"
+version = "0.1.0"
+dependencies = [
+ "mlx-ffi",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokenizers",
 ]
 
 [[package]]

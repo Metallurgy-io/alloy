@@ -284,11 +284,13 @@ fn gemma3_engine_transition_memory_is_reserved_once() {
         let native_work = layers + attention + 32 * 16 + 3 * kv;
         let native_output = chunk * 128 * 4 * 3;
         let bookkeeping = (64 << 10) * 8 + (16 << 10);
+        // Host token selection retains one (usize, f64) candidate per entry.
+        let sampling_candidates = 128 * 16;
         let headroom = 64 << 20;
         assert_eq!(plan.cache.max_cache_bytes(), 2 * kv + 2 * headroom);
         assert_eq!(
             plan.cache.max_cache_bytes() + plan.temporary_bytes,
-            native_work + native_output + bookkeeping + 2 * headroom,
+            native_work + native_output + bookkeeping + sampling_candidates + 2 * headroom,
             "each transition buffer must be covered exactly once at capacity {capacity}"
         );
         let components = [
@@ -547,7 +549,7 @@ fn gemma3_engine_native_cache_and_cancellation() {
         assert!(model.allocate_cache(&short, &control).is_err());
         let prompt = [3, 41, 7, 120, 6, 12, 19, 22];
         let first = model.prefill(&prompt, cache.as_mut(), &control).unwrap();
-        assert_eq!(first.logits().values().len(), 128);
+        assert_eq!(first.logits().host_values().unwrap().len(), 128);
         assert_eq!(cache.len(), 8);
         assert_eq!(cache.retained_tokens(), 4);
         let memory = cache.memory_usage().unwrap();
@@ -556,7 +558,8 @@ fn gemma3_engine_native_cache_and_cancellation() {
         let decoded = model
             .decode(19, cache.as_mut(), &control)
             .unwrap()
-            .values()
+            .host_values()
+            .unwrap()
             .to_vec();
         assert!(
             second
@@ -579,11 +582,16 @@ fn gemma3_engine_native_cache_and_cancellation() {
                 .prefill(&prompt, cache.as_mut(), &control)
                 .unwrap()
                 .logits()
-                .values(),
-            first.logits().values()
+                .host_values()
+                .unwrap(),
+            first.logits().host_values().unwrap()
         );
         assert_eq!(
-            model.decode(19, cache.as_mut(), &control).unwrap().values(),
+            model
+                .decode(19, cache.as_mut(), &control)
+                .unwrap()
+                .host_values()
+                .unwrap(),
             decoded
         );
     }

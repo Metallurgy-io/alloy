@@ -1,0 +1,13 @@
+{
+  "architecture_sha256": "6c2ea1859c77b8f255facaaa1ede45dc9d77ab4573a0fcc89c96f8b033eaddb5",
+  "torch_version": "2.15.0",
+  "generator_sha256": "ed2725ac0ecef3990121ebd39ddb9ff5e6a2c25a7653d10007f0f4a23c63b421",
+  "fixture_sha256": "ececc5086c755041b95a6ffd23a14c23b4da535ede70dd34cd3643f72883c24a",
+  "cases": 12,
+  "f32_atol": 1e-05,
+  "f32_rtol": 1.3e-06,
+  "bf16_atol": 1e-05,
+  "bf16_rtol": 0.016,
+  "contract": "Unchanged original MessageGate sequence execution; F32 output; down projection uses configured F32/BF16 weight dtype",
+  "scope": "Synthetic independent component reference, not trained checkpoint qualification"
+}

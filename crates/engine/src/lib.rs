@@ -35,6 +35,7 @@ pub mod rendering;
 pub mod residency_pin;
 pub mod residency_policy;
 pub mod runtime;
+mod sampling;
 pub mod scheduler;
 pub mod structured_output;
 /// Bounded hot KV retention and atomic safetensors persistence.

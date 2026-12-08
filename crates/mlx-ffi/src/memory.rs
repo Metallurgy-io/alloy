@@ -392,7 +392,8 @@ pub fn array_buffer_bytes(arrays: &[&Array]) -> MemoryResult<usize> {
     // SAFETY: handles is a valid length-matched array of borrowed native
     // handles. mlx_vector_array_new_data retains its own array references.
     let raw = unsafe { sys::mlx_vector_array_new_data(handles.as_ptr(), handles.len()) };
-    let vector = VectorArray::from_raw(raw)?;
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let vector = unsafe { VectorArray::from_raw(raw) }?;
 
     read_size("get_array_buffer_size", |out| {
         // SAFETY: out is writable; vector owns valid references to arrays

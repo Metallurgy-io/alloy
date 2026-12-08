@@ -1,0 +1,25 @@
+# mode	input_dtype	part	index	output_dtype	shape	values
+jvp	float32	values	0	float32	2,2	1.4794255495071411,-0.15852904319763184,-1.4794255495071411,-1.0907025337219238
+jvp	float32	values	1	float32	2,2	2.5,0.0,1.5,1.0
+jvp	float32	derivatives	0	float32	2,2	1.219395637512207,-0.7298488616943359,-3.377582550048828,-3.8322935104370117
+jvp	float32	derivatives	1	float32	2,2	1.25,0.0,0.0,1.5
+vjp	float32	values	0	float32	2,2	1.4794255495071411,-0.15852904319763184,-1.4794255495071411,-1.0907025337219238
+vjp	float32	values	1	float32	2,2	2.5,0.0,1.5,1.0
+vjp	float32	derivatives	0	float32	2,2	2.877582550048828,1.9193954467773438,3.438791275024414,-5.248440742492676
+vjp	float32	derivatives	1	float32	2	2.25,4.0
+jvp	float16	values	0	float16	2,2	1.4794921875,-0.15869140625,-1.4794921875,-1.0908203125
+jvp	float16	values	1	float16	2,2	2.5,0.0,1.5,1.0
+jvp	float16	derivatives	0	float16	2,2	1.2197265625,-0.7294921875,-3.376953125,-3.83203125
+jvp	float16	derivatives	1	float16	2,2	1.25,0.0,0.0,1.5
+vjp	float16	values	0	float16	2,2	1.4794921875,-0.15869140625,-1.4794921875,-1.0908203125
+vjp	float16	values	1	float16	2,2	2.5,0.0,1.5,1.0
+vjp	float16	derivatives	0	float16	2,2	2.876953125,1.9189453125,3.439453125,-5.25
+vjp	float16	derivatives	1	float16	2	2.25,4.0
+jvp	bfloat16	values	0	bfloat16	2,2	1.4765625,-0.16015625,-1.4765625,-1.09375
+jvp	bfloat16	values	1	bfloat16	2,2	2.5,0.0,1.5,1.0
+jvp	bfloat16	derivatives	0	bfloat16	2,2	1.21875,-0.73046875,-3.375,-3.828125
+jvp	bfloat16	derivatives	1	bfloat16	2,2	1.25,0.0,0.0,1.5
+vjp	bfloat16	values	0	bfloat16	2,2	1.4765625,-0.16015625,-1.4765625,-1.09375
+vjp	bfloat16	values	1	bfloat16	2,2	2.5,0.0,1.5,1.0
+vjp	bfloat16	derivatives	0	bfloat16	2,2	2.875,1.921875,3.4375,-5.25
+vjp	bfloat16	derivatives	1	bfloat16	2	2.25,4.0

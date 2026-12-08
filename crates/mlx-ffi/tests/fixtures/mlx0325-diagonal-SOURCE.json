@@ -1,0 +1,11 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backends": [
+    "cpu",
+    "metal"
+  ],
+  "cases": 5268,
+  "fixture_sha256": "d777d1894054be82541291a9e9e73bff49234c6ae57f38fbb9ec443bb318d059",
+  "generator_sha256": "cdaea2f33ff88f5b2c672ff5c7be33202cf40cabb9e9974fead74a905ff0b7a4",
+  "scope": "Selected dtype,offset,axis,empty and composed JVP/VJP contracts. Unsafe signed offset/width boundaries tested only through Rust guards. F64 and broader transforms/backend qualification remain open."
+}

@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 1744,
+  "fixture_sha256": "f8fe197300bac1b1af99244a43209e58aef9e576433f38767e1b6836cfd0dd08",
+  "generator_sha256": "bd5806578e24634a28cece87f37b8ad14cc24c956484e70219778690b9adb7b4",
+  "scope": "Selected numeric/dtype/axis/empty scan contracts and sum-product JVP/VJP including zeros. Complex/F64, special values and exhaustive transforms remain open."
+}

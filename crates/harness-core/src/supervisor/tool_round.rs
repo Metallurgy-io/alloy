@@ -432,6 +432,7 @@ fn collect(
     on_event: &mut impl FnMut(&GenerationEvent) -> HarnessResult<()>,
 ) -> HarnessResult<Collected> {
     let mut text = String::new();
+    let mut thinking_bytes = 0;
     let mut proposals = RoundProposals::None;
     let mut proposal_bytes = 0usize;
     let mut warning_bytes = 0usize;
@@ -450,6 +451,16 @@ fn collect(
             "generation event count exceeded",
         )?;
         match event {
+            GenerationEvent::ThinkingDelta { text: delta } => {
+                thinking_bytes = add(
+                    thinking_bytes,
+                    delta.len(),
+                    config.max_text_bytes,
+                    "reasoning byte limit exceeded",
+                )?;
+                on_event(&GenerationEvent::ThinkingDelta { text: delta })?;
+                check()?;
+            }
             GenerationEvent::TextDelta { text: delta } => {
                 if !proposals.is_empty() {
                     return Err(invalid(

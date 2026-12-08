@@ -80,7 +80,8 @@ fn quantized_matmul_smoke() {
         )
     };
     assert_eq!(status, 0, "mlx_quantize failed");
-    let quantized = VectorArray::from_raw(q_raw).expect("adopt quantize result");
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let quantized = unsafe { VectorArray::from_raw(q_raw) }.expect("adopt quantize result");
     assert_eq!(
         quantized.len(),
         3,
@@ -114,7 +115,8 @@ fn quantized_matmul_smoke() {
         )
     };
     assert_eq!(status, 0, "mlx_quantized_matmul failed");
-    let y = Array::from_raw(y_raw).expect("adopt matmul result");
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let y = unsafe { Array::from_raw(y_raw) }.expect("adopt matmul result");
 
     y.eval().expect("eval quantized matmul");
     stream.synchronize().expect("synchronize");

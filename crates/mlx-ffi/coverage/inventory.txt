@@ -15,6 +15,10 @@ fn	mlx_all	ops.h	declared
 fn	mlx_all_axes	ops.h	declared
 fn	mlx_all_axis	ops.h	declared
 fn	mlx_allclose	ops.h	declared
+fn	mlx_alloy_distributed_is_available	alloy/bridge.h	declared
+fn	mlx_alloy_import_function	alloy/bridge.h	declared
+fn	mlx_alloy_last_error	alloy/bridge.h	declared
+fn	mlx_alloy_vmap	alloy/bridge.h	declared
 fn	mlx_any	ops.h	declared
 fn	mlx_any_axes	ops.h	declared
 fn	mlx_any_axis	ops.h	declared
@@ -282,6 +286,7 @@ fn	mlx_fast_rms_norm	fast.h	declared
 fn	mlx_fast_rope	fast.h	declared
 fn	mlx_fast_rope_dynamic	fast.h	declared
 fn	mlx_fast_scaled_dot_product_attention	fast.h	declared
+fn	mlx_fast_scaled_dot_product_attention_windowed	alloy/bridge.h	declared
 fn	mlx_fft_fft	fft.h	declared
 fn	mlx_fft_fft2	fft.h	declared
 fn	mlx_fft_fftfreq	fft.h	declared

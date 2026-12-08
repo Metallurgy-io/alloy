@@ -1192,10 +1192,12 @@ impl EngineRuntime for FamilyRuntime {
             {
                 return Err(internal("generation startup identities disagree"));
             }
-            if !matches!(request.options().decoding(), DecodingMode::Greedy) {
+            if !matches!(request.options().decoding(), DecodingMode::Greedy)
+                && request.options().json_schema().is_some()
+            {
                 return Err(EngineError::unsupported(
                     "decoding mode",
-                    "this runtime implements greedy selection only",
+                    "schema-constrained sampling is not implemented",
                 ));
             }
 
@@ -1913,6 +1915,7 @@ fn blocks_to_text(blocks: Vec<crate::types::GenerationOutputBlock>) -> Result<St
     for block in blocks {
         match block {
             crate::types::GenerationOutputBlock::Text(part) => text.push_str(&part),
+            crate::types::GenerationOutputBlock::Thinking(_) => {}
             crate::types::GenerationOutputBlock::ToolCall(_) => {
                 return Err(internal("structured output requires block delivery"));
             }
@@ -2071,12 +2074,29 @@ struct RetainedLogits {
     reservation: MemoryReservation,
 }
 
+enum SelectedToken<'a> {
+    Host(u32),
+    Native(mlx_ffi::ops::sampling::ObservedToken<'a>),
+}
+
+impl SelectedToken<'_> {
+    fn id(&self) -> u32 {
+        match self {
+            Self::Host(id) => *id,
+            Self::Native(selection) => selection.token(),
+        }
+    }
+    fn commit(self) {
+        if let Self::Native(selection) = self {
+            selection.commit();
+        }
+    }
+}
+
 impl RetainedLogits {
     fn new(logits: TokenLogits, admission: &AdmissionController) -> Result<Self, EngineError> {
-        let values = logits.into_values();
-        let bytes = float_storage_bytes(values.capacity())?;
+        let bytes = logits.storage_bytes()?;
         let reservation = admission.reserve("retained final-position logits", bytes)?;
-        let logits = TokenLogits::new(values)?;
 
         Ok(Self {
             logits,
@@ -2191,6 +2211,7 @@ impl StateEntry {
 }
 
 struct Active {
+    sampler: crate::sampling::TokenSampler,
     decoder: Box<dyn TextDecoder>,
     constraint: Option<crate::structured_output::JsonConstraint>,
     logits: Option<TokenLogits>,
@@ -3929,7 +3950,12 @@ impl NativeState {
                 && retains_contents(self.retention)
                 && matches!(setup.plan.cache.mode().kind, CacheKind::Full);
             capabilities.supports_streaming = true;
-            capabilities.decoding_modes = vec![DecodingCapability::Greedy];
+            capabilities.decoding_modes.retain(|mode| {
+                matches!(
+                    mode,
+                    DecodingCapability::Greedy | DecodingCapability::Sampling
+                )
+            });
 
             weights.try_resize(setup.plan.load_limits.max_resident_bytes())?;
             self.resident = Some(Resident {
@@ -4189,6 +4215,7 @@ impl NativeState {
             pending.grant.release()?;
         }
         self.active = Some(Active {
+            sampler: crate::sampling::TokenSampler::new(&setup.options),
             decoder,
             constraint,
             logits: initial_logits,
@@ -4277,17 +4304,52 @@ impl NativeState {
             .logits
             .as_ref()
             .ok_or_else(|| internal("decode has no preceding logits"))?;
-        let token = if let Some(constraint) = &active.constraint {
-            constraint.select(logits.values(), &active.control)?
-        } else {
-            let mut best = 0;
-            for index in 1..logits.values().len() {
-                if logits.values()[index] > logits.values()[best] {
-                    best = index;
+        let selected = if let Some(native) = logits.native() {
+            let mask = if let Some(constraint) = &active.constraint {
+                let values = constraint.eligibility_mask(&active.control)?;
+                if values.len() != logits.vocabulary_size() {
+                    return Err(internal("constraint vocabulary mismatch"));
                 }
-            }
-            u32::try_from(best).map_err(|_| internal("selected token exceeds u32 range"))?
+                let width = i32::try_from(values.len())
+                    .map_err(|_| internal("grammar vocabulary exceeds native dimension range"))?;
+                let uploaded =
+                    mlx_ffi::Array::from_u32_slice(&values, &[width]).map_err(|error| {
+                        EngineError::ExecutionFailed {
+                            stage: "native grammar mask",
+                            message: error.to_string(),
+                        }
+                    })?;
+                Some(
+                    mlx_ffi::ops::astype(
+                        &uploaded,
+                        mlx_ffi::DType::Bool,
+                        native.context().stream(),
+                    )
+                    .map_err(|error| EngineError::ExecutionFailed {
+                        stage: "native grammar mask",
+                        message: error.to_string(),
+                    })?,
+                )
+            } else {
+                None
+            };
+            SelectedToken::Native(active.sampler.observe_native(
+                native,
+                active.options.decoding(),
+                mask.as_ref(),
+                &active.control,
+            )?)
+        } else if let Some(constraint) = &active.constraint {
+            SelectedToken::Host(constraint.select(logits.host_values()?, &active.control)?)
+        } else {
+            SelectedToken::Host(
+                active
+                    .sampler
+                    .select(logits.host_values()?, active.options.decoding())?,
+            )
         };
+        let token = selected.id();
+        active.control.check_cancelled()?;
 
         let resident = self
             .resident
@@ -4325,7 +4387,6 @@ impl NativeState {
         if let Some(candidate) = &mut active.candidate {
             candidate.history.append(&[token])?;
         }
-        active.logits = Some(next);
 
         if let Some(constraint) = &mut active.constraint {
             constraint.consume(token)?;
@@ -4342,6 +4403,10 @@ impl NativeState {
         // selected closing token has already executed and is counted above;
         // do not generate a speculative answer or invent an extra EOS token.
         let end_of_sequence = end_of_sequence || active.decoder.is_sequence_complete();
+
+        active.control.check_cancelled()?;
+        selected.commit();
+        active.logits = Some(next);
 
         Ok(BlockStep {
             token_id: token,
@@ -4905,7 +4970,7 @@ fn validate_candidate(resident: &Resident, candidate: &StateCandidate) -> Result
 
     if token_storage_bytes(candidate.history.tokens.capacity())?
         > candidate.history.reservation.bytes()
-        || float_storage_bytes(logits.logits.values().len())? > logits.reservation.bytes()
+        || logits.logits.storage_bytes()? > logits.reservation.bytes()
     {
         return Err(internal("retained bookkeeping exceeds its reservation"));
     }
@@ -5047,10 +5112,6 @@ fn check_cache_bytes(cache: &dyn FamilyCache, limit: u64) -> Result<(), EngineEr
 
 fn token_storage_bytes(capacity: usize) -> Result<u64, EngineError> {
     storage_bytes(capacity, std::mem::size_of::<u32>())
-}
-
-fn float_storage_bytes(capacity: usize) -> Result<u64, EngineError> {
-    storage_bytes(capacity, std::mem::size_of::<f32>())
 }
 
 fn storage_bytes(capacity: usize, element_bytes: usize) -> Result<u64, EngineError> {

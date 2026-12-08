@@ -1,0 +1,82 @@
+{
+  "id": "inkling-2-mini",
+  "source": {
+    "repository": "thinkingmachines/Inkling-2-Mini",
+    "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+    "license": "Apache-2.0"
+  },
+  "artifact": {
+    "repository": "thinkingmachines/Inkling-2-Mini",
+    "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+    "representation": "Nvfp4Mxfp8",
+    "files": [
+      {
+        "path": "chat_template.jinja",
+        "bytes": 6868,
+        "sha256": "53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc"
+      },
+      {
+        "path": "config.json",
+        "bytes": 2722,
+        "sha256": "a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2"
+      },
+      {
+        "path": "generation_config.json",
+        "bytes": 98,
+        "sha256": "a08737c07a65a8fdf69f7cf086576210e5aad4b241437090b26d7b0c4f7905f7"
+      },
+      {
+        "path": "hf_quant_config.json",
+        "bytes": 67924,
+        "sha256": "7c656207d3ce37879c7be209a036b0dde43bf01f78159bff06880b868ed57143"
+      },
+      {
+        "path": "model-00001-of-00001.safetensors",
+        "bytes": 19526019168,
+        "sha256": "65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1"
+      },
+      {
+        "path": "model.safetensors.index.json",
+        "bytes": 109300,
+        "sha256": "c1631065b7b00787993522dddc66a68b3abee869192977fb3dcb796e63bc5838"
+      },
+      {
+        "path": "mtp.safetensors",
+        "bytes": 635801416,
+        "sha256": "7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2"
+      },
+      {
+        "path": "processor_config.json",
+        "bytes": 461,
+        "sha256": "d7350adce18c8be4b607f261c8f0f7eabbf720bb7aaf648a43d4f8372bbacc2d"
+      },
+      {
+        "path": "special_tokens_map.json",
+        "bytes": 529,
+        "sha256": "c16f44b3594563d82743ddb0417a2be1bfe3e2000dfad2da4b8f32554593e1a0"
+      },
+      {
+        "path": "tokenizer.json",
+        "bytes": 26178678,
+        "sha256": "7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "bytes": 13235,
+        "sha256": "bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636"
+      }
+    ]
+  },
+  "renderer": {
+    "name": "inkling-tml-v0",
+    "version": "1;golden=tml-renderers-0.5.0",
+    "default_effort": 0.9,
+    "template_source": "crates/families/inkling/src/template.rs",
+    "template_sha256": "bd9328ee9376fb5666ff6d69c967fd2d42a9a631bdcc0beedce0562ec9d9de6a"
+  },
+  "qualification": {
+    "status": "unqualified",
+    "diagnostic_context_tokens": 2048,
+    "note": "Diagnostic starting point only. No production context, numerical parity, agent conformance, or memory qualification is asserted."
+  }
+}

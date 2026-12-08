@@ -1,0 +1,11 @@
+{
+  "mlx_version": "0.32.5",
+  "cases": 7,
+  "codes_per_case": 256,
+  "comparison": "exact finite values, signed zero, NaN classification and output bytes",
+  "fixture_sha256": "c0bd51cabb6a0d6388069ff9933e852501fa7c8f028a642c17eb9e3577bac80c",
+  "boundary_fixture_sha256": "5a76ec149c7ec344a86ea7ae5b03f5823dcb21b7cca63125024596a8241f2df9",
+  "boundary_cases": 58,
+  "generator_sha256": "02459633a210010ef5157e336f1c281f62c82288044a7929ffd531fdbca486ed",
+  "native_source_sha256": "1b53ba745f589baa29ddf3ee4ce23c5643bb9d10b80e673e811cb649029585f6"
+}

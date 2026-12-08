@@ -1,0 +1,260 @@
+{
+  "mlx_version": "0.32.5",
+  "cases": 48,
+  "fixture_sha256": "8806d57eb6944750a4bef1f2652a16e47c10f4978d3e7532ded2ab53a552c7ed",
+  "generator_sha256": "7c18789ae8ba89ce097bab2c63d9d5766bdb3918e412c4208e418edc3c6ce172",
+  "errors": [
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Cpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float32",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float32",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "float16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "float16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "encode",
+      "dtype": "bfloat16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for ToFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "vmap",
+      "error": "[Primitive::vmap] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "jvp",
+      "error": "[Primitive::jvp] Not implemented for FromFP8."
+    },
+    {
+      "backend": "Gpu",
+      "op": "decode",
+      "dtype": "bfloat16",
+      "mode": "vjp",
+      "error": "[Primitive::vjp] Not implemented for FromFP8."
+    }
+  ]
+}

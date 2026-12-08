@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 938,
+  "fixture_sha256": "d5ce5b2f8cf3a61d980d1d01196482e38805395451729c96541cf95ccd4ab5d7",
+  "generator_sha256": "926846c104dc8a9702f916af6748a41ab26198821b1b9ed4ca436dd403579465",
+  "scope": "Selected shape/dtype/error and pipeline JVP/VJP contracts. Extensive transform, mixed-dtype stack, complex/F64 and unavailable backends remain open."
+}

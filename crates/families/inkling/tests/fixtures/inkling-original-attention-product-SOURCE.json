@@ -1,0 +1,15 @@
+{
+  "torch_version": "2.15.0",
+  "generator_sha256": "f9ef9a8cbcc90e0e1787597ddf054d90d36c6e57f50f0abf4e1ac59dbbaa9663",
+  "fixture_sha256": "dbceb318ee6b548930799e9564329df3ce8f96f4af9b34e370ce6d954ca34cfc",
+  "cases": 6,
+  "contract": "Independent original eager attention BF16 probability/value matmul; Torch BF16 output equals independently computed F32 accumulation cast to BF16 for every fixture",
+  "midpoint": {
+    "probability": 0.49609375,
+    "value": -0.375,
+    "product_f32": -0.18603515625,
+    "expected_bf16": -0.185546875
+  },
+  "comparison": "Exact BF16 values; no floating tolerance; positive/negative midpoint and nontrivial dyadic sum coverage",
+  "scope": "Bounded attention-product regression; does not qualify full model or arbitrary matrix behavior"
+}

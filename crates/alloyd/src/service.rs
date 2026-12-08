@@ -249,6 +249,9 @@ impl<E: Engine> DaemonService<E> {
             .weight_representations
             .iter()
             .map(|value| match value {
+                WeightRepresentation::Nvfp4Mxfp8 => {
+                    json!({"kind":"nvfp4_mxfp8","activation_contract":"bf16_dequantized_reference"})
+                }
                 WeightRepresentation::F32 => json!({"kind":"f32"}),
                 WeightRepresentation::F16 => json!({"kind":"f16"}),
                 WeightRepresentation::Bf16 => json!({"kind":"bf16"}),
@@ -279,6 +282,15 @@ impl<E: Engine> DaemonService<E> {
     }
 
     fn session_send<W: Write>(&self, params: &Value, writer: &mut W) -> Result<Value, RpcError> {
+        let include_reasoning = match params.get("include_reasoning") {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            Some(_) => {
+                return Err(RpcError::invalid_params(
+                    "include_reasoning must be boolean",
+                ));
+            }
+        };
         let session_id = params
             .get("session_id")
             .and_then(Value::as_str)
@@ -386,6 +398,9 @@ impl<E: Engine> DaemonService<E> {
                     Ok(())
                 },
                 |event| {
+                    if event.event == "thinking_delta" && !include_reasoning {
+                        return Ok(());
+                    }
                     write_tool_notification(
                         writer,
                         &session_id,
@@ -433,6 +448,11 @@ impl<E: Engine> DaemonService<E> {
                     Ok(())
                 },
                 |event| {
+                    if matches!(event, engine::types::GenerationEvent::ThinkingDelta { .. })
+                        && !include_reasoning
+                    {
+                        return Ok(());
+                    }
                     write_generation_notification(
                         writer,
                         &session_id,

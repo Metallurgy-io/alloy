@@ -1,0 +1,18 @@
+{
+  "contract": "Pinned original NVFP4 GEMM row-scale epilogue;real synthetic-model midpoint regression",
+  "source": "scripts/inkling_original_reference.py --token-count8 --trace-layers --trace-component-layer6",
+  "token_position": 3,
+  "physical_layer": 6,
+  "physical_visit": 3,
+  "expert": 1,
+  "projection": "w13",
+  "output_row": 25,
+  "input_dtype": "BF16",
+  "input_width": 32,
+  "output_width": 64,
+  "reference_sha256": "be497846ca751444d64583d718da9afeb391cb85cefcba91914413295754985e",
+  "checkpoint_sha256": "557ed18418c4fc839bb855f4d54ed7b660dac37a2e1229ae45e4959a9ff5f2d9",
+  "tsv_sha256": "e8deeaf3f581cea423a5dbf9dc02f9afebd1ea159728ee9f1554089ed60ef39f",
+  "vllm_revision": "0c1634b03aa5c6976f098485b0da6050db7c4514",
+  "scale_formula": "(activation_amax * weight_amax) * reciprocal(1536 * denominator),after block-scaled matmul,beforeBF16"
+}

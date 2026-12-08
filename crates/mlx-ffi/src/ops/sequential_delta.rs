@@ -201,7 +201,7 @@ pub(super) fn evaluate(
         ))?;
     }
     // SAFETY: owned result slot. RAII frees partial native output on error.
-    let mut output = VectorArray::from_raw(unsafe { sys::mlx_vector_array_new() })?;
+    let mut output = unsafe { VectorArray::from_raw(sys::mlx_vector_array_new()) }?;
     // SAFETY: every input/output shape and handle satisfies the kernel contract.
     status(unsafe {
         sys::mlx_fast_metal_kernel_apply(

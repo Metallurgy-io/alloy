@@ -698,7 +698,7 @@ impl ObservedModel {
     }
     fn record_logits(&self, operation: &str, logits: &TokenLogits) -> Result<(), EngineError> {
         let mut hash = Sha256::new();
-        for value in logits.values() {
+        for value in logits.materialize_host()? {
             hash.update(value.to_bits().to_le_bytes());
         }
         self.evidence.emit(operation, json!({"artifact_id": self.artifact, "vocabulary_size": logits.vocabulary_size(), "logits_sha256": hex(&hash.finalize()), "source": "real Qwen3 Metal forward result"})).map_err(|e| engine_failure(e.to_string()))?;
@@ -957,6 +957,11 @@ fn generate(
             "generation emitted an event after its terminal event",
         )?;
         match event {
+            GenerationEvent::ThinkingDelta { text: delta } => {
+                monitor
+                    .evidence
+                    .emit("thinking_delta", json!({"request_id": name, "text": delta}))?;
+            }
             GenerationEvent::TextDelta { text: delta } => text.push_str(&delta),
             GenerationEvent::RuntimeWarning { code, message } => {
                 monitor.evidence.emit(

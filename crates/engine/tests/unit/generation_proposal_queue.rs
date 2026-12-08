@@ -126,8 +126,8 @@ fn proposals_follow_text_and_precede_the_terminal_event() {
     let channel = shared(8, 4096, 1024);
     {
         let mut state = lock(&channel.state);
-        state.text.push_back("hi".to_owned());
-        state.buffered_text_bytes = state.text[0].capacity();
+        state.text.push_back(("hi".to_owned(), false));
+        state.buffered_text_bytes = state.text[0].0.capacity();
     }
     for name in ["a", "b"] {
         let item = held(name);
@@ -176,7 +176,9 @@ fn proposals_follow_text_and_precede_the_terminal_event() {
 #[test]
 fn full_queue_returns_the_unpublished_proposal() {
     let channel = shared(2, 4096, 1024);
-    lock(&channel.state).text.push_back("hi".to_owned());
+    lock(&channel.state)
+        .text
+        .push_back(("hi".to_owned(), false));
     assert!(matches!(
         try_enqueue_proposal(&channel, held("a")),
         ProposalEnqueue::Queued(_)

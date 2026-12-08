@@ -234,6 +234,7 @@ pub fn wire_event_name(event: &engine::types::GenerationEvent) -> &'static str {
     use engine::types::GenerationEvent;
     match event {
         GenerationEvent::TextDelta { .. } => "text_delta",
+        GenerationEvent::ThinkingDelta { .. } => "thinking_delta",
         GenerationEvent::ToolCallDelta { .. } => "tool_call_delta",
         GenerationEvent::ToolCallProposed { .. } => "tool_call_proposed",
         GenerationEvent::ToolCallBatchProposed { .. } => "tool_call_batch_proposed",
@@ -252,6 +253,7 @@ pub fn wire_event_body(event: &engine::types::GenerationEvent) -> Value {
     use engine::types::GenerationEvent;
     match event {
         GenerationEvent::TextDelta { text } => json!({ "text": text }),
+        GenerationEvent::ThinkingDelta { text } => json!({ "text": text }),
         GenerationEvent::ToolCallDelta { call_id, delta } => {
             json!({ "call_id": call_id, "delta": delta })
         }

@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 2360,
+  "fixture_sha256": "16a23e920a263e289d035b47eb1faba463f85a33a6ae48af5a18f560aea03eb0",
+  "generator_sha256": "356aefd6932b2917eb923d8b8570ad0430d091f1a30765e01daf6fc480df0dd7",
+  "scope": "Selected real/complex variance/std,ddof,empty/axes/keepdims and F32JVP/VJP. F64,special-value inputs and exhaustive transformations remain open."
+}

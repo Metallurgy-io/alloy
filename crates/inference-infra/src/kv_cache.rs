@@ -1277,7 +1277,8 @@ fn native_zeros(shape: &[c_int; 4], stream: &Stream) -> KvCacheResult<Array> {
         },
     );
 
-    Ok(Array::from_raw(raw)?)
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    Ok(unsafe { Array::from_raw(raw) }?)
 }
 
 struct NativeOutput {

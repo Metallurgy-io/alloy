@@ -68,7 +68,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     task::{Context, Poll, Wake, Waker},
     thread,
@@ -448,6 +448,8 @@ struct RequestWork {
 
 #[derive(Default)]
 struct Observations {
+    native_logits: AtomicBool,
+    native_outputs: AtomicUsize,
     loads: AtomicUsize,
     cache_allocations: AtomicUsize,
     requests: Mutex<BTreeMap<RequestId, RequestWork>>,
@@ -475,14 +477,15 @@ impl Observations {
         let work = requests.entry(request.clone()).or_default();
         work.prefill_calls += 1;
         work.prefill_tokens.extend_from_slice(tokens);
-        work.final_prefill_logits = logits.values().to_vec();
+        work.final_prefill_logits = logits.host_values().unwrap().to_vec();
     }
 
     fn record_decode(&self, request: &RequestId, token: u32, logits: &TokenLogits) {
         let mut requests = self.requests.lock().expect("observation mutex");
         let work = requests.entry(request.clone()).or_default();
         work.decode_tokens.push(token);
-        work.decode_logits.push(logits.values().to_vec());
+        work.decode_logits
+            .push(logits.host_values().unwrap().to_vec());
     }
 }
 
@@ -494,6 +497,27 @@ struct ObservedModel {
 }
 
 impl ObservedModel {
+    // Test adapter only: the Qwen fixture still produces host logits. Re-upload
+    // its unchanged values to exercise the engine's native storage path. This
+    // does not establish a model-native output head or avoid model readback.
+    fn output_logits(&self, logits: TokenLogits) -> Result<TokenLogits, EngineError> {
+        if !self.observations.native_logits.load(Ordering::Relaxed) {
+            return Ok(logits);
+        }
+        let values = logits.into_host_values()?;
+        let array =
+            mlx_ffi::Array::from_f32_slice(&values, &[values.len() as i32]).map_err(|error| {
+                EngineError::unsupported("native fixture logits", error.to_string())
+            })?;
+        let context = mlx_ffi::execution::ExecutionContext::mlx_default().map_err(|error| {
+            EngineError::unsupported("native fixture context", error.to_string())
+        })?;
+        self.observations
+            .native_outputs
+            .fetch_add(1, Ordering::Relaxed);
+        TokenLogits::from_native(array, std::rc::Rc::new(context))
+    }
+
     fn executable(&mut self) -> Result<&mut (dyn AutoregressiveModel + '_), EngineError> {
         match self.inner.autoregressive() {
             Some(model) => Ok(model),
@@ -557,7 +581,8 @@ impl AutoregressiveModel for ObservedModel {
         let output = self.executable()?.prefill(tokens, cache, control)?;
         self.observations
             .record_prefill(control.request_id(), tokens, output.logits());
-        Ok(output)
+        let processed = output.processed_tokens();
+        PrefillOutput::new(processed, self.output_logits(output.into_logits())?)
     }
 
     fn decode(
@@ -569,7 +594,7 @@ impl AutoregressiveModel for ObservedModel {
         let logits = self.executable()?.decode(token, cache, control)?;
         self.observations
             .record_decode(control.request_id(), token, &logits);
-        Ok(logits)
+        self.output_logits(logits)
     }
 }
 
@@ -1336,6 +1361,79 @@ fn real_generation_streams_exact_output_and_measured_usage() {
         assert!(next_event(&mut events, deadline()).is_none());
     }
 
+    drop(events);
+    environment.wait_idle();
+    environment.wait_unreserved();
+}
+
+#[test]
+fn native_logits_stream_through_the_worker_and_release_reservations() {
+    let environment = TestEnvironment::new(4, 8, false);
+    environment
+        .observations
+        .native_logits
+        .store(true, Ordering::Relaxed);
+    for name in ["native-worker-first", "native-worker-follow-up"] {
+        let mut events = environment.start(name).into_events();
+        let transcript = drain(&mut events);
+        assert_eq!(transcript.text, "!!!!");
+        let usage = completed_usage(&transcript, FinishReason::OutputLimit);
+        assert_eq!(usage.input_tokens, environment.expected_input_tokens);
+        assert_eq!(usage.output_tokens, 4);
+        assert!(next_event(&mut events, deadline()).is_none());
+        drop(events);
+        environment.wait_idle();
+        environment.wait_unreserved();
+    }
+    assert!(
+        environment
+            .observations
+            .native_outputs
+            .load(Ordering::Relaxed)
+            >= 8
+    );
+}
+
+#[test]
+fn native_worker_cancellation_releases_resources_and_accepts_a_fresh_request() {
+    let environment = TestEnvironment::new(32, 1, false);
+    environment
+        .observations
+        .native_logits
+        .store(true, Ordering::Relaxed);
+    let generation = environment.start("native-cancel");
+    let mut events = generation.into_events();
+    // Wait for actual native decoding before cancellation, avoiding a startup-only check.
+    assert!(matches!(
+        next_event(&mut events, deadline()),
+        Some(GenerationEvent::TextDelta { .. })
+    ));
+    assert_eq!(
+        block_on(
+            environment
+                .engine
+                .cancel(RequestId::new("native-cancel").unwrap())
+        )
+        .unwrap(),
+        CancelOutcome::Requested
+    );
+    let transcript = drain(&mut events);
+    assert!(matches!(
+        transcript.terminal,
+        GenerationEvent::RequestFailed {
+            error: EngineError::Cancelled { .. },
+            ..
+        }
+    ));
+    drop(events);
+    environment.wait_idle();
+    environment.wait_unreserved();
+    let mut events = environment.start("native-after-cancel").into_events();
+    let transcript = drain(&mut events);
+    assert_eq!(
+        completed_usage(&transcript, FinishReason::OutputLimit).output_tokens,
+        32
+    );
     drop(events);
     environment.wait_idle();
     environment.wait_unreserved();

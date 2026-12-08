@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Clear Glass squircle fills & rim -->
+    <linearGradient id="glass-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#2c2f36" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#14161a" stop-opacity="0.72"/>
+    </linearGradient>
+    <radialGradient id="glass-sheen" cx="25%" cy="15%" r="75%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.12"/>
+    </radialGradient>
+    <linearGradient id="glass-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <!-- Reusable geometry for transparent knockout masks -->
+    <g id="atoms-all-halo">
+      <circle cx="338.7" cy="183.7" r="78"/>
+      <circle cx="778.9" cy="230.5" r="78"/>
+      <circle cx="338.7" cy="573.4" r="78"/>
+      <circle cx="778.9" cy="620.2" r="78"/>
+      <circle cx="245.1" cy="403.8" r="78"/>
+      <circle cx="685.3" cy="450.6" r="78"/>
+      <circle cx="245.1" cy="793.5" r="78"/>
+      <circle cx="685.3" cy="840.3" r="78"/>
+    </g>
+    <g id="atoms-front-halo">
+      <circle cx="245.1" cy="403.8" r="78"/>
+      <circle cx="685.3" cy="450.6" r="78"/>
+      <circle cx="245.1" cy="793.5" r="78"/>
+      <circle cx="685.3" cy="840.3" r="78"/>
+    </g>
+    <circle id="solute-halo" cx="512" cy="512" r="68"/>
+
+    <g id="edges-front-halo" fill="none" stroke="#000" stroke-width="44" stroke-linecap="round">
+      <line x1="245.1" y1="403.8" x2="685.3" y2="450.6"/>
+      <line x1="685.3" y1="450.6" x2="685.3" y2="840.3"/>
+      <line x1="685.3" y1="840.3" x2="245.1" y2="793.5"/>
+      <line x1="245.1" y1="793.5" x2="245.1" y2="403.8"/>
+    </g>
+    <g id="diag-front-halo" fill="none" stroke="#000" stroke-width="42" stroke-linecap="round">
+      <line x1="512" y1="512" x2="245.1" y2="403.8"/>
+      <line x1="512" y1="512" x2="685.3" y2="450.6"/>
+      <line x1="512" y1="512" x2="245.1" y2="793.5"/>
+      <line x1="512" y1="512" x2="685.3" y2="840.3"/>
+    </g>
+    <g id="edges-depth-halo" fill="none" stroke="#000" stroke-width="44" stroke-linecap="round">
+      <line x1="338.7" y1="183.7" x2="245.1" y2="403.8"/>
+      <line x1="778.9" y1="230.5" x2="685.3" y2="450.6"/>
+      <line x1="338.7" y1="573.4" x2="245.1" y2="793.5"/>
+      <line x1="778.9" y1="620.2" x2="685.3" y2="840.3"/>
+    </g>
+
+    <!-- Knockout masks -->
+    <mask id="m-back-edges">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-all-halo" fill="#000"/>
+      <use href="#solute-halo" fill="#000"/>
+      <use href="#edges-depth-halo"/>
+      <use href="#diag-front-halo"/>
+      <use href="#edges-front-halo"/>
+    </mask>
+    <mask id="m-back-diag">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-all-halo" fill="#000"/>
+      <use href="#solute-halo" fill="#000"/>
+      <use href="#edges-depth-halo"/>
+      <use href="#diag-front-halo"/>
+      <use href="#edges-front-halo"/>
+    </mask>
+    <mask id="m-back-atoms">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-front-halo" fill="#000"/>
+      <use href="#solute-halo" fill="#000"/>
+      <use href="#diag-front-halo"/>
+      <use href="#edges-front-halo"/>
+    </mask>
+    <mask id="m-depth">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-all-halo" fill="#000"/>
+      <use href="#diag-front-halo"/>
+      <use href="#edges-front-halo"/>
+    </mask>
+    <mask id="m-front-diag">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-front-halo" fill="#000"/>
+      <use href="#solute-halo" fill="#000"/>
+      <use href="#edges-front-halo"/>
+    </mask>
+    <mask id="m-front-edges">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#atoms-front-halo" fill="#000"/>
+    </mask>
+  </defs>
+
+  <!-- Clear Glass macOS Squircle -->
+  <rect x="32" y="32" width="960" height="960" rx="216" ry="216" fill="url(#glass-bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" ry="216" fill="url(#glass-sheen)"/>
+  <rect x="34" y="34" width="956" height="956" rx="214" ry="214" fill="none" stroke="url(#glass-rim)" stroke-width="4"/>
+
+  <!-- 1. Back cube edges -->
+  <g mask="url(#m-back-edges)" fill="none" stroke="#d4d7dc" stroke-opacity="0.78" stroke-width="24" stroke-linecap="round">
+    <line x1="338.7" y1="183.7" x2="778.9" y2="230.5"/>
+    <line x1="778.9" y1="230.5" x2="778.9" y2="620.2"/>
+    <line x1="778.9" y1="620.2" x2="338.7" y2="573.4"/>
+    <line x1="338.7" y1="573.4" x2="338.7" y2="183.7"/>
+  </g>
+
+  <!-- 2. Back internal diagonals -->
+  <g mask="url(#m-back-diag)" fill="none" stroke="#f5f6f8" stroke-opacity="0.92" stroke-width="22" stroke-linecap="round">
+    <line x1="512" y1="512" x2="338.7" y2="183.7"/>
+    <line x1="512" y1="512" x2="778.9" y2="230.5"/>
+    <line x1="512" y1="512" x2="338.7" y2="573.4"/>
+    <line x1="512" y1="512" x2="778.9" y2="620.2"/>
+  </g>
+
+  <!-- 3. Back host atoms -->
+  <g mask="url(#m-back-atoms)" fill="#d8dbe0" fill-opacity="0.88">
+    <circle cx="338.7" cy="183.7" r="66"/>
+    <circle cx="778.9" cy="230.5" r="66"/>
+    <circle cx="338.7" cy="573.4" r="66"/>
+    <circle cx="778.9" cy="620.2" r="66"/>
+  </g>
+
+  <!-- 4. Depth edges -->
+  <g mask="url(#m-depth)" fill="none" stroke="#d4d7dc" stroke-opacity="0.82" stroke-width="24" stroke-linecap="round">
+    <line x1="338.7" y1="183.7" x2="245.1" y2="403.8"/>
+    <line x1="778.9" y1="230.5" x2="685.3" y2="450.6"/>
+    <line x1="338.7" y1="573.4" x2="245.1" y2="793.5"/>
+    <line x1="778.9" y1="620.2" x2="685.3" y2="840.3"/>
+  </g>
+
+  <!-- 5. Front internal diagonals -->
+  <g mask="url(#m-front-diag)" fill="none" stroke="#ffffff" stroke-opacity="0.95" stroke-width="22" stroke-linecap="round">
+    <line x1="512" y1="512" x2="245.1" y2="403.8"/>
+    <line x1="512" y1="512" x2="685.3" y2="450.6"/>
+    <line x1="512" y1="512" x2="245.1" y2="793.5"/>
+    <line x1="512" y1="512" x2="685.3" y2="840.3"/>
+  </g>
+
+  <!-- 6. Front cube edges -->
+  <g mask="url(#m-front-edges)" fill="none" stroke="#d4d7dc" stroke-opacity="0.85" stroke-width="24" stroke-linecap="round">
+    <line x1="245.1" y1="403.8" x2="685.3" y2="450.6"/>
+    <line x1="685.3" y1="450.6" x2="685.3" y2="840.3"/>
+    <line x1="685.3" y1="840.3" x2="245.1" y2="793.5"/>
+    <line x1="245.1" y1="793.5" x2="245.1" y2="403.8"/>
+  </g>
+
+  <!-- 7. Center solute atom -->
+  <circle cx="512" cy="512" r="56" fill="#ffffff"/>
+
+  <!-- 8. Front host atoms -->
+  <g fill="#dcdfe4" fill-opacity="0.92">
+    <circle cx="245.1" cy="403.8" r="66"/>
+    <circle cx="685.3" cy="450.6" r="66"/>
+    <circle cx="245.1" cy="793.5" r="66"/>
+    <circle cx="685.3" cy="840.3" r="66"/>
+  </g>
+</svg>

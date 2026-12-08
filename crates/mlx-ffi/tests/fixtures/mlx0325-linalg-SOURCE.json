@@ -1,0 +1,7 @@
+{
+  "mlx_version": "0.32.5",
+  "cases": 600,
+  "fixture_sha256": "848c60a5cf8cfffb9221a02ba51768aec04fd84359bfec1a3ad115b89921649c",
+  "generator_sha256": "7470a066c79a5b0be60ca90bd08052bf109f74f2c87ace6ec687ebf220de11d2",
+  "scope": "Selected F32/F16/BF16/I32 native backend, error, shape, multi-result and numeric contracts. Complex inputs, transforms and exhaustive shapes remain open."
+}

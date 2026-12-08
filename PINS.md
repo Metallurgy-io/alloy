@@ -16,7 +16,7 @@ pins beyond Rust (minijinja, Node LTS) are recorded in
 
 ## mlx-c (vendor/mlx-c)
 
-- Repository: https://github.com/ml-explore/mlx-c
+- Repository: <https://github.com/ml-explore/mlx-c>
 - Ref: v0.8.0
 - Commit: a26f2d584a14ec619ae8db9a09be03becd47598a
 - Git tree hash: 2fb759102487016db122ebff2eb37e0f659b815d (provenance only)
@@ -24,11 +24,11 @@ pins beyond Rust (minijinja, Node LTS) are recorded in
 
 ## MLX core (vendor/mlx)
 
-- Repository: https://github.com/ml-explore/mlx
-- Ref: v0.32.4 (derived from mlx-c's CMakeLists.txt FetchContent pin)
-- Commit: 36969c094354086e15d2a327a9c50feb20b9cf11
-- Git tree hash: 0b3dbfacac35a0b64a7c3d9a778ef20db788f565 (provenance only)
-- Content digest (sha256): 80f22f4519fb21d03f68f58c7caa155d4f0f74237b1438bdda26074daf8ad47c (mirrored in vendor/mlx.sha256)
+- Repository: <https://github.com/ml-explore/mlx>
+- Ref: v0.32.5 (explicit override, preserved by scripts/vendor.sh)
+- Commit: cfc675e9e59cb6ee29a647cf8fe87ef844eff879
+- Git tree hash: 5458dcef8aeb4dec3a3d107342f24b70f13187a7 (provenance only)
+- Content digest (sha256): 8a87fd1ad15fc8a8366de0bd6e626a1127f3190b1fd55c56cb4c1434904690e6 (mirrored in vendor/mlx.sha256)
 
 ## MLX fetch-content dependencies
 
@@ -38,12 +38,12 @@ network at CMake configure time.
 
 ### nlohmann/json (vendor/json)
 
-- URL: https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+- URL: <https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz>
 - Content digest (sha256): 1ed2e7337686013fe6e835fb0124de257d55feaa45efab44feccec17da7eeee1 (mirrored in vendor/json.sha256)
 
 ### fmt (vendor/fmt)
 
-- Repository: https://github.com/fmtlib/fmt
+- Repository: <https://github.com/fmtlib/fmt>
 - Tag: 12.1.0
 - Commit: 407c905e45ad75fc29bf0f9bb7c5c2fd3475976f
 - Git tree hash: 07e6ac840f6697f4a83181d249a4c6aaf23b374e (provenance only)
@@ -51,7 +51,7 @@ network at CMake configure time.
 
 ### metal-cpp (vendor/metal-cpp)
 
-- URL: https://developer.apple.com/metal/cpp/files/metal-cpp_26.zip
+- URL: <https://developer.apple.com/metal/cpp/files/metal-cpp_26.zip>
 - Content digest (sha256): b4171a0acc88376b21860450ff521399880fe6716c50601fbb8754fd02fa6b2e (mirrored in vendor/metal-cpp.sha256)
 
 ## Hermeticity mapping
@@ -67,3 +67,9 @@ every network FetchContent in the mlx-c + MLX build:
 ## Toolchain
 
 - Rust channel: 1.99.1 (rust-toolchain.toml)
+
+## Crate-owned native compatibility
+
+`crates/mlx-ffi/native/generator.rs` generates the legacy attention adapter into
+Cargo OUT_DIR. The legacy ABI forwards with window -1; `native/bridge.h`
+exposes the explicit window. Vendored mlx-c remains unchanged.

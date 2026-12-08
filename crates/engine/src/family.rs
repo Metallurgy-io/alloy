@@ -16,6 +16,7 @@ use std::{
     any::Any,
     fmt,
     num::{NonZeroU64, NonZeroUsize},
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -370,10 +371,111 @@ pub trait FamilyCache: Any {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
-/// Nonempty finite vocabulary logits from actual execution.
+/// Worker-owned native vocabulary output and its shared execution context.
+/// Construction checks metadata without evaluating or reading the vocabulary.
+/// Value validation is deferred to native selection or explicit diagnostics.
+///
+/// Native logits cannot cross their owning worker's thread boundary.
+/// ```compile_fail
+/// fn require_send<T: Send>() {}
+/// require_send::<engine::family::NativeTokenLogits>();
+/// ```
+/// Shared references cannot make the native handles concurrently accessible.
+/// ```compile_fail
+/// fn require_sync<T: Sync>() {}
+/// require_sync::<engine::family::NativeTokenLogits>();
+/// ```
+pub struct NativeTokenLogits {
+    array: mlx_ffi::Array,
+    context: Rc<mlx_ffi::execution::ExecutionContext>,
+}
+
+impl fmt::Debug for NativeTokenLogits {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NativeTokenLogits")
+            .field("shape", &self.array.shape())
+            .field("dtype", &self.array.dtype())
+            .finish_non_exhaustive()
+    }
+}
+
+impl NativeTokenLogits {
+    /// Adopt a nonempty floating vocabulary vector on its owner worker.
+    pub fn new(
+        array: mlx_ffi::Array,
+        context: Rc<mlx_ffi::execution::ExecutionContext>,
+    ) -> Result<Self, EngineError> {
+        if array.ndim() != 1
+            || array.size() == 0
+            || !matches!(
+                array.dtype(),
+                mlx_ffi::DType::Float32 | mlx_ffi::DType::Float16 | mlx_ffi::DType::BFloat16
+            )
+        {
+            return Err(EngineError::ExecutionFailed {
+                stage: "native logits",
+                message: "expected a nonempty floating vocabulary vector".to_owned(),
+            });
+        }
+        Ok(Self { array, context })
+    }
+
+    /// Borrow the owned MLX array without host materialization.
+    pub fn array(&self) -> &mlx_ffi::Array {
+        &self.array
+    }
+
+    /// Shared worker execution context; no family-local placement policy.
+    pub fn context(&self) -> &mlx_ffi::execution::ExecutionContext {
+        &self.context
+    }
+
+    /// Vocabulary length from native shape metadata.
+    pub fn vocabulary_size(&self) -> usize {
+        self.array.size()
+    }
+
+    /// Explicit diagnostic copy to host F32 values. This is an observation
+    /// boundary, never an implicit step in normal native token selection.
+    pub fn materialize_host(&self) -> Result<Vec<f32>, EngineError> {
+        let array =
+            mlx_ffi::ops::astype(&self.array, mlx_ffi::DType::Float32, self.context.stream())
+                .map_err(native_logits_error)?;
+        mlx_ffi::ops::to_vec_f32(&array, self.context.stream()).map_err(native_logits_error)
+    }
+
+    /// Evaluate at an idle-retention boundary and query actual native backing
+    /// buffers, including shared view storage. No vocabulary values are copied.
+    pub fn retained_buffer_bytes(&self) -> Result<u64, EngineError> {
+        if !self.array.is_available().map_err(native_logits_error)? {
+            self.context
+                .evaluate(std::slice::from_ref(&self.array))
+                .map_err(native_logits_error)?;
+        }
+        let bytes =
+            mlx_ffi::memory::array_buffer_bytes(&[&self.array]).map_err(native_logits_error)?;
+        u64::try_from(bytes).map_err(native_logits_error)
+    }
+}
+
+fn native_logits_error(error: impl fmt::Display) -> EngineError {
+    EngineError::ExecutionFailed {
+        stage: "native logits",
+        message: error.to_string(),
+    }
+}
+
+#[derive(Debug)]
+enum LogitStorage {
+    Host(Vec<f32>),
+    Native(NativeTokenLogits),
+}
+
+/// Worker-local vocabulary output. Host construction validates finite values;
+/// native construction retains an owned lazy array for native token selection.
 #[derive(Debug)]
 pub struct TokenLogits {
-    values: Vec<f32>,
+    storage: LogitStorage,
 }
 
 impl TokenLogits {
@@ -385,20 +487,92 @@ impl TokenLogits {
                 message: "model returned empty or non-finite logits".to_owned(),
             });
         }
-        Ok(Self { values })
+        Ok(Self {
+            storage: LogitStorage::Host(values),
+        })
     }
 
-    /// Borrow vocabulary logits.
-    pub fn values(&self) -> &[f32] {
-        &self.values
+    /// Adopt native vocabulary storage on the shared worker context.
+    pub fn from_native(
+        array: mlx_ffi::Array,
+        context: Rc<mlx_ffi::execution::ExecutionContext>,
+    ) -> Result<Self, EngineError> {
+        Ok(Self {
+            storage: LogitStorage::Native(NativeTokenLogits::new(array, context)?),
+        })
+    }
+
+    /// Borrow host storage explicitly; native output is never copied implicitly.
+    pub fn host_values(&self) -> Result<&[f32], EngineError> {
+        match &self.storage {
+            LogitStorage::Host(values) => Ok(values),
+            LogitStorage::Native(_) => Err(EngineError::unsupported(
+                "host logits access",
+                "native output requires explicit diagnostic materialization",
+            )),
+        }
+    }
+
+    /// Borrow native storage without evaluating or copying it.
+    pub fn native(&self) -> Option<&NativeTokenLogits> {
+        match &self.storage {
+            LogitStorage::Native(native) => Some(native),
+            LogitStorage::Host(_) => None,
+        }
+    }
+
+    /// Explicit diagnostic copy of either storage kind into a host vector.
+    pub fn materialize_host(&self) -> Result<Vec<f32>, EngineError> {
+        match &self.storage {
+            LogitStorage::Native(native) => native.materialize_host(),
+            LogitStorage::Host(values) => {
+                let mut copy = Vec::new();
+                copy.try_reserve_exact(values.len()).map_err(|_| {
+                    EngineError::AllocationFailed {
+                        operation: "diagnostic logits copy",
+                        requested_bytes: values
+                            .len()
+                            .checked_mul(std::mem::size_of::<f32>())
+                            .and_then(|n| u64::try_from(n).ok()),
+                    }
+                })?;
+                copy.extend_from_slice(values);
+                Ok(copy)
+            }
+        }
     }
     /// Number of vocabulary entries.
     pub fn vocabulary_size(&self) -> usize {
-        self.values.len()
+        match &self.storage {
+            LogitStorage::Host(values) => values.len(),
+            LogitStorage::Native(native) => native.vocabulary_size(),
+        }
     }
-    /// Transfer the actual output allocation.
-    pub fn into_values(self) -> Vec<f32> {
-        self.values
+    /// Transfer a host allocation explicitly without converting native storage.
+    pub fn into_host_values(self) -> Result<Vec<f32>, EngineError> {
+        match self.storage {
+            LogitStorage::Host(values) => Ok(values),
+            LogitStorage::Native(_) => Err(EngineError::unsupported(
+                "host logits transfer",
+                "native output requires explicit diagnostic materialization",
+            )),
+        }
+    }
+
+    /// Actual retained allocation bytes. Native lazy results evaluate at this
+    /// idle boundary; available native results query storage without a new wait.
+    pub(crate) fn storage_bytes(&self) -> Result<u64, EngineError> {
+        match &self.storage {
+            LogitStorage::Native(native) => native.retained_buffer_bytes(),
+            LogitStorage::Host(values) => values
+                .capacity()
+                .checked_mul(std::mem::size_of::<f32>())
+                .and_then(|n| u64::try_from(n).ok())
+                .ok_or(EngineError::AllocationFailed {
+                    operation: "logits storage accounting",
+                    requested_bytes: None,
+                }),
+        }
     }
 }
 

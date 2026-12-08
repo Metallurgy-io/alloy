@@ -28,7 +28,8 @@ fn mlx_compile_smoke() {
     // handles with correct lifetimes for this call.
     let status = unsafe { sys::mlx_add(&mut res, a.as_raw(), b.as_raw(), stream.as_raw()) };
     assert_eq!(status, 0, "mlx_add failed");
-    let lazy = Array::from_raw(res).expect("adopt lazy add result");
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let lazy = unsafe { Array::from_raw(res) }.expect("adopt lazy add result");
 
     // Wrap a trivial identity closure and compile it with shape
     // specialization.
@@ -50,4 +51,51 @@ fn mlx_compile_smoke() {
         result.data_f32().expect("data view of compiled result"),
         [11.0, 22.0, 33.0, 44.0].as_slice()
     );
+}
+
+#[test]
+fn explicit_shapeless_application_reuses_a_valid_native_elementwise_graph() {
+    use std::{cell::Cell, rc::Rc};
+    for kind in [DeviceType::Cpu, DeviceType::Gpu] {
+        let device = Device::new(kind, 0).unwrap();
+        if !device.is_available().unwrap() {
+            continue;
+        }
+        let stream = Rc::new(Stream::new(&device).unwrap());
+        let callback_stream = stream.clone();
+        let calls = Rc::new(Cell::new(0));
+        let callback_calls = calls.clone();
+        let source = Closure::wrap_fn(move |input| {
+            callback_calls.set(callback_calls.get() + 1);
+            vec![
+                mlx_ffi::ops::native::Binary::Add
+                    .apply(&input[0], &input[1], &callback_stream)
+                    .unwrap(),
+            ]
+        })
+        .unwrap();
+        let compiled = source.compile_shapeless().unwrap();
+        drop(source);
+        for length in [3, 2, 5] {
+            let input = VectorArray::from_arrays(&[
+                Array::from_f32_slice(&vec![1.; length], &[length as i32]).unwrap(),
+                Array::from_f32_slice(&vec![2.; length], &[length as i32]).unwrap(),
+            ])
+            .unwrap();
+            // SAFETY: graph contains only native add; both actual inputs have
+            // matching float32 rank-one shapes. No captured indices, fixed
+            // reshape dimensions or other shape-specific assumptions exist.
+            let output = unsafe { compiled.apply(&input) }.unwrap().get(0).unwrap();
+            assert_eq!(output.shape(), [length]);
+            assert_eq!(
+                mlx_ffi::ops::to_vec_f32(&output, &stream).unwrap(),
+                vec![3.; length]
+            );
+        }
+        assert_eq!(
+            calls.get(),
+            1,
+            "native shapeless cache should bypass callback retracing"
+        );
+    }
 }

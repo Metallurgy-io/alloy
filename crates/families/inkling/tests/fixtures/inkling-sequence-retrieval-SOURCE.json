@@ -1,0 +1,11 @@
+{
+  "architecture_sha256": "6c2ea1859c77b8f255facaaa1ede45dc9d77ab4573a0fcc89c96f8b033eaddb5",
+  "torch_version": "2.15.0",
+  "script_sha256": "1529975be7d54c372cab959b8ba15eff61e7083b6e56aa84835fd79124bbf4c7",
+  "fixture_sha256": "c1077fe21c2920cfcafd68e0eeaced1efa73f14ce25c05b81dc95b822e7cb421",
+  "cases": 36,
+  "atol": 1e-05,
+  "rtol": 1.3e-06,
+  "contract": "Unmodified original BlockAttentionResidual; independent sequence-axis module execution",
+  "scope": "Synthetic component inputs; not trained-model or full sequence qualification"
+}

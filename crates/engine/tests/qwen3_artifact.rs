@@ -778,7 +778,7 @@ fn verified_fixture_loads_and_cached_execution_matches_full_forward() {
             .expect("reference prompt-prefix forward");
 
         assert_close(
-            prefill.logits().values(),
+            prefill.logits().host_values().unwrap(),
             reference_prefix
                 .last()
                 .expect("final prefix-position logits"),
@@ -795,7 +795,7 @@ fn verified_fixture_loads_and_cached_execution_matches_full_forward() {
     let full = reference.forward(&prompt).expect("actual full forward");
 
     assert_close(
-        prefill.logits().values(),
+        prefill.logits().host_values().unwrap(),
         full.last().expect("final prompt logits"),
     );
 
@@ -812,7 +812,7 @@ fn verified_fixture_loads_and_cached_execution_matches_full_forward() {
         .expect("full continuation forward");
 
     assert_close(
-        decoded.values(),
+        decoded.host_values().unwrap(),
         full_continuation.last().expect("final continuation logits"),
     );
 

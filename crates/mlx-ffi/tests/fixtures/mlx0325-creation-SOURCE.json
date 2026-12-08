@@ -1,0 +1,8 @@
+{
+  "mlx_version": "0.32.5",
+  "reference_backend": "cpu",
+  "cases": 246,
+  "fixture_sha256": "b0e60ef985c77a3fefc7ebd62d35a1ece0e7c26af6d2367b9bc634670f13afc4",
+  "generator_sha256": "110fd60bfc3d54663184a56b0868b88e639f93160d3c816dfb3777ae588935c9",
+  "scope": "Selected scalar/empty/broadcast/dtype/range/endpoint native creation semantics. Complex/F64, transforms and exhaustive limits remain open."
+}

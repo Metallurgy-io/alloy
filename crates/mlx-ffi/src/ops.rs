@@ -21,9 +21,31 @@
 //! cancellation/completion policy remain runtime responsibilities.
 
 use crate::{Array, DType, Error, Stream, bindings as sys};
+pub mod conv;
+pub mod creation;
+pub mod diagonal;
+pub mod fft;
+pub mod fp8;
 mod hybrid;
+/// Dtype-general shape and indexing operations with checked index ownership.
+pub mod indexing;
+pub mod linalg;
+pub mod matrix;
+/// Dtype-general native operations with upstream promotion and broadcasting.
+pub mod native;
+/// Shared native normalization with upstream dtype promotion and affine terms.
+pub mod normalization;
+/// Explicit original block-scaled activation quantization compositions.
+pub mod quantization;
+/// Explicit-key native random operations without global RNG mutation.
+pub mod random;
 mod routed;
+/// Native expert selection with explicit original-model normalization policy.
+pub mod routing;
+/// Worker-local array-native token selection and explicit RNG commit state.
+pub mod sampling;
 mod sequential_delta;
+pub mod statistics;
 pub use hybrid::{
     broadcast_to, concatenate_arrays, concatenate_axis, depthwise_conv1d, exp, gated_delta_update,
     rms_norm_unweighted, scale, sigmoid, softplus,
@@ -81,12 +103,30 @@ impl From<Error> for OperationError {
 /// Result of an actual MLX tensor operation.
 pub type OperationResult<T> = std::result::Result<T, OperationError>;
 
-struct PendingArray {
-    raw: sys::mlx_array,
+/// Cast an array using MLX's native conversion rules on the supplied stream.
+///
+/// Shape is preserved. The returned graph owns its dependency on `array`.
+/// This is an explicit conversion and does not promise copied or shared storage.
+pub fn astype(array: &Array, dtype: DType, stream: &Stream) -> OperationResult<Array> {
+    let mut output = PendingArray::new();
+    // SAFETY: live borrowed input/stream and an owned output target.
+    let status = unsafe {
+        sys::mlx_astype(
+            &mut output.raw,
+            array.as_raw(),
+            dtype as u32,
+            stream.as_raw(),
+        )
+    };
+    output.finish(status)
+}
+
+pub(crate) struct PendingArray {
+    pub(crate) raw: sys::mlx_array,
 }
 
 impl PendingArray {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             raw: sys::mlx_array {
                 ctx: ptr::null_mut(),
@@ -94,7 +134,7 @@ impl PendingArray {
         }
     }
 
-    fn finish(mut self, status: c_int) -> OperationResult<Array> {
+    pub(crate) fn finish(mut self, status: c_int) -> OperationResult<Array> {
         if status != 0 {
             return Err(OperationError::Mlx(Error::Status(status)));
         }
@@ -106,7 +146,8 @@ impl PendingArray {
             },
         );
 
-        Array::from_raw(raw).map_err(OperationError::from)
+        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+        unsafe { Array::from_raw(raw) }.map_err(OperationError::from)
     }
 }
 
@@ -412,20 +453,7 @@ pub fn rms_norm(
         ));
     }
 
-    let mut output = PendingArray::new();
-
-    // SAFETY: valid handles, matching normalization width, valid epsilon.
-    let status = unsafe {
-        sys::mlx_fast_rms_norm(
-            &mut output.raw,
-            input.as_raw(),
-            weight.as_raw(),
-            epsilon,
-            stream.as_raw(),
-        )
-    };
-
-    output.finish(status)
+    normalization::rms_norm(input, Some(weight), epsilon, stream)
 }
 
 /// Compute input * sigmoid(input) on the selected stream.
@@ -624,7 +652,8 @@ pub fn embedding_lookup(weight: &Array, tokens: &[u32], stream: &Stream) -> Oper
             DType::Uint32 as u32,
         )
     };
-    let indices = Array::from_raw(indices)?;
+    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
+    let indices = unsafe { Array::from_raw(indices) }?;
 
     let slice_sizes = [1, native_dimension(shape[1])?];
     let mut gathered = PendingArray::new();
@@ -1136,6 +1165,50 @@ pub fn to_vec_f32(input: &Array, stream: &Stream) -> OperationResult<Vec<f32>> {
     let mut output = metadata_vec(data.len())?;
     output.extend_from_slice(data);
     Ok(output)
+}
+
+/// Select the largest logit without materializing the vocabulary on the host.
+/// Input must be one nonempty floating-point vocabulary vector.
+pub fn greedy_token(logits: &Array, stream: &Stream) -> OperationResult<Array> {
+    validate_vocabulary(logits)?;
+    let mut output = PendingArray::new();
+    // SAFETY: validated array and live stream; output owns the resulting handle.
+    let status =
+        unsafe { sys::mlx_argmax(&mut output.raw, logits.as_raw(), false, stream.as_raw()) };
+    output.finish(status)
+}
+
+/// Create an explicit request-local MLX random key without changing global RNG state.
+pub fn sampling_key(seed: u64) -> OperationResult<Array> {
+    Ok(random::RandomKey::from_seed(seed)?.array().clone())
+}
+
+/// Sample one token from log probabilities using an explicit MLX key.
+/// Reusing a key is deterministic; callers must split keys between committed tokens.
+pub fn categorical_token(logits: &Array, key: &Array, stream: &Stream) -> OperationResult<Array> {
+    validate_vocabulary(logits)?;
+    if key.dtype() != DType::Uint32 || key.shape() != [2] {
+        return Err(OperationError::InvalidInput(
+            "MLX PRNG key must be uint32[2]",
+        ));
+    }
+    let key = random::RandomKey::from_array(key.clone())?;
+    random::categorical(logits, 0, random::CategoricalOutput::Reduced, &key, stream)
+}
+
+fn validate_vocabulary(logits: &Array) -> OperationResult<()> {
+    if logits.ndim() != 1
+        || logits.shape()[0] == 0
+        || !matches!(
+            logits.dtype(),
+            DType::Float32 | DType::Float16 | DType::BFloat16
+        )
+    {
+        return Err(OperationError::InvalidInput(
+            "logits must be a nonempty floating vocabulary vector",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
