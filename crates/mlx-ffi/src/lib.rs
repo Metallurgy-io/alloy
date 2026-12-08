@@ -69,7 +69,6 @@ pub mod attention;
 pub mod distributed;
 /// Worker-local execution contexts using MLX defaults or explicit streams.
 pub mod execution;
-pub mod serialization;
 pub mod interop;
 /// MLX allocator observations, limits, and explicit cache reclamation.
 pub mod memory;
@@ -79,6 +78,7 @@ pub mod nn;
 pub mod ops;
 /// Array-native optimizers and learning-rate schedules.
 pub mod optimizers;
+pub mod serialization;
 /// Owned native automatic-differentiation results and transformation interfaces.
 pub mod transforms;
 /// Parameter-tree utilities over MLX-owned arrays.

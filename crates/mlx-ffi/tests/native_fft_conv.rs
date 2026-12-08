@@ -69,10 +69,7 @@ fn conv1d_conv2d_and_transpose_match_reference_on_cpu_and_metal() {
         let w2 = Array::from_f32_slice(&[1.0, 1.0, 1.0, 1.0], &[1, 2, 2, 1]).unwrap();
         let y2 = conv::conv2d(&x2, &w2, [1, 1], [0, 0], [1, 1], 1, stream).unwrap();
         y2.eval().unwrap();
-        assert_eq!(
-            interop::copy_to_host::<f32>(&y2, &cpu).unwrap(),
-            vec![10.0]
-        );
+        assert_eq!(interop::copy_to_host::<f32>(&y2, &cpu).unwrap(), vec![10.0]);
 
         assert!(conv::conv1d(&x1, &w1, 0, 0, 1, 1, stream).is_err());
     }

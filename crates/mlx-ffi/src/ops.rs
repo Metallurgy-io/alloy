@@ -25,6 +25,7 @@ pub mod conv;
 pub mod creation;
 pub mod diagonal;
 pub mod fft;
+pub mod fp8;
 mod hybrid;
 /// Dtype-general shape and indexing operations with checked index ownership.
 pub mod indexing;
@@ -34,7 +35,6 @@ pub mod matrix;
 pub mod native;
 /// Shared native normalization with upstream dtype promotion and affine terms.
 pub mod normalization;
-pub mod fp8;
 /// Explicit original block-scaled activation quantization compositions.
 pub mod quantization;
 /// Explicit-key native random operations without global RNG mutation.

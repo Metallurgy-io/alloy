@@ -124,7 +124,8 @@ fn original_expert_selection_batches_independent_token_rows() {
             )
             .unwrap();
             assert_eq!(selected.weights().shape(), vec![2, k]);
-            let index_copy = ops::native::contiguous(selected.indices().array(), context.stream()).unwrap();
+            let index_copy =
+                ops::native::contiguous(selected.indices().array(), context.stream()).unwrap();
             index_copy.eval().unwrap();
             let ids = index_copy.data_u32().unwrap();
             let expected: Vec<u32> = f[5].split(',').map(|v| v.parse().unwrap()).collect();

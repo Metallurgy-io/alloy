@@ -12,11 +12,7 @@ fn linear_regression_converges_with_sgd_on_cpu_and_metal() {
     let cpu = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
 
     // Target: y = 2.0 * x1 - 3.0 * x2 + 0.5
-    let x = Array::from_f32_slice(
-        &[1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, -1.0],
-        &[4, 2],
-    )
-    .unwrap();
+    let x = Array::from_f32_slice(&[1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, -1.0], &[4, 2]).unwrap();
     let y = Array::from_f32_slice(&[2.5, -2.5, -0.5, 7.5], &[4, 1]).unwrap();
 
     for kind in [DeviceType::Cpu, DeviceType::Gpu] {
@@ -59,8 +55,14 @@ fn linear_regression_converges_with_sgd_on_cpu_and_metal() {
             }
             model.update(&updated).unwrap();
         }
-        assert!(first_loss > 10.0, "expected large initial loss, got {first_loss}");
-        assert!(last_loss < 1e-3, "linear regression did not converge: {last_loss}");
+        assert!(
+            first_loss > 10.0,
+            "expected large initial loss, got {first_loss}"
+        );
+        assert!(
+            last_loss < 1e-3,
+            "linear regression did not converge: {last_loss}"
+        );
     }
 }
 
@@ -69,29 +71,17 @@ fn mlp_classifier_converges_with_adamw_and_cosine_schedule() {
     let cpu = Stream::new(&Device::new(DeviceType::Cpu, 0).unwrap()).unwrap();
 
     // 4-point XOR-like linearly inseparable classification in 2D.
-    let x = Array::from_f32_slice(
-        &[-1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0],
-        &[4, 2],
-    )
-    .unwrap();
+    let x = Array::from_f32_slice(&[-1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0, 1.0], &[4, 2]).unwrap();
     let targets = [0_u32, 1, 1, 0];
 
     for kind in [DeviceType::Cpu, DeviceType::Gpu] {
         let stream = Stream::new(&Device::new(kind, 0).unwrap()).unwrap();
         let mut l1 = Linear::new(
-            Array::from_f32_slice(
-                &[0.5, -0.4, -0.3, 0.6, 0.2, 0.5, -0.6, -0.2],
-                &[4, 2],
-            )
-            .unwrap(),
+            Array::from_f32_slice(&[0.5, -0.4, -0.3, 0.6, 0.2, 0.5, -0.6, -0.2], &[4, 2]).unwrap(),
             Some(Array::from_f32_slice(&[0.1, -0.1, 0.05, -0.05], &[4]).unwrap()),
         );
         let mut l2 = Linear::new(
-            Array::from_f32_slice(
-                &[0.4, -0.3, 0.2, 0.5, -0.4, 0.3, -0.2, -0.5],
-                &[2, 4],
-            )
-            .unwrap(),
+            Array::from_f32_slice(&[0.4, -0.3, 0.2, 0.5, -0.4, 0.3, -0.2, -0.5], &[2, 4]).unwrap(),
             Some(Array::from_f32_slice(&[0.0, 0.0], &[2]).unwrap()),
         );
         let mut opt = AdamW::new(0.1, (0.9, 0.999), 1e-8, 0.0);

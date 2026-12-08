@@ -63,9 +63,7 @@ impl Module for Linear {
             .get("weight")
             .ok_or(OperationError::InvalidInput("missing Linear weight"))?
         else {
-            return Err(OperationError::InvalidInput(
-                "Linear weight must be a leaf",
-            ));
+            return Err(OperationError::InvalidInput("Linear weight must be a leaf"));
         };
         self.weight = weight.clone();
         if self.bias.is_some() {
@@ -135,11 +133,7 @@ pub fn silu(input: &Array, stream: &Stream) -> OperationResult<Array> {
 }
 
 /// Mean squared error loss `mean((predictions - targets)^2)`.
-pub fn mse_loss(
-    predictions: &Array,
-    targets: &Array,
-    stream: &Stream,
-) -> OperationResult<Array> {
+pub fn mse_loss(predictions: &Array, targets: &Array, stream: &Stream) -> OperationResult<Array> {
     let diff = Binary::Subtract.apply(predictions, targets, stream)?;
     let sq = Unary::Square.apply(&diff, stream)?;
     Reduction::Mean.apply(&sq, None, false, stream)

@@ -49,8 +49,8 @@ impl Optimizer for Sgd {
         stream: &Stream,
     ) -> OperationResult<ArrayTree> {
         let effective_grad = if self.weight_decay != 0.0 {
-            let wd = Array::from_f32_slice(&[self.weight_decay], &[])
-                .map_err(OperationError::from)?;
+            let wd =
+                Array::from_f32_slice(&[self.weight_decay], &[]).map_err(OperationError::from)?;
             parameters.zip_map(gradients, |p, g| {
                 let decay = Binary::Multiply.apply(p, &wd, stream)?;
                 Binary::Add.apply(g, &decay, stream)
@@ -123,11 +123,9 @@ impl Optimizer for AdamW {
         self.step += 1;
         let (b1, b2) = self.betas;
         let b1_arr = Array::from_f32_slice(&[b1], &[]).map_err(OperationError::from)?;
-        let one_minus_b1 =
-            Array::from_f32_slice(&[1.0 - b1], &[]).map_err(OperationError::from)?;
+        let one_minus_b1 = Array::from_f32_slice(&[1.0 - b1], &[]).map_err(OperationError::from)?;
         let b2_arr = Array::from_f32_slice(&[b2], &[]).map_err(OperationError::from)?;
-        let one_minus_b2 =
-            Array::from_f32_slice(&[1.0 - b2], &[]).map_err(OperationError::from)?;
+        let one_minus_b2 = Array::from_f32_slice(&[1.0 - b2], &[]).map_err(OperationError::from)?;
 
         let next_m = match &self.m {
             Some(prev) => prev.zip_map(gradients, |m, g| {

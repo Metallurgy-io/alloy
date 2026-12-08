@@ -31,7 +31,8 @@ impl Drop for Group {
 pub fn is_available(backend: &CStr) -> OperationResult<bool> {
     let mut available = false;
     // SAFETY: `available` is a valid out-pointer and `backend` is NUL-terminated.
-    let status = unsafe { sys::mlx_alloy_distributed_is_available(&mut available, backend.as_ptr()) };
+    let status =
+        unsafe { sys::mlx_alloy_distributed_is_available(&mut available, backend.as_ptr()) };
     if status != 0 {
         return Err(OperationError::Mlx(Error::Status(status)));
     }
@@ -133,7 +134,12 @@ pub fn all_gather(input: &Array, group: &Group, stream: &Stream) -> OperationRes
     let mut out = PendingArray::new();
     // SAFETY: borrowed live input, group, and stream; unique output slot.
     let status = unsafe {
-        sys::mlx_distributed_all_gather(&mut out.raw, input.as_raw(), group.as_raw(), stream.as_raw())
+        sys::mlx_distributed_all_gather(
+            &mut out.raw,
+            input.as_raw(),
+            group.as_raw(),
+            stream.as_raw(),
+        )
     };
     out.finish(status)
 }
@@ -143,7 +149,12 @@ pub fn all_max(input: &Array, group: &Group, stream: &Stream) -> OperationResult
     let mut out = PendingArray::new();
     // SAFETY: borrowed live input, group, and stream; unique output slot.
     let status = unsafe {
-        sys::mlx_distributed_all_max(&mut out.raw, input.as_raw(), group.as_raw(), stream.as_raw())
+        sys::mlx_distributed_all_max(
+            &mut out.raw,
+            input.as_raw(),
+            group.as_raw(),
+            stream.as_raw(),
+        )
     };
     out.finish(status)
 }
@@ -153,7 +164,12 @@ pub fn all_min(input: &Array, group: &Group, stream: &Stream) -> OperationResult
     let mut out = PendingArray::new();
     // SAFETY: borrowed live input, group, and stream; unique output slot.
     let status = unsafe {
-        sys::mlx_distributed_all_min(&mut out.raw, input.as_raw(), group.as_raw(), stream.as_raw())
+        sys::mlx_distributed_all_min(
+            &mut out.raw,
+            input.as_raw(),
+            group.as_raw(),
+            stream.as_raw(),
+        )
     };
     out.finish(status)
 }
@@ -163,7 +179,12 @@ pub fn all_sum(input: &Array, group: &Group, stream: &Stream) -> OperationResult
     let mut out = PendingArray::new();
     // SAFETY: borrowed live input, group, and stream; unique output slot.
     let status = unsafe {
-        sys::mlx_distributed_all_sum(&mut out.raw, input.as_raw(), group.as_raw(), stream.as_raw())
+        sys::mlx_distributed_all_sum(
+            &mut out.raw,
+            input.as_raw(),
+            group.as_raw(),
+            stream.as_raw(),
+        )
     };
     out.finish(status)
 }
@@ -224,12 +245,7 @@ pub fn recv(
 }
 
 /// Receive an array with the same shape and dtype as `like` from rank `src` in `group`.
-pub fn recv_like(
-    like: &Array,
-    src: i32,
-    group: &Group,
-    stream: &Stream,
-) -> OperationResult<Array> {
+pub fn recv_like(like: &Array, src: i32, group: &Group, stream: &Stream) -> OperationResult<Array> {
     let mut out = PendingArray::new();
     // SAFETY: borrowed live array, group, and stream; unique output slot.
     let status = unsafe {

@@ -135,16 +135,14 @@ impl ArrayTree {
             (Self::Map(a), Self::Map(b)) if a.len() == b.len() => {
                 let mut out = BTreeMap::new();
                 for (k, v) in a {
-                    let ov = b.get(k).ok_or(OperationError::InvalidInput(
-                        "tree map keys do not match",
-                    ))?;
+                    let ov = b
+                        .get(k)
+                        .ok_or(OperationError::InvalidInput("tree map keys do not match"))?;
                     out.insert(k.clone(), v.zip_map_ref(ov, f)?);
                 }
                 Ok(Self::Map(out))
             }
-            _ => Err(OperationError::InvalidInput(
-                "tree structures do not match",
-            )),
+            _ => Err(OperationError::InvalidInput("tree structures do not match")),
         }
     }
 }

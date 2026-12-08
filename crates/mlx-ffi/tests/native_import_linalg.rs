@@ -62,7 +62,9 @@ fn checked_linalg_imports_match_independent_raw_words() {
                 .collect();
             assert_eq!(actual, expected, "{}", fields[0]);
         }
-        let retained = function.apply(&[Array::from_f32_slice(&input_bits, &shape).unwrap()]).unwrap();
+        let retained = function
+            .apply(&[Array::from_f32_slice(&input_bits, &shape).unwrap()])
+            .unwrap();
         drop(function);
         retained[0].eval().unwrap();
         count += 1;
