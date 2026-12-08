@@ -192,33 +192,33 @@ impl BackendConfig {
 }
 
 /// Trained Ornith text serialization with explicit non-thinking generation.
-pub const ORNITH_TEXT_TEMPLATE: &str = include_str!("ornith_text.jinja");
+pub const ORNITH_TEXT_TEMPLATE: &str = include_str!("../hybrid/ornith_text.jinja");
 /// Trained upstream Qwen3.5 text serialization with explicit non-thinking generation.
-pub const QWEN35_TEXT_TEMPLATE: &str = include_str!("qwen35_text.jinja");
+pub const QWEN35_TEXT_TEMPLATE: &str = include_str!("../hybrid/qwen35_text.jinja");
 /// Trained Ornith function/parameter tool protocol with its assistant history.
 pub const ORNITH_TOOL_TEMPLATE: &str = concat!(
     "{% set ornith = true %}",
-    include_str!("hybrid_tools.jinja")
+    include_str!("../hybrid/tools.jinja")
 );
 /// Trained upstream Qwen3.5 function/parameter tool protocol.
 pub const QWEN35_TOOL_TEMPLATE: &str = concat!(
     "{% set ornith = false %}",
-    include_str!("hybrid_tools.jinja")
+    include_str!("../hybrid/tools.jinja")
 );
 /// Combined full-attention KV, convolution history and recurrent matrix state.
 pub const QWEN35_CACHE_REPRESENTATION: &str = "qwen35.mlx-f32.full-kv-and-recurrent.v1";
 
 /// Publisher Phi role framing; tool mode has a separate protocol contract.
-pub const PHI_TEXT_TEMPLATE: &str = include_str!("phi_text.jinja");
+pub const PHI_TEXT_TEMPLATE: &str = include_str!("../phi/text.jinja");
 /// Phi function-list protocol with publisher role/end framing.
 pub const PHI_TOOL_TEMPLATE: &str = concat!(
     "{% set error_guidance %}",
-    include_str!("phi_tool_error.txt"),
+    include_str!("../phi/tool_error.txt"),
     "{% endset %}",
-    include_str!("phi_tools.jinja")
+    include_str!("../phi/tools.jinja")
 );
 // The header adds one leading space and trims the instruction's trailing newline.
-const PHI_TOOL_ERROR_MAX_BYTES: usize = 1 + include_str!("phi_tool_error.txt").len();
+const PHI_TOOL_ERROR_MAX_BYTES: usize = 1 + include_str!("../phi/tool_error.txt").len();
 /// Fixed long-factor SuScaledRoPE is part of persistent state identity.
 pub const PHI_CACHE_REPRESENTATION: &str = "phi.mlx-f32.full.bhtd.su-long-fixed.v1";
 
@@ -232,27 +232,27 @@ fn phi_cache_bound(
 }
 
 /// Gemma 3 trained text turns with system instructions in the first user turn.
-pub const GEMMA3_TEXT_TEMPLATE: &str = include_str!("gemma3_text.jinja");
+pub const GEMMA3_TEXT_TEMPLATE: &str = include_str!("../gemma3/text.jinja");
 /// Mixed local/full KV; absolute offsets survive local eviction.
 pub const GEMMA3_CACHE_REPRESENTATION: &str = "gemma3.mlx-f32.full-and-sliding.v1";
 
 /// Gemma one-call tool turns, including bounded standalone XML fences.
-pub const GEMMA3_TOOL_TEMPLATE: &str = include_str!("gemma3_tools.jinja");
+pub const GEMMA3_TOOL_TEMPLATE: &str = include_str!("../gemma3/tools.jinja");
 
 /// Trained Ministral chat boundaries for a text-only conversation.
-pub const MINISTRAL3_TEXT_TEMPLATE: &str = include_str!("ministral3_text.jinja");
+pub const MINISTRAL3_TEXT_TEMPLATE: &str = include_str!("../ministral3/text.jinja");
 
 /// Distinct tool rendering identity for Ministral's trained protocol.
 pub const MINISTRAL3_TOOL_TEMPLATE: &str = concat!(
     "{% set ministral_tools = true %}",
-    include_str!("ministral3_text.jinja")
+    include_str!("../ministral3/text.jinja")
 );
 
 /// Publisher Gemma 4 text turns with thinking disabled.
-pub const GEMMA4_TEXT_TEMPLATE: &str = include_str!("gemma4_text.jinja");
+pub const GEMMA4_TEXT_TEMPLATE: &str = include_str!("../gemma4/text.jinja");
 
 /// Publisher Gemma 4 declarations and linked call/result history.
-pub const GEMMA4_TOOL_TEMPLATE: &str = include_str!("gemma4_tools.jinja");
+pub const GEMMA4_TOOL_TEMPLATE: &str = include_str!("../gemma4/tools.jinja");
 
 /// Publisher Coder chat serialization in the native history representation.
 pub const QWEN3_CODER_TEXT_TEMPLATE: &str = concat!(

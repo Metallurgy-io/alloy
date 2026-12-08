@@ -1023,12 +1023,12 @@ impl Qwen3Backend {
 }
 
 include!("loading.rs");
-include!("hybrid_loading.rs");
-include!("phi_loading.rs");
-include!("gemma3_loading.rs");
-include!("gemma4_loading.rs");
-include!("inkling_loading.rs");
-include!("inkling_protocol.rs");
+include!("../hybrid/loading.rs");
+include!("../phi/loading.rs");
+include!("../gemma3/loading.rs");
+include!("../gemma4/loading.rs");
+include!("../inkling/loading.rs");
+include!("../inkling/protocol.rs");
 
 impl RuntimeBackend for Qwen3Backend {
     fn supports_json_output(&self) -> bool {

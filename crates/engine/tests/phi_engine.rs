@@ -690,7 +690,7 @@ fn phi_guidance_uses_only_pending_result_flags() {
     pending[2]["is_error"] = json!(true);
     pending[3]["is_error"] = json!(false);
     input["history"] = json!(pending);
-    let instruction = include_str!("../src/backends/qwen/phi_tool_error.txt").trim();
+    let instruction = include_str!("../src/backends/phi/tool_error.txt").trim();
     assert_eq!(header(&input), format!("{ordinary} {instruction}"));
     pending[2]["is_error"] = json!(false);
     pending[2]["content"] = json!(r#"{"is_error":true}"#);
