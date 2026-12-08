@@ -508,6 +508,15 @@ def main():
     graph('svd-empty','SVD',b'\0',[([0,2],10)],[([0],10)],'Invalid SVD input shape')
     graph('eig-int32','Eig',b'\0',[([2,2],7)],[([2],13)],'Invalid Eig dtype')
     graph('eigh-bad-uplo','Eigh',struct.pack('<Q',1)+b'X\0',[([2,2],10)],[([2],10)],'Invalid Eigh uplo')
+    graph('rmsnorm-scalar','RMSNorm',struct.pack('<f',1e-5),[([],10),([4],10)],[([],10)],'Invalid RMSNorm input metadata')
+    graph('layernorm-bad-bias','LayerNorm',struct.pack('<f',1e-5),[([2,4],10),([4],10),([3],10)],[([2,4],10)],'Invalid LayerNorm bias shape')
+    graph('rope-odd-dims','RoPE',struct.pack('<iBffB',3,0,10000.0,1.0,1),[([1,1,2,4],10),([],7)],[([1,1,2,4],10)],'Invalid RoPE dims')
+    graph('sdpa-bad-heads','ScaledDotProductAttention',struct.pack('<fBBiBB',0.5,1,0,-1,0,0),[([1,3,2,4],10),([1,2,2,4],10),([1,2,2,4],10)],[([1,3,2,4],10)],'Incompatible ScaledDotProductAttention QKV shapes')
+    graph('quantize-bad-bits','Quantize',struct.pack('<iiiB',32,7,0,0),[([2,32],10)],[([2,7],3),([2,1],10),([2,1],10)],'Invalid Quantize parameters')
+    graph('qmm-bad-w-dtype','QuantizedMatmul',struct.pack('<iiiB',32,4,0,1),[([2,32],10),([4,32],10),([4,1],10),([4,1],10)],[([2,4],10)],'Invalid QuantizedMatmul input metadata')
+    graph('gathermm-bad-k','GatherMM',b'\0\0',[([2,3],10),([4,5],10),([1],3),([1],3)],[([1,2,5],10)],'Invalid GatherMM operand metadata')
+    graph('gatherqmm-bad-idx','GatherQMM',struct.pack('<iiiBBB',32,4,0,1,0,0),[([2,32],10),([1,4,4],3),([1,4,1],10),([1,4,1],10),([1],10),([1],10)],[([1,2,4],10)],'Invalid GatherQMM index metadata')
+    graph('blockmm-bad-block','BlockMaskedMM',struct.pack('<i',0),[([2,4],10),([4,3],10)],[([2,3],10)],'Invalid BlockMaskedMM block_size')
     # Checked-only policy fixtures deliberately omit primitive state: rejection
     # must happen at the name, before any constructor/state parser can run.
     checked_rows = []

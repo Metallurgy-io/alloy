@@ -84,9 +84,9 @@ contract.
 
 The checked boundary is deliberately a supported subset, not full MLX import
 coverage. `import_policy.tsv` accounts for all 116 serialized primitive types
-in the pinned factory (aliases share their type's row). Its 104 admitted types
-have validators in `import_validation.rs` and `import_policy.inc`; the other 12
-reject at the primitive name **before state deserialization or construction**.
+in the pinned factory (aliases share their type's row). Its 115 admitted types
+have validators in `import_validation.rs` and `import_policy.inc`; `CustomKernel`
+rejects at the primitive name **before state deserialization or construction**.
 Unknown names also reject. The source adaptation unit test requires an exact
 match between the pinned factory and this policy. Adding a registry type cannot
 silently grant it checked-import support.
@@ -95,8 +95,11 @@ The additional validators cover unary math and complex projections, Select,
 bitwise operations, normalized matrix/AddMM inputs and batches, sort/partition/
 arg-reduction axes, Scan enums and Boolean accumulation, Softmax, LogSumExp, SearchSorted,
 Full, Squeeze, ExpandDims, Flatten, Unflatten, Pad, NumberOfElements,
-DynamicSlice, DynamicSliceUpdate, SliceUpdate, MaskedScatter, and CPU linear-algebra
-primitives (QRF, SVD, Inverse, Cholesky, Eig, Eigh). They check arity, normalized
+DynamicSlice, DynamicSliceUpdate, SliceUpdate, MaskedScatter, CPU linear-algebra
+primitives (QRF, SVD, Inverse, Cholesky, Eig, Eigh), fast operations (RMSNorm,
+RMSNormVJP, LayerNorm, LayerNormVJP, RoPE, ScaledDotProductAttention), and
+quantized/block-masked operations (Quantize, QuantizedMatmul, GatherMM, GatherQMM,
+BlockMaskedMM). They check arity, normalized
 state, input shapes/dtypes and every output shape/dtype before native array
 construction. Broadcast retains its additional shape-dependency inputs used
 by dynamic tracing. Concatenate sums and flattened sizes use checked wide
@@ -130,12 +133,8 @@ This boundary is not a file/resource quota, a sandbox, a performance claim, or
 qualification of arbitrary native primitives. Caller admission controls still
 own resource budgets.
 
-Remaining checked-import implementations are explicit: BlockMaskedMM/GatherMM/GatherQMM/
-QuantizedMatmul/Quantize;
-RMSNorm/RMSNormVJP/LayerNorm/LayerNormVJP/RoPE/ScaledDotProductAttention; and
-CustomKernel. These need their own state, shape, dtype, value, backend and
-transformation contracts before being admitted. CustomKernel must not gain implicit authorization to
-compile file-supplied code.
+Remaining checked-import restriction is explicit: `CustomKernel` must not gain
+implicit authorization to compile file-supplied code.
 
 ### Arange and random bits
 

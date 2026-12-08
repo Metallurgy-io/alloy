@@ -73,10 +73,16 @@ pub mod serialization;
 pub mod interop;
 /// MLX allocator observations, limits, and explicit cache reclamation.
 pub mod memory;
+/// Neural-network modules, activations, and losses composed over MLX operations.
+pub mod nn;
 /// Explicit-stream MLX operations used by native model implementations.
 pub mod ops;
+/// Array-native optimizers and learning-rate schedules.
+pub mod optimizers;
 /// Owned native automatic-differentiation results and transformation interfaces.
 pub mod transforms;
+/// Parameter-tree utilities over MLX-owned arrays.
+pub mod tree_utils;
 
 /// Errors surfaced by the mlx-c C API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

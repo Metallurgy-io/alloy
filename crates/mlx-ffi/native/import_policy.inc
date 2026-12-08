@@ -613,6 +613,252 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     output(shape, source.dtype());
     return;
   }
+  if (auto* q = dynamic_cast<fast::Quantize*>(&primitive)) {
+    auto state = q->state();
+    int group_size = std::get<1>(state);
+    int bits = std::get<2>(state);
+    QuantizationMode mode = std::get<3>(state);
+    bool dequantize = std::get<4>(state);
+    if (static_cast<int>(mode) < 0 || static_cast<int>(mode) > 3 ||
+        group_size <= 0 || bits <= 0 || (32 % bits) != 0 ||
+        ((group_size * bits) % 32) != 0)
+      fail("[import_function] Invalid Quantize parameters.");
+    size_t expected_in = dequantize ? (mode == QuantizationMode::Affine ? 3 : 2) : 1;
+    size_t expected_out = dequantize ? 1 : (mode == QuantizationMode::Affine ? 3 : 2);
+    if (inputs.size() != expected_in || shapes.size() != expected_out || types.size() != expected_out)
+      fail("[import_function] Invalid Quantize arity.");
+    if (inputs[0].ndim() == 0)
+      fail("[import_function] Invalid Quantize input rank.");
+    if (!dequantize && (!issubdtype(inputs[0].dtype(), floating) ||
+                        inputs[0].shape(-1) % group_size != 0))
+      fail("[import_function] Invalid Quantize input metadata.");
+    if (dequantize && inputs[0].dtype() != uint32)
+      fail("[import_function] Invalid Dequantize packed input dtype.");
+    if (shapes != primitive.output_shapes(inputs))
+      fail("[import_function] Inconsistent Quantize output shapes.");
+    if (dequantize && !issubdtype(types[0], floating))
+      fail("[import_function] Invalid Dequantize output dtype.");
+    if (!dequantize && types[0] != uint32)
+      fail("[import_function] Invalid Quantize packed output dtype.");
+    return;
+  }
+  if (auto* qmm = dynamic_cast<QuantizedMatmul*>(&primitive)) {
+    auto [group_size, bits, mode, transpose] = qmm->state();
+    (void)transpose;
+    if (static_cast<int>(mode) < 0 || static_cast<int>(mode) > 3 ||
+        group_size <= 0 || bits <= 0 || (32 % bits) != 0)
+      fail("[import_function] Invalid QuantizedMatmul parameters.");
+    size_t expected_in = mode == QuantizationMode::Affine ? 4 : 3;
+    if (inputs.size() != expected_in || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid QuantizedMatmul arity.");
+    if (inputs[0].ndim() < 2 || inputs[1].ndim() < 2 ||
+        !issubdtype(inputs[0].dtype(), floating) || inputs[1].dtype() != uint32)
+      fail("[import_function] Invalid QuantizedMatmul input metadata.");
+    auto expected = primitive.output_shapes(inputs);
+    if (expected.size() != 1)
+      fail("[import_function] Inconsistent QuantizedMatmul output shapes.");
+    output(expected[0], inputs[0].dtype());
+    return;
+  }
+  if (dynamic_cast<GatherMM*>(&primitive)) {
+    if (inputs.size() != 4 || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid GatherMM arity.");
+    const auto& a = inputs[0];
+    const auto& b = inputs[1];
+    const auto& li = inputs[2];
+    const auto& ri = inputs[3];
+    if (a.ndim() < 2 || b.ndim() < 2 || a.shape(-1) != b.shape(-2) ||
+        !issubdtype(a.dtype(), floating) || b.dtype() != a.dtype())
+      fail("[import_function] Invalid GatherMM operand metadata.");
+    if (!issubdtype(li.dtype(), integer) || !issubdtype(ri.dtype(), integer) ||
+        li.shape() != ri.shape())
+      fail("[import_function] Invalid GatherMM index metadata.");
+    auto expected = primitive.output_shapes(inputs);
+    if (expected.size() != 1)
+      fail("[import_function] Inconsistent GatherMM output shapes.");
+    output(expected[0], a.dtype());
+    return;
+  }
+  if (auto* gqmm = dynamic_cast<GatherQMM*>(&primitive)) {
+    auto [group_size, bits, mode, transpose, ls, rs] = gqmm->state();
+    (void)transpose; (void)ls; (void)rs;
+    if (static_cast<int>(mode) < 0 || static_cast<int>(mode) > 3 ||
+        group_size <= 0 || bits <= 0 || (32 % bits) != 0)
+      fail("[import_function] Invalid GatherQMM parameters.");
+    size_t min_in = mode == QuantizationMode::Affine ? 6 : 5;
+    size_t max_in = mode == QuantizationMode::Nvfp4 ? 6 : min_in;
+    if (inputs.size() < min_in || inputs.size() > max_in || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid GatherQMM arity.");
+    if (inputs[0].ndim() < 2 || inputs[1].ndim() < 2 ||
+        !issubdtype(inputs[0].dtype(), floating) || inputs[1].dtype() != uint32)
+      fail("[import_function] Invalid GatherQMM input metadata.");
+    const auto& li = inputs[inputs.size() - 2];
+    const auto& ri = inputs[inputs.size() - 1];
+    if (!issubdtype(li.dtype(), integer) || !issubdtype(ri.dtype(), integer) ||
+        li.shape() != ri.shape())
+      fail("[import_function] Invalid GatherQMM index metadata.");
+    auto expected = primitive.output_shapes(inputs);
+    if (expected.size() != 1)
+      fail("[import_function] Inconsistent GatherQMM output shapes.");
+    output(expected[0], inputs[0].dtype());
+    return;
+  }
+  if (auto* bmm = dynamic_cast<BlockMaskedMM*>(&primitive)) {
+    if (bmm->state() <= 0)
+      fail("[import_function] Invalid BlockMaskedMM block_size.");
+    if (inputs.size() < 2 || inputs.size() > 5 || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid BlockMaskedMM arity.");
+    const auto& a = inputs[0];
+    const auto& b = inputs[1];
+    if (a.ndim() < 2 || b.ndim() < 2 || a.shape(-1) != b.shape(-2) ||
+        !issubdtype(a.dtype(), floating) || b.dtype() != a.dtype())
+      fail("[import_function] Invalid BlockMaskedMM operand metadata.");
+    Shape out_shape = a.shape();
+    out_shape.back() = b.shape(-1);
+    output(out_shape, a.dtype());
+    return;
+  }
+  if (dynamic_cast<fast::RMSNorm*>(&primitive)) {
+    if (inputs.size() != 2 || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid RMSNorm arity.");
+    const auto& x = inputs[0];
+    const auto& w = inputs[1];
+    if (x.ndim() == 0 || !issubdtype(x.dtype(), floating) || w.dtype() != x.dtype())
+      fail("[import_function] Invalid RMSNorm input metadata.");
+    if (w.ndim() != 0 && (w.ndim() != 1 || w.size() != x.shape(-1)))
+      fail("[import_function] Invalid RMSNorm weight shape.");
+    if (fast::RMSNorm::use_fallback(primitive.stream()))
+      fail("[import_function] RMSNorm requires a supported GPU stream.");
+    output(x.shape(), x.dtype());
+    return;
+  }
+  if (dynamic_cast<fast::RMSNormVJP*>(&primitive)) {
+    if (inputs.size() != 3 || shapes.size() != 2 || types.size() != 2)
+      fail("[import_function] Invalid RMSNormVJP arity.");
+    const auto& x = inputs[0];
+    const auto& w = inputs[1];
+    const auto& g = inputs[2];
+    if (x.ndim() == 0 || g.shape() != x.shape() || !issubdtype(x.dtype(), floating) ||
+        w.dtype() != x.dtype() || g.dtype() != x.dtype())
+      fail("[import_function] Invalid RMSNormVJP input metadata.");
+    if (w.ndim() != 0 && (w.ndim() != 1 || w.size() != x.shape(-1)))
+      fail("[import_function] Invalid RMSNormVJP weight shape.");
+    if (fast::RMSNorm::use_fallback(primitive.stream()))
+      fail("[import_function] RMSNormVJP requires a supported GPU stream.");
+    if (shapes[0] != x.shape() || shapes[1] != w.shape() ||
+        types[0] != x.dtype() || types[1] != w.dtype())
+      fail("[import_function] Inconsistent RMSNormVJP output metadata.");
+    return;
+  }
+  if (dynamic_cast<fast::LayerNorm*>(&primitive)) {
+    if (inputs.size() != 3 || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid LayerNorm arity.");
+    const auto& x = inputs[0];
+    const auto& w = inputs[1];
+    const auto& b = inputs[2];
+    if (x.ndim() == 0 || !issubdtype(x.dtype(), floating) ||
+        w.dtype() != x.dtype() || b.dtype() != x.dtype())
+      fail("[import_function] Invalid LayerNorm input metadata.");
+    if (w.ndim() != 0 && (w.ndim() != 1 || w.size() != x.shape(-1)))
+      fail("[import_function] Invalid LayerNorm weight shape.");
+    if (b.ndim() != 0 && (b.ndim() != 1 || b.size() != x.shape(-1)))
+      fail("[import_function] Invalid LayerNorm bias shape.");
+    if (fast::LayerNorm::use_fallback(primitive.stream()))
+      fail("[import_function] LayerNorm requires a supported GPU stream.");
+    output(x.shape(), x.dtype());
+    return;
+  }
+  if (dynamic_cast<fast::LayerNormVJP*>(&primitive)) {
+    if (inputs.size() != 4 || shapes.size() != 3 || types.size() != 3)
+      fail("[import_function] Invalid LayerNormVJP arity.");
+    const auto& x = inputs[0];
+    const auto& w = inputs[1];
+    const auto& b = inputs[2];
+    const auto& g = inputs[3];
+    if (x.ndim() == 0 || g.shape() != x.shape() || !issubdtype(x.dtype(), floating) ||
+        w.dtype() != x.dtype() || b.dtype() != x.dtype() || g.dtype() != x.dtype())
+      fail("[import_function] Invalid LayerNormVJP input metadata.");
+    if (w.ndim() != 0 && (w.ndim() != 1 || w.size() != x.shape(-1)))
+      fail("[import_function] Invalid LayerNormVJP weight shape.");
+    if (b.ndim() != 0 && (b.ndim() != 1 || b.size() != x.shape(-1)))
+      fail("[import_function] Invalid LayerNormVJP bias shape.");
+    if (fast::LayerNorm::use_fallback(primitive.stream()))
+      fail("[import_function] LayerNormVJP requires a supported GPU stream.");
+    if (shapes[0] != x.shape() || shapes[1] != w.shape() || shapes[2] != b.shape() ||
+        types[0] != x.dtype() || types[1] != w.dtype() || types[2] != b.dtype())
+      fail("[import_function] Inconsistent LayerNormVJP output metadata.");
+    return;
+  }
+  if (auto* rope = dynamic_cast<fast::RoPE*>(&primitive)) {
+    if ((inputs.size() != 2 && inputs.size() != 3) || shapes.size() != 1 || types.size() != 1)
+      fail("[import_function] Invalid RoPE arity.");
+    const auto& x = inputs[0];
+    const auto& offset = inputs[1];
+    auto state = rope->state();
+    int dims = std::get<1>(state);
+    if (x.ndim() < 3 || !issubdtype(x.dtype(), floating))
+      fail("[import_function] Invalid RoPE input metadata.");
+    if (dims <= 0 || (dims % 2) != 0 || dims > x.shape(-1))
+      fail("[import_function] Invalid RoPE dims.");
+    if (!issubdtype(offset.dtype(), integer) || offset.dtype().size() != 4 || offset.ndim() > 1)
+      fail("[import_function] Invalid RoPE offset metadata.");
+    if (inputs.size() == 3 &&
+        (inputs[2].ndim() != 1 || inputs[2].shape(0) != dims / 2 || inputs[2].dtype() != float32))
+      fail("[import_function] Invalid RoPE freqs metadata.");
+    if (fast::RoPE::use_fallback(primitive.stream()))
+      fail("[import_function] RoPE requires a supported GPU stream.");
+    output(x.shape(), x.dtype());
+    return;
+  }
+  if (auto* sdpa = dynamic_cast<fast::ScaledDotProductAttention*>(&primitive)) {
+    auto state = sdpa->state();
+    bool do_causal = std::get<2>(state);
+    bool has_sinks = std::get<3>(state);
+    int window_size = std::get<4>(state);
+    bool output_logsumexp = std::get<5>(state);
+    bool force_fused = std::get<6>(state);
+    size_t base_inputs = has_sinks ? 4 : 3;
+    if (inputs.size() != base_inputs && inputs.size() != base_inputs + 1)
+      fail("[import_function] Invalid ScaledDotProductAttention arity.");
+    bool has_arr_mask = inputs.size() == base_inputs + 1;
+    const auto& q = inputs[0];
+    const auto& k = inputs[1];
+    const auto& v = inputs[2];
+    if (q.ndim() != 4 || k.ndim() != 4 || v.ndim() != 4 ||
+        !issubdtype(q.dtype(), floating) || k.dtype() != q.dtype() || v.dtype() != q.dtype())
+      fail("[import_function] Invalid ScaledDotProductAttention QKV metadata.");
+    if (q.shape(0) != k.shape(0) || q.shape(0) != v.shape(0) ||
+        k.shape(1) != v.shape(1) || k.shape(2) != v.shape(2) || q.shape(3) != k.shape(3) ||
+        q.shape(1) <= 0 || k.shape(1) <= 0 || (q.shape(1) % k.shape(1)) != 0)
+      fail("[import_function] Incompatible ScaledDotProductAttention QKV shapes.");
+    if (has_arr_mask) {
+      const auto& mask = inputs[3];
+      Shape mask_shape{q.shape(0), q.shape(1), q.shape(2), k.shape(2)};
+      if (mask.shape() != mask_shape || (mask.dtype() != q.dtype() && mask.dtype() != bool_))
+        fail("[import_function] Invalid ScaledDotProductAttention mask.");
+    }
+    if (has_sinks) {
+      const auto& sinks = inputs[has_arr_mask ? 4 : 3];
+      if (sinks.ndim() != 1 || sinks.shape(0) != q.shape(1) || sinks.dtype() != q.dtype())
+        fail("[import_function] Invalid ScaledDotProductAttention sinks.");
+    }
+    if (fast::ScaledDotProductAttention::use_fallback(
+            q, k, v, do_causal || has_arr_mask, has_arr_mask, do_causal,
+            has_sinks, window_size, output_logsumexp, output_logsumexp,
+            force_fused, primitive.stream()))
+      fail("[import_function] ScaledDotProductAttention requires a supported fused GPU configuration.");
+    Shape out_shape{q.shape(0), q.shape(1), q.shape(2), v.shape(3)};
+    if (output_logsumexp) {
+      Shape lse_shape{q.shape(0), q.shape(1), q.shape(2), 1};
+      if (shapes.size() != 2 || types.size() != 2 ||
+          shapes[0] != out_shape || shapes[1] != lse_shape ||
+          types[0] != q.dtype() || types[1] != float32)
+        fail("[import_function] Inconsistent ScaledDotProductAttention output metadata.");
+    } else {
+      output(out_shape, q.dtype());
+    }
+    return;
+  }
   if (dynamic_cast<QRF*>(&primitive)) {
     if (inputs.size() != 1) fail("[import_function] Invalid QRF arity.");
     const auto& a = inputs[0];

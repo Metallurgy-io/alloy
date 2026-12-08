@@ -21,8 +21,10 @@
 //! cancellation/completion policy remain runtime responsibilities.
 
 use crate::{Array, DType, Error, Stream, bindings as sys};
+pub mod conv;
 pub mod creation;
 pub mod diagonal;
+pub mod fft;
 mod hybrid;
 /// Dtype-general shape and indexing operations with checked index ownership.
 pub mod indexing;
