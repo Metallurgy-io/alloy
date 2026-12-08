@@ -1022,7 +1022,7 @@ impl Qwen3Backend {
     }
 }
 
-include!("loading.rs");
+include!("../qwen/loading.rs");
 include!("../hybrid/loading.rs");
 include!("../phi/loading.rs");
 include!("../gemma3/loading.rs");

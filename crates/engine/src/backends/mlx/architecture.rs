@@ -257,10 +257,10 @@ pub const GEMMA4_TOOL_TEMPLATE: &str = include_str!("../gemma4/tools.jinja");
 /// Publisher Coder chat serialization in the native history representation.
 pub const QWEN3_CODER_TEXT_TEMPLATE: &str = concat!(
     "{% set coder_tools = false %}",
-    include_str!("qwen3_coder.jinja")
+    include_str!("../qwen/qwen3_coder.jinja")
 );
 /// Coder chat serialization with the linked XML tool protocol enabled.
 pub const QWEN3_CODER_TOOL_TEMPLATE: &str = concat!(
     "{% set coder_tools = true %}",
-    include_str!("qwen3_coder.jinja")
+    include_str!("../qwen/qwen3_coder.jinja")
 );
