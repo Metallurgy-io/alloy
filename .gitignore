@@ -33,3 +33,6 @@ node_modules/
 dist/
 # Local work directories, including /work/ and nested work/ folders.
 work/
+resources
+.codex
+.gemini

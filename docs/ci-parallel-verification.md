@@ -40,25 +40,22 @@ That external setup is a prerequisite, not something workflow YAML can prove.
 
 ## Runner location and service commands
 
-The local Alloy runner lives in `.local-runner/` inside the canonical checkout.
-Its credentials, disposable `_work` checkout, build caches, distributions and
-service logs stay there. The directory is ignored by Git. Edit source in the
-canonical checkout, not the runner's disposable checkout.
+Main jobs use a fresh one-job VM managed by the protected controller at
+`/Library/AlloyCI/vm-controller/v1/`. Runtime state and cleanup records live
+outside the source checkout. VM disks remain on the external
+`/Volumes/AlloyCIVM` image. Never edit a CI checkout to develop product changes.
 
-From the repository root:
+The old personal-host runner is retired and must remain disabled. The repository
+compatibility wrapper rejects `start` and `install`. The pre-push hook runs local
+verification without starting any GitHub runner service. Do not register a new
+host runner or restore the old `.local-runner` service.
 
-```bash
-scripts/ci/runner-service.sh status
-scripts/ci/runner-service.sh start
-scripts/ci/runner-service.sh stop
-```
-
-The pre-push hook uses this service command by default. It manages an existing
-registered runner; see the [README setup instructions](../README.md#local-pre-push-checks)
-for prerequisites. Service configuration is written and loaded directly from
-`.local-runner/launchagent.plist`. No global wrapper, external LaunchAgents
-file or symlink is needed. After login, run `start` or let pre-push start the
-service. Keep runner installations inside this repository.
+The controller admits only the three branch-pinned main workflows in group 3,
+registers a temporary VM runner, and removes that registration and VM after its
+job. The `persistent-macos` environment allows only the main branch and requires
+operator approval with no administrator bypass. PRs use hosted runners and do
+not need this environment. See the [runner isolation policy](security/persistent-macos-runner-policy.md)
+for the administrative controls, cleanup evidence and remaining credential gates.
 
 ## Mac scheduling and prerequisites
 

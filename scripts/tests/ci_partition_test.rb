@@ -108,13 +108,16 @@ class CiPartitionTest < Minitest::Test
     end
 
     policy = File.read(File.expand_path("../../docs/security/persistent-macos-runner-policy.md", __dir__))
-    assert_includes policy, "**External prerequisite: open.**"
+    assert_includes policy, "**Disposable VM deployment verified; historical credential recovery remains open.**"
     ["ci.yaml", "approval-storage-evidence.yaml", "m3-native-observations.yaml"].each do |workflow|
       assert_includes policy, "Metallurgy-io/alloy/.github/workflows/#{workflow}@refs/heads/main"
     end
-    assert_includes policy, "GitHub plan and runner-group UI must accept"
+    assert_includes policy, "Never wipe or erase the personal Mac."
     assert_includes policy, "| Administrative restriction |"
-    assert_includes policy, "| Pending |"
+    assert_includes policy, "| Historical credential recovery | Open:"
+    assert_includes policy, "No GitHub\nrunner executes directly on the personal Mac."
+    assert_includes policy, "no administrator bypass"
+    assert_includes policy, "Do not\nstore personal credentials"
   end
 
   def test_mac_shards_keep_required_checks_and_aggregate_fails_closed
