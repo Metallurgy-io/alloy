@@ -1,8 +1,23 @@
-// Worker-local Gemma 4 text model. Its cache owns one K/V pair per independent layer.
+use super::architecture::*;
+use super::artifact::*;
+use super::backend::*;
+use super::memory::*;
+use crate::{
+    error::{EngineError, MemoryLimitReason},
+    family::{
+        AutoregressiveModel, BufferMemoryUsage, CacheAllocationRequest, ExecutionControl,
+        FamilyCache, LoadedModel, ModelInstanceId, ModelLoadRequest, PrefillOutput, TokenLogits,
+    },
+    registry::FamilyRegistration,
+    types::{ArtifactId, CacheMode, CacheRepresentationId, Capabilities},
+};
 use inference_infra::decoder::gemma4::model::{Gemma4Cache as NativeGemma4Cache, Gemma4Model};
+use mlx_ffi::Stream;
+use qwen3::loader::{CheckpointVerification, LoadOptions};
+use std::{any::Any, rc::Rc};
 
-impl Qwen3Backend {
-    fn load_gemma4(
+impl MlxBackend {
+    pub(super) fn load_gemma4(
         &self,
         request: ModelLoadRequest<'_>,
         data: &ArtifactData,
@@ -36,27 +51,7 @@ impl Qwen3Backend {
                 });
             }
         }
-        let device = Device::new(
-            match self.execution {
-                Qwen3Execution::MlxCpu => DeviceType::Cpu,
-                Qwen3Execution::MlxMetal => DeviceType::Gpu,
-            },
-            0,
-        )
-        .map_err(|e| execution_error("create Gemma4 device", e.to_string()))?;
-        if !device
-            .is_available()
-            .map_err(|e| execution_error("query Gemma4 device", e.to_string()))?
-        {
-            return Err(EngineError::unsupported(
-                "Gemma4 execution device",
-                "requested device is unavailable; no fallback",
-            ));
-        }
-        let stream = Rc::new(
-            Stream::new(&device)
-                .map_err(|e| execution_error("create Gemma4 stream", e.to_string()))?,
-        );
+        let stream = self.open_execution_stream("Gemma4 execution device")?;
         let cancelled = || control.is_cancelled();
         let model = Rc::new(
             Gemma4Model::load_verified(

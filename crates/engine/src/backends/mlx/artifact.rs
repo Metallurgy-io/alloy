@@ -1,4 +1,22 @@
-// Physical extraction: intentionally shares qwen.rs scope.
+use super::architecture::BackendConfig;
+use super::backend::*;
+use super::cache::cache_bound;
+use super::memory::{as_u64, as_usize, product, resident_bound};
+use crate::{
+    error::{EngineError, MemoryLimitReason},
+    rendering::PinnedTokenizer,
+    types::ArtifactId,
+};
+use qwen3::config::Qwen3Config;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::Read,
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
 
 /// A file identity obtained through the caller's trusted artifact policy.
 /// Do not create these pins from an untrusted manifest and call that verification.
@@ -50,25 +68,25 @@ impl Qwen3Artifact {
     }
 }
 
-struct ArtifactData {
-    specification: Qwen3Artifact,
-    config: BackendConfig,
-    tokenizer: Arc<PinnedTokenizer>,
-    ordinary_tokenizer: Option<Arc<tokenizers::Tokenizer>>,
-    special_tokens: Arc<BTreeSet<u32>>,
-    byte_decoder: Arc<BTreeMap<char, u8>>,
-    gemma_decoder: bool,
-    max_token_spelling_bytes: usize,
-    manifest_sha256: [u8; 32],
-    eos: Vec<u32>,
-    source_bytes: u64,
-    resident_bound: u64,
-    decoded_bound: u64,
-    inkling_load_peak: Option<u64>,
-    checksums: BTreeMap<PathBuf, [u8; 32]>,
+pub(super) struct ArtifactData {
+    pub(super) specification: Qwen3Artifact,
+    pub(super) config: BackendConfig,
+    pub(super) tokenizer: Arc<PinnedTokenizer>,
+    pub(super) ordinary_tokenizer: Option<Arc<tokenizers::Tokenizer>>,
+    pub(super) special_tokens: Arc<BTreeSet<u32>>,
+    pub(super) byte_decoder: Arc<BTreeMap<char, u8>>,
+    pub(super) gemma_decoder: bool,
+    pub(super) max_token_spelling_bytes: usize,
+    pub(super) manifest_sha256: [u8; 32],
+    pub(super) eos: Vec<u32>,
+    pub(super) source_bytes: u64,
+    pub(super) resident_bound: u64,
+    pub(super) decoded_bound: u64,
+    pub(super) inkling_load_peak: Option<u64>,
+    pub(super) checksums: BTreeMap<PathBuf, [u8; 32]>,
 }
 
-fn component_path(spec: &Qwen3Artifact, name: &str) -> Result<PathBuf, EngineError> {
+pub(super) fn component_path(spec: &Qwen3Artifact, name: &str) -> Result<PathBuf, EngineError> {
     let path = Path::new(name);
     if path.components().count() != 1
         || !matches!(path.components().next(), Some(Component::Normal(_)))
@@ -91,7 +109,11 @@ fn component_path(spec: &Qwen3Artifact, name: &str) -> Result<PathBuf, EngineErr
     Ok(resolved)
 }
 
-fn read_metadata(spec: &Qwen3Artifact, name: &str, limit: usize) -> Result<Vec<u8>, EngineError> {
+pub(super) fn read_metadata(
+    spec: &Qwen3Artifact,
+    name: &str,
+    limit: usize,
+) -> Result<Vec<u8>, EngineError> {
     let pin = spec
         .files
         .get(name)
@@ -139,7 +161,7 @@ fn read_metadata(spec: &Qwen3Artifact, name: &str, limit: usize) -> Result<Vec<u
     Ok(bytes)
 }
 
-fn parse_json(path: &Path, bytes: &[u8]) -> Result<Value, EngineError> {
+pub(super) fn parse_json(path: &Path, bytes: &[u8]) -> Result<Value, EngineError> {
     serde_json::from_slice(bytes)
         .map_err(|e| EngineError::checkpoint_format("json", Some(path.to_owned()), e))
 }
@@ -268,7 +290,7 @@ pub fn parse_config(value: &Value) -> Result<Qwen3Config, EngineError> {
     Ok(config)
 }
 
-fn parse_eos(value: Option<&Value>) -> Result<Vec<u32>, EngineError> {
+pub(super) fn parse_eos(value: Option<&Value>) -> Result<Vec<u32>, EngineError> {
     let value = value.ok_or_else(|| {
         validation(
             None,

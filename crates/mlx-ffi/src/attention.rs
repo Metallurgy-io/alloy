@@ -21,9 +21,10 @@
 //! These operations do not allocate or own a persistent KV cache, select
 //! model weights, perform admission, or report engine capabilities.
 
+pub use crate::native_error_message;
 use crate::{
-    Array, DType, Error, Stream, bindings as sys,
-    ops::{OperationError, OperationResult},
+    Array, DType, Stream, bindings as sys,
+    ops::{OperationError, OperationResult, PendingArray},
 };
 use std::{os::raw::c_int, ptr};
 
@@ -166,62 +167,6 @@ pub fn scaled_dot_product_attention(
         )
     };
     output.finish(status)
-}
-
-/// Copy the current thread's last native ABI error message.
-///
-/// An empty string means the most recent supplemental operation succeeded.
-/// Read immediately after an error, before another supplemental operation.
-/// The returning default mlx-c handler also records failures here. Successful
-/// legacy calls do not clear it. Explicit raw error-handler overrides retain
-/// their own behavior.
-pub fn native_error_message() -> String {
-    // SAFETY: the native function returns a non-null thread-local C string.
-    // Copy it before this thread can invoke another supplemental operation.
-    unsafe { std::ffi::CStr::from_ptr(sys::mlx_alloy_last_error()) }
-        .to_string_lossy()
-        .into_owned()
-}
-
-struct PendingArray {
-    raw: sys::mlx_array,
-}
-
-impl PendingArray {
-    fn new() -> Self {
-        Self {
-            raw: sys::mlx_array {
-                ctx: ptr::null_mut(),
-            },
-        }
-    }
-
-    fn finish(mut self, status: c_int) -> OperationResult<Array> {
-        if status != 0 {
-            return Err(OperationError::Mlx(Error::Status(status)));
-        }
-
-        let raw = std::mem::replace(
-            &mut self.raw,
-            sys::mlx_array {
-                ctx: ptr::null_mut(),
-            },
-        );
-        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
-        unsafe { Array::from_raw(raw) }.map_err(OperationError::from)
-    }
-}
-
-impl Drop for PendingArray {
-    fn drop(&mut self) {
-        if !self.raw.ctx.is_null() {
-            // SAFETY: this guard exclusively owns the untransferred
-            // native operation output.
-            unsafe {
-                sys::mlx_array_free(self.raw);
-            }
-        }
-    }
 }
 
 fn require_f32(array: &Array) -> OperationResult<()> {

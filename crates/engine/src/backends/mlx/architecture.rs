@@ -1,28 +1,46 @@
+use super::backend::{execution_error, family_cache_mode, internal, model_error};
+use super::cache::cache_bound;
+use super::memory::{as_u64, largest_upload_buffer_bound, product, sum, workspace_bound};
+use crate::{error::EngineError, types::CacheMode};
+use qwen3::config::Qwen3Config;
+
 // Adapter dispatch is separate from the homogeneous decoder's family enum.
+/// Supported model-family adapter dispatch variants on [`MlxBackend`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BackendFamily {
+pub enum BackendFamily {
+    /// Inkling looped hybrid/MoE architecture with TMLv0 protocol.
     Inkling,
+    /// Dense Qwen3 transformer.
     Qwen3,
+    /// Qwen3-Coder MoE architecture with XML tool protocol.
     Qwen3Coder,
+    /// Llama 3 dense transformer.
     Llama3,
+    /// SmolLM3 dense transformer.
     SmolLm3,
+    /// Qwen3.5 hybrid gated-delta + attention architecture.
     Qwen35,
+    /// Ornith hybrid architecture.
     Ornith,
+    /// Phi-4-mini transformer.
     Phi,
+    /// Gemma 3 mixed local/global attention transformer.
     Gemma3,
+    /// Gemma 4 transformer.
     Gemma4,
+    /// Ministral 3 dense transformer.
     Ministral3,
 }
 impl BackendFamily {
-    fn xml_tools(self) -> bool {
+    pub(crate) fn xml_tools(self) -> bool {
         self.hybrid() || self == Self::Qwen3Coder
     }
 
-    fn hybrid(self) -> bool {
+    pub(crate) fn hybrid(self) -> bool {
         matches!(self, Self::Qwen35 | Self::Ornith)
     }
 }
-fn dense_cache_mode(
+pub(super) fn dense_cache_mode(
     family: inference_infra::decoder::config::DecoderFamily,
 ) -> Result<CacheMode, EngineError> {
     use inference_infra::decoder::config::DecoderFamily;
@@ -35,7 +53,7 @@ fn dense_cache_mode(
     }
 }
 
-enum BackendConfig {
+pub(super) enum BackendConfig {
     Inkling(Box<inkling::config::Config>),
     Transformer(Qwen3Config),
     Hybrid(inference_infra::decoder::qwen35::config::Qwen35Config),
@@ -44,7 +62,7 @@ enum BackendConfig {
     Gemma3(inference_infra::decoder::gemma3::Gemma3Config),
 }
 impl BackendConfig {
-    fn vocabulary(&self) -> usize {
+    pub(crate) fn vocabulary(&self) -> usize {
         match self {
             Self::Inkling(c) => c.text_config.unpadded_vocab_size,
             Self::Transformer(c) => c.vocab_size,
@@ -54,7 +72,7 @@ impl BackendConfig {
             Self::Gemma4(c) => c.vocabulary(),
         }
     }
-    fn context(&self) -> usize {
+    pub(crate) fn context(&self) -> usize {
         match self {
             Self::Inkling(c) => c.text_config.model_max_length,
             Self::Transformer(c) => c.max_context,
@@ -64,7 +82,7 @@ impl BackendConfig {
             Self::Gemma4(c) => c.context(),
         }
     }
-    fn chunk_limit(&self, configured: usize, capacity: usize) -> usize {
+    pub(crate) fn chunk_limit(&self, configured: usize, capacity: usize) -> usize {
         match self {
             Self::Transformer(c)
                 if c.family == inference_infra::decoder::config::DecoderFamily::Qwen3Moe =>
@@ -81,7 +99,7 @@ impl BackendConfig {
             _ => configured,
         }
     }
-    fn cache_bound(&self, capacity: usize, chunk: usize) -> Result<u64, EngineError> {
+    pub(crate) fn cache_bound(&self, capacity: usize, chunk: usize) -> Result<u64, EngineError> {
         match self {
             Self::Inkling(c) => c
                 .cache_bound(capacity)
@@ -101,7 +119,7 @@ impl BackendConfig {
                 .map_err(|e| execution_error("plan hybrid cache", e.to_string())),
         }
     }
-    fn workspace_bound(
+    pub(crate) fn workspace_bound(
         &self,
         capacity: usize,
         chunk: usize,
@@ -161,7 +179,7 @@ impl BackendConfig {
             }
         }
     }
-    fn largest_upload(&self) -> Result<u64, EngineError> {
+    pub(crate) fn largest_upload(&self) -> Result<u64, EngineError> {
         match self {
             Self::Inkling(c) => product(
                 product(
@@ -218,11 +236,11 @@ pub const PHI_TOOL_TEMPLATE: &str = concat!(
     include_str!("../phi/tools.jinja")
 );
 // The header adds one leading space and trims the instruction's trailing newline.
-const PHI_TOOL_ERROR_MAX_BYTES: usize = 1 + include_str!("../phi/tool_error.txt").len();
+pub(super) const PHI_TOOL_ERROR_MAX_BYTES: usize = 1 + include_str!("../phi/tool_error.txt").len();
 /// Fixed long-factor SuScaledRoPE is part of persistent state identity.
 pub const PHI_CACHE_REPRESENTATION: &str = "phi.mlx-f32.full.bhtd.su-long-fixed.v1";
 
-fn phi_cache_bound(
+pub(super) fn phi_cache_bound(
     c: &inference_infra::decoder::phi::PhiConfig,
     capacity: usize,
 ) -> Result<u64, EngineError> {

@@ -23,21 +23,18 @@
 //! Affine4 residency and greedy decoding are advertised. Rotating caches,
 //! stochastic sampling and thinking mode are not.
 
-#[path = "constraints.rs"]
-mod constraints;
-#[path = "output.rs"]
-mod output;
-use self::output::Qwen3TextDecoder;
+use super::architecture::*;
+use super::artifact::*;
+use super::cache::*;
+use super::constraints;
+use super::memory::*;
+use super::output::{self, Qwen3TextDecoder};
 
 use crate::{
     admission::AdmissionController,
     api::{EngineCore, EngineFuture},
     error::{EngineError, MemoryLimitReason},
-    family::{
-        AutoregressiveModel, BufferMemoryUsage, CacheAllocationRequest, ExecutionControl,
-        FamilyCache, LoadedModel, ModelFamily, ModelInstanceId, ModelLoadLimits, ModelLoadRequest,
-        PrefillOutput, TokenLogits,
-    },
+    family::{CacheAllocationRequest, ExecutionControl, ModelLoadLimits, ModelLoadRequest},
     generation::GenerationLimits,
     parser_allocation::{ParserAllocation, ParserAllocationLimits},
     registry::{ArtifactRegistration, FamilyRegistration, FamilyVersion, ModelProfile, Registry},
@@ -50,31 +47,27 @@ use crate::{
         WeightRepresentation,
     },
 };
-use inference_infra::kv_cache::{KvCacheError, KvCacheSpec, MlxKvCache, MlxModelId};
+use inference_infra::kv_cache::KvCacheError;
 use mlx_ffi::{Device, DeviceType, Stream, ops::OperationError};
-use qwen3::{
-    config::Qwen3Config,
-    fixture::{LayerWeights, Qwen3Weights},
-    loader::{CheckpointVerification, LoadOptions, load_weights_verified},
-    mlx_model::{MlxQwen3Model, MlxQwenError},
-    model::ModelError,
-    template::CHAT_TEMPLATE,
-};
+use qwen3::{mlx_model::MlxQwenError, model::ModelError, template::CHAT_TEMPLATE};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    any::Any,
     collections::{BTreeMap, BTreeSet},
     fs::File,
     io::{self, Read},
     num::NonZeroUsize,
-    path::{Component, Path, PathBuf},
     rc::Rc,
     sync::Arc,
 };
+
+#[cfg(test)]
+use qwen3::{config::Qwen3Config, fixture::LayerWeights};
+#[cfg(test)]
+use std::path::PathBuf;
 // Qwen policy remains in the adapter; rendering mechanics and identities
 // are owned exclusively by crate::rendering.
-const QWEN3_RESERVED_SPELLINGS: &[&str] = &[
+pub(super) const QWEN3_RESERVED_SPELLINGS: &[&str] = &[
     "<|",
     "<think>",
     "</think>",
@@ -101,16 +94,13 @@ pub enum Qwen3Execution {
 }
 
 impl Qwen3Execution {
-    fn backend(self) -> ExecutionBackend {
+    pub(super) fn backend(self) -> ExecutionBackend {
         match self {
             Self::MlxCpu => ExecutionBackend::MlxCpu,
             Self::MlxMetal => ExecutionBackend::MlxMetal,
         }
     }
 }
-
-include!("architecture.rs");
-include!("artifact.rs");
 
 /// Explicit bounds; no model, output, or memory policy is silently selected.
 #[derive(Clone, Debug)]
@@ -147,7 +137,7 @@ pub struct Qwen3BackendLimits {
 }
 
 impl Qwen3BackendLimits {
-    fn validate(&self) -> Result<(), EngineError> {
+    pub(super) fn validate(&self) -> Result<(), EngineError> {
         if [
             self.max_files,
             self.max_config_bytes,
@@ -171,20 +161,23 @@ impl Qwen3BackendLimits {
     }
 }
 
-/// Real Qwen3 backend. Normal metadata/factories may cross threads;
-/// actual model and cache instances are created by ModelFamily::load.
-pub struct Qwen3Backend {
-    family: BackendFamily,
-    registration: FamilyRegistration,
-    artifacts: BTreeMap<ArtifactId, ArtifactData>,
-    limits: Qwen3BackendLimits,
-    execution: Qwen3Execution,
-    tool_call_parsing: bool,
+/// Shared unified-memory MLX backend. Normal metadata/factories may cross
+/// threads; actual model and cache instances are created by ModelFamily::load.
+pub struct MlxBackend {
+    pub(super) family: BackendFamily,
+    pub(super) registration: FamilyRegistration,
+    pub(super) artifacts: BTreeMap<ArtifactId, ArtifactData>,
+    pub(super) limits: Qwen3BackendLimits,
+    pub(super) execution: Qwen3Execution,
+    pub(super) tool_call_parsing: bool,
     // W2_QWEN_PARSER_CAPACITY_HOOKS_V1
-    parser_capacities: Option<ParserAllocationLimits>,
+    pub(super) parser_capacities: Option<ParserAllocationLimits>,
 }
 
-impl Qwen3Backend {
+/// Compatibility alias for [`MlxBackend`].
+pub type Qwen3Backend = MlxBackend;
+
+impl MlxBackend {
     /// Native looped Inkling text execution with original packed expert weights.
     pub fn new_inkling(
         specifications: Vec<Qwen3Artifact>,
@@ -1001,7 +994,10 @@ impl Qwen3Backend {
         Ok(EngineCore::new(registry, scheduler, runtime))
     }
 
-    fn data(&self, artifact: &ArtifactRegistration) -> Result<&ArtifactData, EngineError> {
+    pub(super) fn data(
+        &self,
+        artifact: &ArtifactRegistration,
+    ) -> Result<&ArtifactData, EngineError> {
         let data = self
             .artifacts
             .get(artifact.id())
@@ -1020,17 +1016,56 @@ impl Qwen3Backend {
         }
         Ok(data)
     }
+
+    pub(super) fn ensure_load_budget(
+        &self,
+        request: &ModelLoadRequest<'_>,
+        data: &ArtifactData,
+        operation: &'static str,
+    ) -> Result<u64, EngineError> {
+        let peak = loading_peak_bound(data, &self.limits)?;
+        if request.limits().max_source_bytes() < data.source_bytes
+            || request.limits().max_resident_bytes() < data.resident_bound
+            || request.limits().max_load_peak_bytes() < peak
+        {
+            return Err(EngineError::MemoryLimitExceeded {
+                operation,
+                required_bytes: peak,
+                available_bytes: request.limits().max_load_peak_bytes(),
+                reason: MemoryLimitReason::BufferLimit,
+            });
+        }
+        Ok(peak)
+    }
+
+    pub(super) fn open_execution_stream(
+        &self,
+        family_label: &'static str,
+    ) -> Result<Rc<Stream>, EngineError> {
+        let device = Device::new(
+            match self.execution {
+                Qwen3Execution::MlxCpu => DeviceType::Cpu,
+                Qwen3Execution::MlxMetal => DeviceType::Gpu,
+            },
+            0,
+        )
+        .map_err(|e| execution_error(family_label, e.to_string()))?;
+        if !device
+            .is_available()
+            .map_err(|e| execution_error(family_label, e.to_string()))?
+        {
+            return Err(EngineError::unsupported(
+                family_label,
+                "requested device is unavailable; no fallback",
+            ));
+        }
+        Stream::new(&device)
+            .map(Rc::new)
+            .map_err(|e| execution_error(family_label, e.to_string()))
+    }
 }
 
-include!("../qwen/loading.rs");
-include!("../hybrid/loading.rs");
-include!("../phi/loading.rs");
-include!("../gemma3/loading.rs");
-include!("../gemma4/loading.rs");
-include!("../inkling/loading.rs");
-include!("../inkling/protocol.rs");
-
-impl RuntimeBackend for Qwen3Backend {
+impl RuntimeBackend for MlxBackend {
     fn supports_json_output(&self) -> bool {
         true
     }
@@ -1703,9 +1738,7 @@ impl RuntimeBackend for Qwen3Backend {
     }
 }
 
-include!("cache.rs");
-
-fn registration_for(
+pub(super) fn registration_for(
     family: BackendFamily,
     context_limit: usize,
     execution: Qwen3Execution,
@@ -1951,7 +1984,7 @@ fn family_rendering_options(family: BackendFamily) -> RenderingOptions<'static> 
     options
 }
 
-fn byte_decoder_map() -> BTreeMap<char, u8> {
+pub(super) fn byte_decoder_map() -> BTreeMap<char, u8> {
     let mut retained = Vec::new();
     retained.extend(33_u16..=126);
     retained.extend(161_u16..=172);
@@ -1975,43 +2008,41 @@ fn byte_decoder_map() -> BTreeMap<char, u8> {
 
 /// Default Affine4 group size used for resident estimates when the checkpoint
 /// has not been opened yet (MLX Qwen3-4bit community artifacts use 64).
-const AFFINE4_GROUP_SIZE: u64 = 64;
+pub(super) const AFFINE4_GROUP_SIZE: u64 = 64;
 
-include!("memory.rs");
-
-fn digest(bytes: &[u8]) -> [u8; 32] {
+pub(super) fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
-fn allocation(operation: &'static str, bytes: Option<usize>) -> EngineError {
+pub(super) fn allocation(operation: &'static str, bytes: Option<usize>) -> EngineError {
     EngineError::AllocationFailed {
         operation,
         requested_bytes: bytes.and_then(|v| u64::try_from(v).ok()),
     }
 }
-fn validation(id: Option<&ArtifactId>, message: impl Into<String>) -> EngineError {
+pub(super) fn validation(id: Option<&ArtifactId>, message: impl Into<String>) -> EngineError {
     EngineError::ArtifactValidationFailed {
         artifact_id: id.map(|id| id.as_str().to_owned()),
         message: message.into(),
     }
 }
-fn internal(message: &'static str) -> EngineError {
+pub(super) fn internal(message: &'static str) -> EngineError {
     EngineError::Internal {
         message: message.to_owned(),
     }
 }
-fn execution_error(stage: &'static str, message: impl Into<String>) -> EngineError {
+pub(super) fn execution_error(stage: &'static str, message: impl Into<String>) -> EngineError {
     EngineError::ExecutionFailed {
         stage,
         message: message.into(),
     }
 }
-fn cancelled_error(control: &ExecutionControl) -> EngineError {
+pub(super) fn cancelled_error(control: &ExecutionControl) -> EngineError {
     EngineError::Cancelled {
         request_id: control.request_id().as_str().to_owned(),
     }
 }
 
-fn cache_error(error: KvCacheError, stage: &'static str) -> EngineError {
+pub(super) fn cache_error(error: KvCacheError, stage: &'static str) -> EngineError {
     match error {
         KvCacheError::PayloadLimit {
             required_bytes,
@@ -2031,7 +2062,7 @@ fn cache_error(error: KvCacheError, stage: &'static str) -> EngineError {
     }
 }
 
-fn mlx_model_error(
+pub(super) fn mlx_model_error(
     error: MlxQwenError,
     control: &ExecutionControl,
     stage: &'static str,
@@ -2061,7 +2092,7 @@ fn mlx_model_error(
     }
 }
 
-fn model_error(error: ModelError, stage: &'static str) -> EngineError {
+pub(super) fn model_error(error: ModelError, stage: &'static str) -> EngineError {
     match error {
         ModelError::MemoryLimit { required, limit } => {
             match (u64::try_from(required), u64::try_from(limit)) {
@@ -2113,6 +2144,12 @@ fn model_error(error: ModelError, stage: &'static str) -> EngineError {
 }
 
 #[cfg(test)]
+use super::{
+    cache::cache_spec,
+    memory::{host_affine4_bound, output_bytes},
+};
+
+#[cfg(test)]
 #[path = "../../../tests/unit/backends_qwen_shared_rendering_wiring.rs"]
 mod shared_rendering_wiring_tests;
 
@@ -2124,7 +2161,8 @@ mod shared_rendering_wiring_tests;
 #[path = "../../../tests/unit/backends_qwen_dense_weight_planning_regressions.rs"]
 mod dense_weight_planning_regressions;
 
-fn family_template(family: BackendFamily, tools: bool) -> &'static str {
+/// Select the pinned chat template for `family` and `tools` mode.
+pub fn family_template(family: BackendFamily, tools: bool) -> &'static str {
     match (family, tools) {
         (BackendFamily::Inkling, _) => inkling::template::CHAT_TEMPLATE,
         (BackendFamily::Qwen3Coder, false) => QWEN3_CODER_TEXT_TEMPLATE,
@@ -2149,7 +2187,7 @@ fn family_template(family: BackendFamily, tools: bool) -> &'static str {
         (BackendFamily::SmolLm3, true) => smollm::template::TOOL_CHAT_TEMPLATE,
     }
 }
-fn family_cache_mode(family: BackendFamily) -> Result<CacheMode, EngineError> {
+pub(super) fn family_cache_mode(family: BackendFamily) -> Result<CacheMode, EngineError> {
     if family == BackendFamily::Inkling {
         return Ok(CacheMode {
             representation: CacheRepresentationId::new("inkling.mlx-bf16.ring-kv-f32-conv.v2")?,

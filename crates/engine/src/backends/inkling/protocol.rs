@@ -1,5 +1,15 @@
-// Typed Inkling rendering and parsing. Included in the shared adapter scope.
+use super::backend::*;
+use super::memory::*;
+use crate::{
+    error::EngineError,
+    parser_allocation::ParserAllocation,
+    registry::Registry,
+    rendering::{self, PinnedTokenizer, RenderingBinding},
+    runtime::TextDecoder,
+    types::{ContextSnapshot, ModelProfileId, RenderedContext},
+};
 use inkling::protocol as tml;
+use std::{collections::BTreeMap, sync::Arc};
 
 fn inkling_protocol_error(error: impl std::fmt::Display) -> EngineError {
     execution_error("Inkling TMLv0 protocol", error.to_string())
@@ -13,8 +23,8 @@ pub struct InklingRenderParts {
     pub images: Vec<tml::ImagePlacement>,
 }
 
-impl Qwen3Backend {
-    fn inkling_parser_scratch_bound(&self) -> Result<u64, EngineError> {
+impl MlxBackend {
+    pub(super) fn inkling_parser_scratch_bound(&self) -> Result<u64, EngineError> {
         // Separate from the fixed proposal slab: the family parser retains
         // bounded message/body vectors and serde JSON nodes. A 128x allowance
         // covers node/key/Vec capacity growth, simultaneous body/decoded JSON
@@ -28,7 +38,7 @@ impl Qwen3Backend {
         ])
     }
     /// Render the existing text/tool-context API through exact typed TMLv0.
-    fn render_inkling(
+    pub(super) fn render_inkling(
         &self,
         registry: &Registry,
         context: ContextSnapshot,
@@ -233,7 +243,7 @@ impl Qwen3Backend {
         })
     }
 
-    fn inkling_decoder(
+    pub(super) fn inkling_decoder(
         &self,
         registry: &Registry,
         profile: &ModelProfileId,
@@ -430,7 +440,11 @@ impl TextDecoder for InklingTextDecoder {
 #[cfg(test)]
 mod inkling_protocol_tests {
     use super::*;
-    use crate::types::GenerationOutputBlock;
+    use crate::{
+        admission::AdmissionController, parser_allocation::ParserAllocationLimits,
+        types::GenerationOutputBlock,
+    };
+    use serde_json::Value;
 
     fn decoder(storage: Option<ParserAllocation>) -> InklingTextDecoder {
         let vocab: serde_json::Map<String, Value> = (32u8..=126)

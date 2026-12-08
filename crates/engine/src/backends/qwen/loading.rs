@@ -1,6 +1,25 @@
-// Physical extraction: intentionally shares qwen.rs scope.
+use super::architecture::*;
+use super::backend::*;
+use super::cache::*;
+use super::memory::*;
+use crate::{
+    error::{EngineError, MemoryLimitReason},
+    family::{
+        AutoregressiveModel, BufferMemoryUsage, CacheAllocationRequest, ExecutionControl,
+        FamilyCache, LoadedModel, ModelFamily, ModelInstanceId, ModelLoadRequest, PrefillOutput,
+        TokenLogits,
+    },
+    registry::FamilyRegistration,
+    types::{ArtifactId, Capabilities, WeightRepresentation},
+};
+use mlx_ffi::{Device, DeviceType, Stream};
+use qwen3::{
+    loader::{CheckpointVerification, LoadOptions, load_weights_verified},
+    mlx_model::MlxQwen3Model,
+};
+use std::{num::NonZeroUsize, rc::Rc};
 
-impl ModelFamily for Qwen3Backend {
+impl ModelFamily for MlxBackend {
     fn registration(&self) -> &FamilyRegistration {
         &self.registration
     }
@@ -24,23 +43,14 @@ impl ModelFamily for Qwen3Backend {
         if let BackendConfig::Hybrid(config) = &data.config {
             return self.load_hybrid(request, data, config);
         }
-        let BackendConfig::Transformer(config) = &data.config else { unreachable!("hybrid dispatched above") };
+        let BackendConfig::Transformer(config) = &data.config else {
+            unreachable!("hybrid dispatched above")
+        };
         let decoded_bound = data.decoded_bound;
         // Headroom covers group-size variance (planning assumes 64; some
         // fixtures/checkpoints use smaller groups with larger scale tables).
         let weight_charge_limit = sum(&[decoded_bound, self.limits.loader_headroom_bytes])?;
-        let required_peak = loading_peak_bound(data, &self.limits)?;
-        if request.limits().max_source_bytes() < data.source_bytes
-            || request.limits().max_resident_bytes() < data.resident_bound
-            || request.limits().max_load_peak_bytes() < required_peak
-        {
-            return Err(EngineError::MemoryLimitExceeded {
-                operation: "MLX Qwen loading overlap",
-                required_bytes: required_peak,
-                available_bytes: request.limits().max_load_peak_bytes(),
-                reason: MemoryLimitReason::BufferLimit,
-            });
-        }
+        self.ensure_load_budget(&request, data, "MLX Qwen loading overlap")?;
 
         let cpu_device = Device::new(DeviceType::Cpu, 0)
             .map_err(|e| execution_error("create MLX CPU device", e.to_string()))?;
@@ -99,7 +109,9 @@ impl ModelFamily for Qwen3Backend {
             let model = MlxQwen3Model::load_qwen3_coder_verified(
                 &data.specification.directory,
                 LoadOptions {
-                    max_weight_bytes: options.max_weight_bytes.min(as_usize(request.limits().max_resident_bytes())?),
+                    max_weight_bytes: options
+                        .max_weight_bytes
+                        .min(as_usize(request.limits().max_resident_bytes())?),
                     ..options
                 },
                 &verification,
@@ -126,7 +138,12 @@ impl ModelFamily for Qwen3Backend {
                     Ok(weights)
                 })
             } else {
-                load_weights_verified(config, &data.specification.directory, options, &verification)
+                load_weights_verified(
+                    config,
+                    &data.specification.directory,
+                    options,
+                    &verification,
+                )
             };
             control.check_cancelled()?;
             let weights = result.map_err(|e| model_error(e, "load MLX Qwen weights"))?;
@@ -168,14 +185,17 @@ impl ModelFamily for Qwen3Backend {
         let mut capabilities = self.registration.capabilities().clone();
         if !config.has_qk_norm() {
             capabilities.weight_representations = vec![match packed_bits {
-                Some(8) => WeightRepresentation::Affine8 { group_size: NonZeroUsize::new(64).unwrap() },
-                Some(4) => WeightRepresentation::Affine4 { group_size: NonZeroUsize::new(64).unwrap() },
+                Some(8) => WeightRepresentation::Affine8 {
+                    group_size: NonZeroUsize::new(64).unwrap(),
+                },
+                Some(4) => WeightRepresentation::Affine4 {
+                    group_size: NonZeroUsize::new(64).unwrap(),
+                },
                 _ => WeightRepresentation::F32,
             }];
         }
-        capabilities.context_limit_tokens = capabilities
-            .context_limit_tokens
-            .min(config.max_context);
+        capabilities.context_limit_tokens =
+            capabilities.context_limit_tokens.min(config.max_context);
         Ok(Box::new(Qwen3Loaded {
             model,
             stream: execution_stream,
@@ -186,7 +206,10 @@ impl ModelFamily for Qwen3Backend {
             memory: BufferMemoryUsage::new(measured, payload)?,
             vocabulary: config.vocab_size,
             max_prefill_tokens: self.limits.prefill_chunk_tokens.get(),
-            logits_payload_bytes: product(logits_payload_bound(config)?, as_u64(self.limits.prefill_chunk_tokens.get())?)?,
+            logits_payload_bytes: product(
+                logits_payload_bound(config)?,
+                as_u64(self.limits.prefill_chunk_tokens.get())?,
+            )?,
         }))
     }
 }
@@ -239,7 +262,9 @@ impl Qwen3Loaded {
         &self,
         cache: &'a mut dyn FamilyCache,
     ) -> Result<&'a mut Qwen3NativeCache, EngineError> {
-        if cache.owner() != &self.instance || cache.mode() != &dense_cache_mode(self.model.config().family)? {
+        if cache.owner() != &self.instance
+            || cache.mode() != &dense_cache_mode(self.model.config().family)?
+        {
             return Err(EngineError::invalid_request(
                 "cache",
                 "cache belongs to another model or representation",
@@ -405,15 +430,29 @@ impl AutoregressiveModel for Qwen3Loaded {
     }
 }
 
-
 fn validate_llama_weight_layout(weights: &qwen3::fixture::Qwen3Weights) -> Result<(), EngineError> {
     let packed_bits = weights.embed_tokens.bits();
     let matrices = std::iter::once(&weights.embed_tokens)
         .chain(weights.lm_head.iter())
-        .chain(weights.layers.iter().flat_map(|l| [&l.q_proj, &l.k_proj, &l.v_proj, &l.o_proj, &l.gate_proj, &l.up_proj, &l.down_proj]));
+        .chain(weights.layers.iter().flat_map(|l| {
+            [
+                &l.q_proj,
+                &l.k_proj,
+                &l.v_proj,
+                &l.o_proj,
+                &l.gate_proj,
+                &l.up_proj,
+                &l.down_proj,
+            ]
+        }));
     for matrix in matrices {
-        if matrix.bits() != packed_bits || matrix.affine4_group_size().is_some_and(|group| group != 64) {
-            return Err(EngineError::unsupported("Llama weight layout", "requires uniform dense weights or uniform affine group-size 64 matrices"));
+        if matrix.bits() != packed_bits
+            || matrix.affine4_group_size().is_some_and(|group| group != 64)
+        {
+            return Err(EngineError::unsupported(
+                "Llama weight layout",
+                "requires uniform dense weights or uniform affine group-size 64 matrices",
+            ));
         }
     }
     Ok(())
@@ -422,14 +461,31 @@ fn validate_llama_weight_layout(weights: &qwen3::fixture::Qwen3Weights) -> Resul
 #[cfg(test)]
 mod llama_layout_tests {
     use super::*;
-    use qwen3::fixture::{MatrixWeight, generate_fixture};
+    use qwen3::{
+        config::Qwen3Config,
+        fixture::{MatrixWeight, generate_fixture},
+    };
     #[test]
     fn llama_rejects_mixed_and_unqualified_groups_before_publication() {
         let mut weights = generate_fixture(&Qwen3Config::tiny_fixture());
         assert!(validate_llama_weight_layout(&weights).is_ok());
-        weights.layers[0].q_proj = MatrixWeight::Affine8 { packed: vec![], scales: vec![], biases: vec![], rows: 64, cols: 64, group_size: 64 };
+        weights.layers[0].q_proj = MatrixWeight::Affine8 {
+            packed: vec![],
+            scales: vec![],
+            biases: vec![],
+            rows: 64,
+            cols: 64,
+            group_size: 64,
+        };
         assert!(validate_llama_weight_layout(&weights).is_err());
-        weights.embed_tokens = MatrixWeight::Affine4 { packed: vec![], scales: vec![], biases: vec![], rows: 64, cols: 64, group_size: 32 };
+        weights.embed_tokens = MatrixWeight::Affine4 {
+            packed: vec![],
+            scales: vec![],
+            biases: vec![],
+            rows: 64,
+            cols: 64,
+            group_size: 32,
+        };
         assert!(validate_llama_weight_layout(&weights).is_err());
     }
 }

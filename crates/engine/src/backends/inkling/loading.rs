@@ -1,24 +1,27 @@
-// Inkling shares artifact/render/admission policy, but executes its own looped model.
-impl Qwen3Backend {
-    fn load_inkling(
+use super::architecture::*;
+use super::artifact::*;
+use super::backend::*;
+use crate::{
+    error::{EngineError, MemoryLimitReason},
+    family::{
+        AutoregressiveModel, BufferMemoryUsage, CacheAllocationRequest, ExecutionControl,
+        FamilyCache, LoadedModel, ModelInstanceId, ModelLoadRequest, PrefillOutput, TokenLogits,
+    },
+    registry::FamilyRegistration,
+    runtime::RuntimeBackend,
+    types::{ArtifactId, CacheMode, CacheRepresentationId, Capabilities},
+};
+use std::{any::Any, rc::Rc};
+
+impl MlxBackend {
+    pub(super) fn load_inkling(
         &self,
         request: ModelLoadRequest<'_>,
         data: &ArtifactData,
     ) -> Result<Box<dyn LoadedModel>, EngineError> {
         let control = request.control();
         control.check_cancelled()?;
-        let peak = loading_peak_bound(data, &self.limits)?;
-        if request.limits().max_source_bytes() < data.source_bytes
-            || request.limits().max_resident_bytes() < data.resident_bound
-            || request.limits().max_load_peak_bytes() < peak
-        {
-            return Err(EngineError::MemoryLimitExceeded {
-                operation: "Inkling load",
-                required_bytes: peak,
-                available_bytes: request.limits().max_load_peak_bytes(),
-                reason: MemoryLimitReason::BufferLimit,
-            });
-        }
+        self.ensure_load_budget(&request, data, "Inkling load")?;
         if self.execution != Qwen3Execution::MlxMetal {
             return Err(EngineError::unsupported("Inkling device", "requires Metal"));
         }

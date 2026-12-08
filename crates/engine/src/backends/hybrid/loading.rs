@@ -1,11 +1,26 @@
-// Native hybrid execution shares engine policy but never the transformer model.
+use super::architecture::*;
+use super::artifact::*;
+use super::backend::*;
+use super::memory::*;
+use crate::{
+    error::EngineError,
+    family::{
+        AutoregressiveModel, BufferMemoryUsage, CacheAllocationRequest, ExecutionControl,
+        FamilyCache, LoadedModel, ModelInstanceId, ModelLoadRequest, PrefillOutput, TokenLogits,
+    },
+    registry::FamilyRegistration,
+    types::{ArtifactId, CacheMode, CacheRepresentationId, Capabilities, WeightRepresentation},
+};
 use inference_infra::decoder::qwen35::{
     config::Qwen35Config,
     model::{ForwardOptions as HybridForwardOptions, MlxQwen35Model, Qwen35Cache},
 };
+use mlx_ffi::Stream;
+use qwen3::loader::{CheckpointVerification, LoadOptions};
+use std::{any::Any, num::NonZeroUsize, rc::Rc};
 
-impl Qwen3Backend {
-    fn load_hybrid(
+impl MlxBackend {
+    pub(super) fn load_hybrid(
         &self,
         request: ModelLoadRequest<'_>,
         data: &ArtifactData,
@@ -13,39 +28,8 @@ impl Qwen3Backend {
     ) -> Result<Box<dyn LoadedModel>, EngineError> {
         let control = request.control();
         control.check_cancelled()?;
-        let peak = loading_peak_bound(data, &self.limits)?;
-        if request.limits().max_source_bytes() < data.source_bytes
-            || request.limits().max_resident_bytes() < data.resident_bound
-            || request.limits().max_load_peak_bytes() < peak
-        {
-            return Err(EngineError::MemoryLimitExceeded {
-                operation: "native hybrid load overlap",
-                required_bytes: peak,
-                available_bytes: request.limits().max_load_peak_bytes(),
-                reason: MemoryLimitReason::BufferLimit,
-            });
-        }
-        let device = Device::new(
-            match self.execution {
-                Qwen3Execution::MlxCpu => DeviceType::Cpu,
-                Qwen3Execution::MlxMetal => DeviceType::Gpu,
-            },
-            0,
-        )
-        .map_err(|e| execution_error("create hybrid device", e.to_string()))?;
-        if !device
-            .is_available()
-            .map_err(|e| execution_error("query hybrid device", e.to_string()))?
-        {
-            return Err(EngineError::unsupported(
-                "hybrid execution device",
-                "requested device is unavailable; no fallback",
-            ));
-        }
-        let stream = Rc::new(
-            Stream::new(&device)
-                .map_err(|e| execution_error("create hybrid stream", e.to_string()))?,
-        );
+        self.ensure_load_budget(&request, data, "native hybrid load overlap")?;
+        let stream = self.open_execution_stream("hybrid execution device")?;
         let cancelled = || control.is_cancelled();
         let (loaded_config, weights) = inference_infra::decoder::qwen35::weights::load_verified(
             &data.specification.directory,

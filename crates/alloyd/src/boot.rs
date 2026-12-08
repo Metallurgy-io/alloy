@@ -18,7 +18,6 @@ use engine::scheduler::Scheduler;
 use engine::tiered_kv::TieredKvConfig;
 use engine::types::{ArtifactId, GenerationOptions, ModelProfileId};
 use mlx_ffi::memory as mlx_memory;
-use qwen3::template::CHAT_TEMPLATE;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -252,6 +251,29 @@ fn prepare_native_profile(
         request.corpus_models_json.as_deref(),
         &request.profile_id,
     )?;
+    let family = if inkling {
+        engine::backends::mlx::BackendFamily::Inkling
+    } else if ministral {
+        engine::backends::mlx::BackendFamily::Ministral3
+    } else if gemma4 {
+        engine::backends::mlx::BackendFamily::Gemma4
+    } else if gemma {
+        engine::backends::mlx::BackendFamily::Gemma3
+    } else if phi {
+        engine::backends::mlx::BackendFamily::Phi
+    } else if ornith {
+        engine::backends::mlx::BackendFamily::Ornith
+    } else if hybrid {
+        engine::backends::mlx::BackendFamily::Qwen35
+    } else if coder {
+        engine::backends::mlx::BackendFamily::Qwen3Coder
+    } else if smollm {
+        engine::backends::mlx::BackendFamily::SmolLm3
+    } else if llama {
+        engine::backends::mlx::BackendFamily::Llama3
+    } else {
+        engine::backends::mlx::BackendFamily::Qwen3
+    };
     let artifact_id = ArtifactId::new(request.profile_id.clone())
         .map_err(|error| RpcError::internal(error.to_string()))?;
     let specification = Qwen3Artifact {
@@ -259,30 +281,7 @@ fn prepare_native_profile(
         directory: request.artifact_dir.clone(),
         files,
         template_sha256: Sha256::digest(
-            if inkling {
-                inkling::template::CHAT_TEMPLATE
-            } else if ministral {
-                engine::backends::qwen::MINISTRAL3_TEXT_TEMPLATE
-            } else if gemma4 {
-                engine::backends::qwen::GEMMA4_TEXT_TEMPLATE
-            } else if gemma {
-                engine::backends::qwen::GEMMA3_TEXT_TEMPLATE
-            } else if phi {
-                engine::backends::qwen::PHI_TEXT_TEMPLATE
-            } else if ornith {
-                engine::backends::qwen::ORNITH_TEXT_TEMPLATE
-            } else if hybrid {
-                engine::backends::qwen::QWEN35_TEXT_TEMPLATE
-            } else if coder {
-                engine::backends::qwen::QWEN3_CODER_TEXT_TEMPLATE
-            } else if smollm {
-                smollm::template::CHAT_TEMPLATE
-            } else if llama {
-                llama3::template::CHAT_TEMPLATE
-            } else {
-                CHAT_TEMPLATE
-            }
-            .as_bytes(),
+            engine::backends::mlx::family_template(family, false).as_bytes(),
         )
         .into(),
     };

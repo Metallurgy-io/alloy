@@ -1,12 +1,22 @@
-// Physical extraction: intentionally shares qwen.rs scope.
+use super::backend::*;
+use super::memory::{as_u64, product};
+use crate::{
+    error::EngineError,
+    family::{BufferMemoryUsage, FamilyCache, ModelInstanceId},
+    types::{CacheKind, CacheMode, CacheRepresentationId},
+};
+use inference_infra::kv_cache::{KvCacheSpec, MlxKvCache, MlxModelId};
+use mlx_ffi::Stream;
+use qwen3::config::Qwen3Config;
+use std::{any::Any, rc::Rc};
 
-struct Qwen3NativeCache {
-    inner: MlxKvCache,
-    owner: ModelInstanceId,
-    mlx_owner: MlxModelId,
-    mode: CacheMode,
-    capacity: usize,
-    stream: Rc<Stream>,
+pub(super) struct Qwen3NativeCache {
+    pub(super) inner: MlxKvCache,
+    pub(super) owner: ModelInstanceId,
+    pub(super) mlx_owner: MlxModelId,
+    pub(super) mode: CacheMode,
+    pub(super) capacity: usize,
+    pub(super) stream: Rc<Stream>,
 }
 
 impl FamilyCache for Qwen3NativeCache {
@@ -95,14 +105,14 @@ impl Drop for Qwen3NativeCache {
     }
 }
 
-fn cache_mode() -> Result<CacheMode, EngineError> {
+pub(super) fn cache_mode() -> Result<CacheMode, EngineError> {
     Ok(CacheMode {
         representation: CacheRepresentationId::new(QWEN3_MLX_CACHE_REPRESENTATION)?,
         kind: CacheKind::Full,
     })
 }
 
-fn cache_spec(config: &Qwen3Config, capacity: usize) -> KvCacheSpec {
+pub(super) fn cache_spec(config: &Qwen3Config, capacity: usize) -> KvCacheSpec {
     KvCacheSpec {
         layers: config.num_layers,
         batch: 1,
@@ -112,7 +122,7 @@ fn cache_spec(config: &Qwen3Config, capacity: usize) -> KvCacheSpec {
     }
 }
 
-fn cache_bound(config: &Qwen3Config, capacity: usize) -> Result<u64, EngineError> {
+pub(super) fn cache_bound(config: &Qwen3Config, capacity: usize) -> Result<u64, EngineError> {
     cache_spec(config, capacity)
         .payload_plan_for(config.kv_update_mode(capacity))
         .map(|plan| plan.update_overlap_bytes)

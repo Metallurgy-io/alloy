@@ -1,5 +1,6 @@
 //! Raw catalogue uses the same verified decoder as native text emission.
-use super::{ArtifactData, execution_error};
+use super::artifact::ArtifactData;
+use super::backend::execution_error;
 use crate::{
     error::EngineError,
     family::ExecutionControl,

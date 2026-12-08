@@ -1,4 +1,10 @@
-// Physical extraction: intentionally shares qwen.rs scope.
+use super::artifact::*;
+use super::backend::*;
+use crate::{error::EngineError, family::BufferMemoryUsage, generation::GenerationLimits};
+use qwen3::{
+    config::Qwen3Config,
+    fixture::{LayerWeights, Qwen3Weights},
+};
 
 fn layer_projection_elements(config: &Qwen3Config) -> Result<u64, EngineError> {
     let h = as_u64(config.hidden_size)?;
@@ -28,7 +34,7 @@ fn norm_bytes(config: &Qwen3Config) -> Result<u64, EngineError> {
 
 /// Host-side Affine4 payload estimate (packed codes + scales/biases for every
 /// matrix, including embed/lm_head). Used for loader charge before MLX upload.
-fn host_affine4_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn host_affine4_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     let h = as_u64(config.hidden_size)?;
     let v = as_u64(config.vocab_size)?;
     let matrix_elements = sum(&[
@@ -43,7 +49,14 @@ fn host_affine4_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
             product(v, h)?
         },
     ])?;
-    let matrix_bytes = if config.quantization_bits == 8 { sum(&[matrix_elements, product(matrix_elements.div_ceil(AFFINE4_GROUP_SIZE), 8)?])? } else { affine4_matrix_bytes(matrix_elements, AFFINE4_GROUP_SIZE)? };
+    let matrix_bytes = if config.quantization_bits == 8 {
+        sum(&[
+            matrix_elements,
+            product(matrix_elements.div_ceil(AFFINE4_GROUP_SIZE), 8)?,
+        ])?
+    } else {
+        affine4_matrix_bytes(matrix_elements, AFFINE4_GROUP_SIZE)?
+    };
     let workspace = product(matrix_bytes / 32 + 1, 1)?;
     sum(&[norm_bytes(config)?, matrix_bytes, workspace])
 }
@@ -51,7 +64,7 @@ fn host_affine4_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
 /// MLX resident estimate after upload: every Affine4 matrix stays packed.
 /// Embedding lookup dequantizes only the requested rows, and the output
 /// projection consumes packed weights through quantized matmul.
-fn resident_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn resident_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     host_affine4_bound(config)
 }
 
@@ -59,7 +72,7 @@ fn resident_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
 /// Use dense float32 widths even for a quantized checkpoint: mixed dense
 /// matrices can be accepted within the decoded-weight allowance. Each
 /// vector is dropped as soon as `mlx_array_new_data` has copied it.
-fn largest_upload_buffer_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn largest_upload_buffer_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     let hidden = as_u64(config.hidden_size)?;
     let query = product(as_u64(config.q_heads)?, as_u64(config.head_dim)?)?;
     let kv = product(as_u64(config.kv_heads)?, as_u64(config.head_dim)?)?;
@@ -84,7 +97,7 @@ fn largest_upload_buffer_bound(config: &Qwen3Config) -> Result<u64, EngineError>
 /// returning. Upload then replaces one host vector at a time with its native
 /// array; only that vector's copy can overlap both representations. Native
 /// vocabulary matrices remain packed rather than creating dense graphs.
-fn loading_peak_bound(
+pub(super) fn loading_peak_bound(
     data: &ArtifactData,
     limits: &Qwen3BackendLimits,
 ) -> Result<u64, EngineError> {
@@ -117,7 +130,7 @@ fn affine4_matrix_bytes(elements: u64, group_size: u64) -> Result<u64, EngineErr
 }
 
 // Dense matrix payload, shared by host decoding and MLX residency.
-fn dense_weight_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn dense_weight_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     let embedding = product(as_u64(config.vocab_size)?, as_u64(config.hidden_size)?)?;
     let projections = product(
         as_u64(config.num_layers)?,
@@ -131,7 +144,7 @@ fn dense_weight_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> 
     sum(&[product(elements, 4)?, norm_bytes(config)?])
 }
 
-fn dense_decoded_weight_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn dense_decoded_weight_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     sum(&[
         dense_weight_payload_bound(config)?,
         product(
@@ -141,7 +154,7 @@ fn dense_decoded_weight_bound(config: &Qwen3Config) -> Result<u64, EngineError> 
     ])
 }
 
-fn decoded_weight_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn decoded_weight_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     // Loader charges host Affine4 (or f32) buffers before MLX upload.
     sum(&[
         host_affine4_bound(config)?,
@@ -172,7 +185,7 @@ fn weight_memory_add_bytes(
     Ok(())
 }
 
-fn weight_memory(weights: &Qwen3Weights) -> Result<BufferMemoryUsage, EngineError> {
+pub(super) fn weight_memory(weights: &Qwen3Weights) -> Result<BufferMemoryUsage, EngineError> {
     let mut allocated = product(
         as_u64(weights.layers.capacity())?,
         as_u64(std::mem::size_of::<LayerWeights>())?,
@@ -234,7 +247,7 @@ fn weight_memory(weights: &Qwen3Weights) -> Result<BufferMemoryUsage, EngineErro
     BufferMemoryUsage::new(allocated, used)
 }
 
-fn logits_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
+pub(super) fn logits_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
     // The model's last-row API admits projection, possible contiguous
     // output, and host result. Four rows' bytes leave capacity headroom.
     product(as_u64(config.vocab_size)?, 16)
@@ -249,7 +262,7 @@ fn logits_payload_bound(config: &Qwen3Config) -> Result<u64, EngineError> {
 /// are not a certified hard bound: execution_headroom_bytes must be sized
 /// and calibrated for the supported MLX pin/device/model. This adapter does
 /// not claim OS OOM prevention or allocator-pressure discovery.
-fn workspace_bound(
+pub(super) fn workspace_bound(
     config: &Qwen3Config,
     capacity: usize,
     chunk_tokens: usize,
@@ -265,14 +278,22 @@ fn workspace_bound(
     let kv = product(as_u64(config.kv_heads)?, as_u64(config.head_dim)?)?;
     let i = as_u64(config.intermediate_size)?;
     let coder = config.family == inference_infra::decoder::config::DecoderFamily::Qwen3Moe;
-    let live_layers = if config.evaluates_each_layer(capacity) { 1 } else { layers };
+    let live_layers = if config.evaluates_each_layer(capacity) {
+        1
+    } else {
+        layers
+    };
     // Eight selected expert activations, output projections, and router
     // probabilities/indices for the pinned 128-expert model.
     let routed_work = if coder {
         let expert_elements = sum(&[product(6, i)?, product(4, h)?])?;
         // Large gathers hold one reordered input and one restored projection
         // plus the flat expert IDs, permutations and token indices.
-        let ordering = if t >= 8 { product(8, sum(&[product(2, h)?, 6])?)? } else { 0 };
+        let ordering = if t >= 8 {
+            product(8, sum(&[product(2, h)?, 6])?)?
+        } else {
+            0
+        };
         let router_and_experts = sum(&[product(8, expert_elements)?, 6 * 128, ordering])?;
         product(t, router_and_experts)?
     } else {
@@ -284,10 +305,17 @@ fn workspace_bound(
         product(12, product(t, q)?)?,
         product(12, product(t, kv)?)?,
         product(10, product(t, i)?)?,
-        product(8, product(product(as_u64(config.q_heads)?, attention_rows)?, s)?)?,
+        product(
+            8,
+            product(product(as_u64(config.q_heads)?, attention_rows)?, s)?,
+        )?,
         // Tiled execution can overlap a previous prefix, its next tile and
         // their concatenation. The two inputs together fit one batch.
-        if attention_rows < t { product(2, product(t, q)?)? } else { 0 },
+        if attention_rows < t {
+            product(2, product(t, q)?)?
+        } else {
+            0
+        },
         product(4, product(s, kv)?)?,
     ])?;
     sum(&[
@@ -321,19 +349,33 @@ pub struct Qwen3OutputMemoryPlan {
 
 impl Qwen3OutputMemoryPlan {
     /// Maximum retained String capacity in the existing text queue.
-    pub fn queued_text_bytes(&self) -> u64 { self.queued_text_bytes }
+    pub fn queued_text_bytes(&self) -> u64 {
+        self.queued_text_bytes
+    }
     /// One pending text delta, separate from queued text.
-    pub fn pending_text_bytes(&self) -> u64 { self.pending_text_bytes }
+    pub fn pending_text_bytes(&self) -> u64 {
+        self.pending_text_bytes
+    }
     /// Header allocation for the existing `VecDeque<String>` queue.
-    pub fn text_queue_header_bytes(&self) -> u64 { self.text_queue_header_bytes }
+    pub fn text_queue_header_bytes(&self) -> u64 {
+        self.text_queue_header_bytes
+    }
     /// Exact checked parser backing Layout, including its alignment padding.
-    pub fn parser_slab_bytes(&self) -> u64 { self.parser_slab_bytes }
+    pub fn parser_slab_bytes(&self) -> u64 {
+        self.parser_slab_bytes
+    }
     /// Sum of supplied distinct, simultaneously live allocation Layout sizes.
-    pub fn additional_layout_bytes(&self) -> u64 { self.additional_layout_bytes }
+    pub fn additional_layout_bytes(&self) -> u64 {
+        self.additional_layout_bytes
+    }
     /// Bytes to partition to text/delivery owners, excluding the parser slab.
-    pub fn non_parser_bytes(&self) -> u64 { self.non_parser_bytes }
+    pub fn non_parser_bytes(&self) -> u64 {
+        self.non_parser_bytes
+    }
     /// Total output component to include once in atomic startup admission.
-    pub fn total_bytes(&self) -> u64 { self.total_bytes }
+    pub fn total_bytes(&self) -> u64 {
+        self.total_bytes
+    }
 }
 
 impl Qwen3BackendLimits {
@@ -360,7 +402,7 @@ impl Qwen3BackendLimits {
     }
 }
 
-fn output_memory_plan_for(
+pub(super) fn output_memory_plan_for(
     limits: GenerationLimits,
     parser: Option<crate::parser_allocation::ParserAllocationLimits>,
     additional_allocations: &[std::alloc::Layout],
@@ -373,24 +415,31 @@ fn output_memory_plan_for(
     )?;
     let parser_slab_bytes = match parser {
         Some(parser) => crate::parser_allocation::ParserAllocation::required_bytes(parser)
-            .map_err(|error| EngineError::invalid_request(
-                "parser_allocation_limits", error.to_string(),
-            ))?,
+            .map_err(|error| {
+                EngineError::invalid_request("parser_allocation_limits", error.to_string())
+            })?,
         None => 0,
     };
     // Use the exact requested Layout::size. Do not pad an external Layout
     // unless the corresponding allocation actually requested that padding.
-    let additional_layout_bytes = additional_allocations.iter().try_fold(0_u64, |total, layout| {
-        sum(&[total, as_u64(layout.size())?])
-    })?;
+    let additional_layout_bytes = additional_allocations
+        .iter()
+        .try_fold(0_u64, |total, layout| sum(&[total, as_u64(layout.size())?]))?;
     let non_parser_bytes = sum(&[
-        queued_text_bytes, pending_text_bytes,
-        text_queue_header_bytes, additional_layout_bytes,
+        queued_text_bytes,
+        pending_text_bytes,
+        text_queue_header_bytes,
+        additional_layout_bytes,
     ])?;
     let total_bytes = sum(&[non_parser_bytes, parser_slab_bytes])?;
     Ok(Qwen3OutputMemoryPlan {
-        queued_text_bytes, pending_text_bytes, text_queue_header_bytes,
-        parser_slab_bytes, additional_layout_bytes, non_parser_bytes, total_bytes,
+        queued_text_bytes,
+        pending_text_bytes,
+        text_queue_header_bytes,
+        parser_slab_bytes,
+        additional_layout_bytes,
+        non_parser_bytes,
+        total_bytes,
     })
 }
 
@@ -398,27 +447,27 @@ fn output_memory_plan_for(
 // runtime passes real parser capacities and partitions the startup grant.
 // Merely adding a slab charge here would not migrate the current Map parser.
 #[cfg(test)]
-fn output_bytes(limits: GenerationLimits) -> Result<u64, EngineError> {
+pub(super) fn output_bytes(limits: GenerationLimits) -> Result<u64, EngineError> {
     Ok(output_memory_plan_for(limits, None, &[])?.total_bytes())
 }
 
-fn sum(values: &[u64]) -> Result<u64, EngineError> {
+pub(super) fn sum(values: &[u64]) -> Result<u64, EngineError> {
     values.iter().try_fold(0_u64, |a, &b| {
         a.checked_add(b)
             .ok_or_else(|| internal("Qwen3 size arithmetic overflow"))
     })
 }
 
-fn product(a: u64, b: u64) -> Result<u64, EngineError> {
+pub(super) fn product(a: u64, b: u64) -> Result<u64, EngineError> {
     a.checked_mul(b)
         .ok_or_else(|| internal("Qwen3 size arithmetic overflow"))
 }
 
-fn as_u64(value: usize) -> Result<u64, EngineError> {
+pub(super) fn as_u64(value: usize) -> Result<u64, EngineError> {
     u64::try_from(value).map_err(|_| internal("Qwen3 size exceeds u64"))
 }
 
-fn as_usize(value: u64) -> Result<usize, EngineError> {
+pub(super) fn as_usize(value: u64) -> Result<usize, EngineError> {
     usize::try_from(value).map_err(|_| internal("Qwen3 size exceeds platform usize"))
 }
 

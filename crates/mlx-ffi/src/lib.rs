@@ -84,6 +84,21 @@ pub mod transforms;
 /// Parameter-tree utilities over MLX-owned arrays.
 pub mod tree_utils;
 
+/// Copy the current thread's last native ABI error message.
+///
+/// An empty string means the most recent supplemental operation succeeded.
+/// Read immediately after an error, before another supplemental operation.
+/// The returning default mlx-c handler also records failures here. Successful
+/// legacy calls do not clear it. Explicit raw error-handler overrides retain
+/// their own behavior.
+pub fn native_error_message() -> String {
+    // SAFETY: the native function returns a non-null thread-local C string.
+    // Copy it before this thread can invoke another supplemental operation.
+    unsafe { std::ffi::CStr::from_ptr(sys::mlx_alloy_last_error()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// Errors surfaced by the mlx-c C API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
