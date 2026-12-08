@@ -613,6 +613,111 @@ void alloy_import_additional(Primitive& primitive, const std::vector<array>& inp
     output(shape, source.dtype());
     return;
   }
+  if (dynamic_cast<QRF*>(&primitive)) {
+    if (inputs.size() != 1) fail("[import_function] Invalid QRF arity.");
+    const auto& a = inputs[0];
+    if (a.ndim() < 2 || a.shape(-1) == 0 || a.shape(-2) == 0)
+      fail("[import_function] Invalid QRF input shape.");
+    if (a.dtype() != float32 && a.dtype() != float64)
+      fail("[import_function] Invalid QRF dtype.");
+    int k = std::min(a.shape(-2), a.shape(-1));
+    Shape q_shape = a.shape();
+    q_shape.back() = k;
+    Shape r_shape = a.shape();
+    r_shape[r_shape.size() - 2] = k;
+    if (shapes.size() != 2 || types.size() != 2 || shapes[0] != q_shape ||
+        shapes[1] != r_shape || types[0] != a.dtype() || types[1] != a.dtype())
+      fail("[import_function] Inconsistent QRF output metadata.");
+    return;
+  }
+  if (auto* svd = dynamic_cast<SVD*>(&primitive)) {
+    if (inputs.size() != 1) fail("[import_function] Invalid SVD arity.");
+    const auto& a = inputs[0];
+    if (a.ndim() < 2 || a.shape(-1) == 0 || a.shape(-2) == 0)
+      fail("[import_function] Invalid SVD input shape.");
+    if (a.dtype() != float32 && a.dtype() != float64 && a.dtype() != complex64)
+      fail("[import_function] Invalid SVD dtype.");
+    bool compute_uv = svd->state();
+    Shape s_shape = a.shape();
+    s_shape.pop_back();
+    s_shape[a.ndim() - 2] = std::min(a.shape(-2), a.shape(-1));
+    Dtype s_dtype = a.dtype() == complex64 ? float32 : a.dtype();
+    if (!compute_uv) {
+      output(s_shape, s_dtype);
+      return;
+    }
+    Shape u_shape = a.shape();
+    u_shape[a.ndim() - 2] = a.shape(-2);
+    u_shape[a.ndim() - 1] = a.shape(-2);
+    Shape vt_shape = a.shape();
+    vt_shape[a.ndim() - 2] = a.shape(-1);
+    vt_shape[a.ndim() - 1] = a.shape(-1);
+    if (shapes.size() != 3 || types.size() != 3 || shapes[0] != u_shape ||
+        shapes[1] != s_shape || shapes[2] != vt_shape || types[0] != a.dtype() ||
+        types[1] != s_dtype || types[2] != a.dtype())
+      fail("[import_function] Inconsistent SVD output metadata.");
+    return;
+  }
+  if (dynamic_cast<Inverse*>(&primitive) || dynamic_cast<Cholesky*>(&primitive)) {
+    arity(1);
+    const auto& a = inputs[0];
+    if (a.ndim() < 2 || a.shape(-1) == 0 || a.shape(-1) != a.shape(-2))
+      fail("[import_function] Invalid square matrix input shape.");
+    if (a.dtype() != float32 && a.dtype() != float64)
+      fail("[import_function] Invalid square matrix dtype.");
+    output(a.shape(), a.dtype());
+    return;
+  }
+  if (auto* eig = dynamic_cast<Eig*>(&primitive)) {
+    if (inputs.size() != 1) fail("[import_function] Invalid Eig arity.");
+    const auto& a = inputs[0];
+    if (a.ndim() < 2 || a.shape(-1) == 0 || a.shape(-1) != a.shape(-2))
+      fail("[import_function] Invalid Eig input shape.");
+    if (a.dtype() != float32 && a.dtype() != float64 && a.dtype() != complex64)
+      fail("[import_function] Invalid Eig dtype.");
+    Shape val_shape(a.shape().begin(), a.shape().end() - 1);
+    bool compute_vec = eig->state();
+    if (!compute_vec) {
+      output(val_shape, complex64);
+      return;
+    }
+    if (shapes.size() != 2 || types.size() != 2 || shapes[0] != val_shape ||
+        shapes[1] != a.shape() || types[0] != complex64 || types[1] != complex64)
+      fail("[import_function] Inconsistent Eig output metadata.");
+    return;
+  }
+  if (auto* eigh = dynamic_cast<Eigh*>(&primitive)) {
+    if (inputs.size() != 1) fail("[import_function] Invalid Eigh arity.");
+    const auto& a = inputs[0];
+    if (a.ndim() < 2 || a.shape(-1) == 0 || a.shape(-1) != a.shape(-2))
+      fail("[import_function] Invalid Eigh input shape.");
+    if (a.dtype() != float32 && a.dtype() != float64 && a.dtype() != complex64)
+      fail("[import_function] Invalid Eigh dtype.");
+    auto [uplo, compute_vec] = eigh->state();
+    if (uplo != "L" && uplo != "U")
+      fail("[import_function] Invalid Eigh uplo.");
+    Shape val_shape(a.shape().begin(), a.shape().end() - 1);
+    Dtype val_dtype = a.dtype() == complex64 ? float32 : a.dtype();
+    if (!compute_vec) {
+      output(val_shape, val_dtype);
+      return;
+    }
+    if (shapes.size() != 2 || types.size() != 2 || shapes[0] != val_shape ||
+        shapes[1] != a.shape() || types[0] != val_dtype || types[1] != a.dtype())
+      fail("[import_function] Inconsistent Eigh output metadata.");
+    return;
+  }
+  if (dynamic_cast<LogSumExp*>(&primitive)) {
+    arity(1);
+    if (inputs[0].ndim() == 0 || inputs[0].shape(-1) == 0)
+      fail("[import_function] Invalid LogSumExp input shape.");
+    if (!issubdtype(inputs[0].dtype(), floating))
+      fail("[import_function] Invalid LogSumExp dtype.");
+    Shape expected = inputs[0].shape();
+    expected.back() = 1;
+    output(expected, inputs[0].dtype());
+    return;
+  }
   if (dynamic_cast<Full*>(&primitive)) {
     arity(1);
     // Public full first broadcasts its value to the target shape.

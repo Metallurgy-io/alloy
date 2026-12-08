@@ -496,6 +496,18 @@ def main():
     graph('axis-softmax-empty','Softmax',b'\0',[([0],10)],[([0],10)],'Empty CPU softmax axis')
     # Metal explicitly supports empty softmax; the CPU evaluator divides by zero.
     manifest[-1]['expected'] = 'OK'
+    graph('logsumexp-scalar','LogSumExp',b'',[([],10)],[([1],10)],'Invalid LogSumExp input shape')
+    graph('logsumexp-empty-axis','LogSumExp',b'',[([2,0],10)],[([2,1],10)],'Invalid LogSumExp input shape')
+    graph('logsumexp-int32','LogSumExp',b'',[([4],7)],[([1],7)],'Invalid LogSumExp dtype')
+    graph('logsumexp-complex','LogSumExp',b'',[([4],13)],[([1],13)],'Invalid LogSumExp dtype')
+    graph('logsumexp-bad-shape','LogSumExp',b'',[([2,2],10)],[([2,2],10)],'Inconsistent additional output metadata')
+    graph('cholesky-nonsquare','Cholesky',b'\0',[([2,3],10)],[([2,3],10)],'Invalid square matrix input shape')
+    graph('cholesky-f16','Cholesky',b'\0',[([2,2],9)],[([2,2],9)],'Invalid square matrix dtype')
+    graph('inverse-1d','Inverse',b'\0\0',[([4],10)],[([4],10)],'Invalid square matrix input shape')
+    graph('qrf-1d','QRF',b'',[([4],10)],[([4],10),([4],10)],'Invalid QRF input shape')
+    graph('svd-empty','SVD',b'\0',[([0,2],10)],[([0],10)],'Invalid SVD input shape')
+    graph('eig-int32','Eig',b'\0',[([2,2],7)],[([2],13)],'Invalid Eig dtype')
+    graph('eigh-bad-uplo','Eigh',struct.pack('<Q',1)+b'X\0',[([2,2],10)],[([2],10)],'Invalid Eigh uplo')
     # Checked-only policy fixtures deliberately omit primitive state: rejection
     # must happen at the name, before any constructor/state parser can run.
     checked_rows = []

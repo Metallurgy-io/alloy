@@ -86,7 +86,7 @@ fn checked_public_import_matches_independent_outputs_and_owns_graphs() {
         }
         passed += 1;
     }
-    assert_eq!(passed, 518);
+    assert_eq!(passed, 526);
     assert_eq!(shapeless, 4);
 }
 

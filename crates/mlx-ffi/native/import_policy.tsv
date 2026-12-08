@@ -21,7 +21,7 @@ BlockMaskedMM	reject
 Broadcast	existing
 BroadcastAxes	existing
 Ceil	additional
-Cholesky	reject
+Cholesky	additional
 Concatenate	existing
 Conjugate	existing
 Convolution	additional
@@ -34,8 +34,8 @@ DivMod	existing
 Divide	existing
 DynamicSlice	additional
 DynamicSliceUpdate	additional
-Eig	reject
-Eigh	reject
+Eig	additional
+Eigh	additional
 Equal	existing
 Erf	additional
 ErfInv	additional
@@ -55,7 +55,7 @@ Greater	existing
 GreaterEqual	existing
 Hadamard	additional
 Imag	additional
-Inverse	reject
+Inverse	additional
 LayerNorm	reject
 LayerNormVJP	reject
 Less	existing
@@ -63,7 +63,7 @@ LessEqual	existing
 Log	additional
 Log1p	additional
 LogAddExp	existing
-LogSumExp	reject
+LogSumExp	additional
 LogicalAnd	existing
 LogicalNot	additional
 LogicalOr	existing
@@ -78,7 +78,7 @@ NumberOfElements	additional
 Pad	additional
 Partition	additional
 Power	existing
-QRF	reject
+QRF	additional
 Quantize	reject
 QuantizedMatmul	reject
 RMSNorm	reject
@@ -90,7 +90,7 @@ Remainder	existing
 Reshape	existing
 RoPE	reject
 Round	additional
-SVD	reject
+SVD	additional
 ScaledDotProductAttention	reject
 Scan	additional
 Scatter	existing

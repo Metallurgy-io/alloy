@@ -119,12 +119,12 @@ pub fn astype(array: &Array, dtype: DType, stream: &Stream) -> OperationResult<A
     output.finish(status)
 }
 
-struct PendingArray {
-    raw: sys::mlx_array,
+pub(crate) struct PendingArray {
+    pub(crate) raw: sys::mlx_array,
 }
 
 impl PendingArray {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             raw: sys::mlx_array {
                 ctx: ptr::null_mut(),
@@ -132,7 +132,7 @@ impl PendingArray {
         }
     }
 
-    fn finish(mut self, status: c_int) -> OperationResult<Array> {
+    pub(crate) fn finish(mut self, status: c_int) -> OperationResult<Array> {
         if status != 0 {
             return Err(OperationError::Mlx(Error::Status(status)));
         }

@@ -169,8 +169,7 @@ fn checked_view_bool_rejects_runtime_bytes_and_recovers() {
         let bad = Array::from_u32_slice(&[2, 0, 0, 0], &[4]).unwrap();
         let error = function
             .apply(&[bad])
-            .err()
-            .expect("bad Boolean bytes accepted");
+            .expect_err("bad Boolean bytes accepted");
         assert!(
             error
                 .to_string()

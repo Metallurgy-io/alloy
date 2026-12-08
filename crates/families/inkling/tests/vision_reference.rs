@@ -167,22 +167,7 @@ fn native_vision_embeddings_match_independent_pinned_model() -> Result<()> {
             &mut || false,
         )?;
         assert_eq!(output.shape(), [plan.image_tokens, config.text_hidden_size]);
-        // Use the public raw dtype conversion only at this test readback boundary.
-        let mut raw = mlx_ffi::bindings::mlx_array {
-            ctx: std::ptr::null_mut(),
-        };
-        // SAFETY: output and stream are live, converted array is immediately owned.
-        let status = unsafe {
-            mlx_ffi::bindings::mlx_astype(
-                &mut raw,
-                output.as_raw(),
-                DType::Float32 as u32,
-                stream.as_raw(),
-            )
-        };
-        assert_eq!(status, 0);
-        // SAFETY: transfer a valid owned native constructor/result handle into RAII.
-        let values = ops::to_vec_f32(&unsafe { mlx_ffi::Array::from_raw(raw) }?, &stream)?;
+        let values = ops::to_vec_f32(&ops::astype(&output, DType::Float32, &stream)?, &stream)?;
         let expected: Vec<f32> = case["image_embeddings"]
             .as_array()
             .unwrap()
@@ -263,21 +248,7 @@ fn original_names_preserve_non_square_position_table_and_cancel_recovers() -> Re
     );
     assert_eq!(observations, 3);
     let output = model.encode(&image, limits, &stream, &mut || false)?;
-    let mut raw = mlx_ffi::bindings::mlx_array {
-        ctx: std::ptr::null_mut(),
-    };
-    // SAFETY: output and stream live through the conversion; returned handle is owned below.
-    let status = unsafe {
-        mlx_ffi::bindings::mlx_astype(
-            &mut raw,
-            output.as_raw(),
-            DType::Float32 as u32,
-            stream.as_raw(),
-        )
-    };
-    assert_eq!(status, 0);
-    // SAFETY: transfer a valid owned native constructor/result handle into RAII.
-    let values = ops::to_vec_f32(&unsafe { mlx_ffi::Array::from_raw(raw) }?, &stream)?;
+    let values = ops::to_vec_f32(&ops::astype(&output, DType::Float32, &stream)?, &stream)?;
     let expected: Vec<f32> = case["image_embeddings"]
         .as_array()
         .unwrap()

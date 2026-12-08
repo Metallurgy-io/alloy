@@ -65,6 +65,8 @@ use bindings as sys;
 
 /// Explicit-stream rotary position encoding and grouped-query attention.
 pub mod attention;
+/// Distributed communication groups and collectives.
+pub mod distributed;
 /// Worker-local execution contexts using MLX defaults or explicit streams.
 pub mod execution;
 pub mod serialization;
