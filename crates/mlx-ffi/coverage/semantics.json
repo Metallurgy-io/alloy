@@ -5931,11 +5931,6 @@
         },
         {
           "path": "crates/mlx-ffi/src/metal_kernel.rs",
-          "type": "MetalKernel",
-          "function": "apply"
-        },
-        {
-          "path": "crates/mlx-ffi/src/metal_kernel.rs",
           "type": "MetalKernelConfig",
           "function": "new"
         }
