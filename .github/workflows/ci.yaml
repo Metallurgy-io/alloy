@@ -311,12 +311,21 @@ jobs:
           path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
           if-no-files-found: error
 
+      - name: Install and report the pinned native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin="$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          rustup toolchain install "$pin" --profile minimal --component rustfmt --component clippy
+          rustc --version
+          xcrun -sdk macosx metal --version
+
       - name: Complete inference GPU diagnostics before workspace verification
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          cargo test --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
+          cargo test -vv --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
             2>&1 | tee "$PR_NATIVE_EVIDENCE/inference-preflight.log"
 
       - name: Approval/storage and complete native workspace verification

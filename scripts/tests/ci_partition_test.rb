@@ -61,6 +61,8 @@ class CiPartitionTest < Minitest::Test
     native = commands("mac_pr_native")
     %w[approval_storage_evidence.py builtin_acceptance.sh plugin_acceptance.sh capture_position_reference.py].each { |gate| assert_includes native, gate }
     assert_includes native, "--native-parallel-packages"
+    assert_includes native, "cargo test -vv --locked -p inference-infra"
+    assert_includes native, 'rustup toolchain install "$pin"'
     assert_includes native, "mlx==0.32.4"
     assert_includes native, "mlx-lm==0.31.2"
     assert_includes native, "node scripts/homebrew/ci.mjs --package-only"
