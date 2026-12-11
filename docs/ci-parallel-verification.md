@@ -10,7 +10,7 @@ The local pre-push hook runs formatting, Python/Ruby tests and CLI/package-drive
 
 ## Required before release
 
-`qualification.yaml` runs on main pushes or explicit dispatch. It retains the entire previous full suite: independent same-device reference capture, serial workspace tests, distinct parallel regimes, strict lint/docs, named storage/security gates, W4/W5, complete Linux storage evidence, reproducibility and actual Homebrew source build/installation. CPU/Metal checks run from the installed package after its original build tree is made unavailable. Native and installation operations share one disposable hosted Mac allocation.
+`qualification.yaml` runs once a maintainer selects a release candidate on main. Start it with `gh workflow run qualification.yaml --ref main`. Routine merges use the required PR checks and do not start a full release build. It retains the entire previous full suite: independent same-device reference capture, serial workspace tests, distinct parallel regimes, strict lint/docs, named storage/security gates, W4/W5, complete Linux storage evidence, reproducibility and actual Homebrew source build/installation. CPU/Metal checks run from the installed package after its original build tree is made unavailable. Native and installation operations share one disposable hosted Mac allocation.
 
 `release-qualified` requires every full-suite dependency to succeed. `release_gate.py` verifies the exact main commit, trusted qualification workflow, completed successful run, complete current-attempt job inventory and all required successful job names. A green fast PR run cannot satisfy this gate. Failed, pending, cancelled, skipped, missing, foreign-candidate and stale-attempt evidence is rejected.
 

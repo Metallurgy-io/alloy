@@ -120,7 +120,13 @@ class CiPartitionTest < Minitest::Test
     refute @jobs.key?("approval_storage_linux")
     source = File.read(File.expand_path("../../.github/workflows/qualification.yaml", __dir__))
     refute_match(/^  pull_request:/, source)
-    assert_match(/branches: \[main\]/, source)
+    @full_jobs.each_value { |job| assert_includes job.fetch("if"), "github.ref == 'refs/heads/main'" }
+  end
+
+  def test_full_qualification_runs_only_for_an_explicit_candidate
+    workflow = YAML.load_file(File.expand_path("../../.github/workflows/qualification.yaml", __dir__))
+    triggers = workflow.fetch("on") { workflow.fetch(true) }
+    assert_equal ["workflow_dispatch"], triggers.keys
   end
 
   def test_release_staging_requires_guard_before_write_and_manual_dispatch
