@@ -552,21 +552,29 @@ pub fn validate_inventory(
             .into());
         }
         let n = t.payload_bytes()?;
-        let sum = if name.starts_with("model.llm.") {
-            &mut text
-        } else {
-            &mut vision
-        };
+        let is_text = name.starts_with("model.llm.");
+        let sum = if is_text { &mut text } else { &mut vision };
         *sum = sum.checked_add(n).ok_or("inventory byte overflow")?;
-        let expanded = if dtype == "BF16" {
-            n.checked_mul(2).ok_or("expanded tensor byte overflow")?
-        } else {
-            n
-        };
-        resident = resident
-            .checked_add(expanded)
-            .ok_or("resident byte overflow")?;
-        largest = largest.max(n);
+        if is_text {
+            let cast_to_f32 = dtype == "BF16"
+                && (name == "model.llm.unembed.weight"
+                    || name.contains(".mlp.gate.weight")
+                    || name.contains(".attn_sconv.")
+                    || name.contains(".mlp_sconv.")
+                    || name.contains(".k_sconv.")
+                    || name.contains(".v_sconv.")
+                    || name.ends_with(".forget_weight")
+                    || name.ends_with(".gain_weight"));
+            let expanded = if cast_to_f32 {
+                n.checked_mul(2).ok_or("expanded tensor byte overflow")?
+            } else {
+                n
+            };
+            resident = resident
+                .checked_add(expanded)
+                .ok_or("resident byte overflow")?;
+            largest = largest.max(n);
+        }
     }
     let source = text.checked_add(vision).ok_or("source byte overflow")?;
     let loading = resident

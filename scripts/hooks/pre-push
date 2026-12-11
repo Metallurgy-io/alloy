@@ -2,6 +2,8 @@
 # Verify before every push; CI runner services are managed outside the checkout.
 # Skip explicitly with: SKIP_HOOKS=1 git push
 set -euo pipefail
+# Storage tests require private database-parent directories, as CI does.
+umask 077
 
 if [ -n "${SKIP_HOOKS:-}" ]; then
   exit 0

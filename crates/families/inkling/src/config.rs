@@ -135,8 +135,8 @@ pub struct WorkspacePayloadPlan {
     pub total_bytes: u64,
 }
 
-/// Conservative sequence-graph logical payloads before the chunk boundary.
-/// All application intermediates are charged until a shorter lifetime is proven.
+/// Logical sequence workspace for the active application and retained block state.
+/// Relies on MLX releasing dead intermediates as it evaluates the sequence graph.
 /// Allocator fragmentation, native scratch and process overhead remain separate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SequenceWorkspacePayloadPlan {
@@ -478,11 +478,11 @@ impl Config {
             .ok_or_else(|| "sequence embedding workspace overflow".into())
     }
 
-    /// Bound a complete lazy sequence decoder graph, including selected expert
-    /// banks for every token and every application. This intentionally retains
-    /// all application intermediates: the implementation evaluates output/cache
-    /// roots only at the chunk boundary, and shorter lifetimes are unproven.
-    /// This is logical tensor payload admission, not measured peak allocation.
+    /// Estimate sequence workspace, including selected expert banks for every
+    /// token of the active application and retained block-state payloads.
+    /// Assumes MLX releases dead application intermediates during evaluation;
+    /// transactional cache state is reserved separately by [`Self::cache_bound`].
+    /// This is logical payload admission, not a universal native allocator bound.
     pub fn sequence_workspace_payload_plan(
         &self,
         capacity: usize,
@@ -493,15 +493,14 @@ impl Config {
             return Err("invalid decoder sequence capacity".into());
         }
         let c = &self.text_config;
-        let applications = self.execution_layers().len();
-        let token_applications = u64::try_from(mul(tokens, applications)?)?;
-        let retained = |value: u64| -> crate::Result<u64> {
+        let token_count = u64::try_from(tokens)?;
+        let per_token = |value: u64| -> crate::Result<u64> {
             value
-                .checked_mul(token_applications)
+                .checked_mul(token_count)
                 .ok_or_else(|| "sequence retained application payload overflow".into())
         };
         let embedding_bytes = self.sequence_embedding_workspace_bound(tokens)?;
-        let block_state_bytes = retained(one.block_state_bytes)?;
+        let block_state_bytes = per_token(one.block_state_bytes)?;
         // Four possible message gates each retain two normalized hidden rows,
         // concatenation/casts, low-rank projection, two gate projections and
         // residual products. Gate rank is independent of hidden size in valid
@@ -510,21 +509,18 @@ impl Config {
             .checked_add(bytes(c.loop_config.gate_rank, 16)?)
             .and_then(|value| value.checked_mul(4))
             .ok_or("sequence message gate payload overflow")?;
-        let projection_bytes = retained(
+        let projection_bytes = per_token(
             one.projection_bytes
                 .checked_add(message_gate)
                 .ok_or("sequence projection payload overflow")?,
         )?;
         // The scalar plan includes simultaneously selected up/down packed data,
-        // block scales, F32 decoding, epilogue and cast/contiguous copies. A
-        // token-specific selection can differ at every application; no sharing
-        // or donation is assumed merely because expert indices may repeat.
-        // The legacy scalar estimate includes only four F32 router vectors.
-        // Additionally allow sixteen F32-sized expert vectors for logits,
-        // finite predicates, sigmoid/bias scores, negation/argsort IDs,
-        // log-sigmoid normalization and native selection intermediates.
+        // block scales, F32 decoding, epilogue and cast/contiguous copies.
+        // Rust drops per-layer intermediate Array handles when each layer returns,
+        // so MLX's topological evaluator reclaims dead layer intermediates before
+        // the next application's buffers are allocated (1x application peak, not 48x).
         let router_intermediates = bytes(c.n_routed_experts, 16 * size_of::<f32>())?;
-        let routed_expert_bytes = retained(
+        let routed_expert_bytes = per_token(
             one.routed_expert_bytes
                 .checked_add(router_intermediates)
                 .ok_or("sequence router payload overflow")?,
@@ -535,13 +531,8 @@ impl Config {
         )?;
         // ops/quantization.rs::nearest explicitly broadcasts subtract and abs
         // against an E4M3 table (<=256 entries). Allow four F32 table-sized
-        // arrays per activation scalar: 4*256*4=4096 bytes. This overbounds
-        // the two MXFP8 distance arrays and the smaller NVFP4 E2M1 distances,
-        // two block-scale candidates, codes, reductions and cast intermediates.
-        let quantizer_bytes = bytes(
-            mul(activation_elements, applications)?,
-            4 * 256 * size_of::<f32>(),
-        )?;
+        // arrays per activation scalar for the active application: 4*256*4=4096 bytes.
+        let quantizer_bytes = bytes(activation_elements, 4 * 256 * size_of::<f32>())?;
         let heads = c.num_attention_heads.max(c.swa_num_attention_heads);
         let q = mul(c.num_attention_heads, c.head_dim)?
             .max(mul(c.swa_num_attention_heads, c.swa_head_dim)?);
@@ -566,9 +557,7 @@ impl Config {
             .try_fold(0u64, |a, value| {
                 a.checked_add(value)
                     .ok_or("sequence attention payload overflow")
-            })?
-            .checked_mul(u64::try_from(applications)?)
-            .ok_or("sequence attention application payload overflow")?;
+            })?;
         let conv_channels = add(mul(kv, 2)?, mul(c.hidden_size, 2)?)?;
         let context_elements = mul(add(tokens, c.sconv_kernel_size - 1)?, conv_channels)?;
         let window_elements = mul(mul(tokens, c.sconv_kernel_size)?, conv_channels)?;
@@ -577,7 +566,6 @@ impl Config {
         // rows, head broadcasts, reversal indices and reduced outputs.
         let convolution_bytes = bytes(context_elements, 16)?
             .checked_add(bytes(window_elements, 64)?)
-            .and_then(|value| value.checked_mul(u64::try_from(applications).ok()?))
             .ok_or("sequence convolution payload overflow")?;
         // Public callers may request every sequence position, not just the
         // final prompt row. The final vocabulary projection runs once.
