@@ -23,7 +23,7 @@ if (path.isAbsolute(brew.stdout.trim())) {
   // Retain only this project's temporary installation commands, not unrelated
   // application arguments or the user's general process list.
   result.alloy_ci_processes = table.stdout.split("\n").filter((line) =>
-    /layerdynamics\/alloy-ci-[0-9]+-[0-9]+|alloy-brew-[A-Za-z0-9-]+\//i.test(line)
+    /(?:layerdynamics|metallurgy-io)\/alloy-ci-[0-9]+-[0-9]+|alloy-brew-[A-Za-z0-9-]+\//i.test(line)
   ).slice(0, 100).map((line) => line.slice(0, 2500));
   result.process_probe_error = table.code ? table.stderr.slice(0, 2000) : null;
 } else result.error = brew.stderr.slice(0, 2000);

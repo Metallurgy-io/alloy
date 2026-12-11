@@ -10,9 +10,9 @@ You need an Apple Silicon Mac, macOS 14 or newer, Homebrew, and Xcode 15 or
 newer with the command-line and Metal compiler tools.
 
 ```bash
-brew tap LayerDynamics/alloy
-brew trust --formula layerdynamics/alloy/alloy
-brew install LayerDynamics/alloy/alloy
+brew tap Metallurgy-io/alloy
+brew trust --formula metallurgy-io/alloy/alloy
+brew install Metallurgy-io/alloy/alloy
 alloy --version
 ```
 
@@ -130,7 +130,7 @@ that the selected model can generate text.
 
 ```bash
 brew update
-brew upgrade LayerDynamics/alloy/alloy
+brew upgrade Metallurgy-io/alloy/alloy
 ```
 
 Stop the old foreground daemon, then run `alloy start` again. Settings, models,

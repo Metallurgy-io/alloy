@@ -2,7 +2,7 @@
 
 ## Scope and availability
 
-The [Homebrew tap](https://github.com/LayerDynamics/homebrew-alloy/blob/main/alloy.rb)
+The [Homebrew tap](https://github.com/Metallurgy-io/homebrew-alloy/blob/main/alloy.rb)
 packages the CLI, daemon and unprivileged monitor together from a pinned source
 commit. It is a source-built development preview using version `0.1.0`. The tap's
 revision can differ from this repository's current source. Check the
@@ -23,9 +23,9 @@ vendored MLX and can take several minutes. A missing compiler is an installation
 build diagnostics, not a reason to defer compilation until the first chat.
 
 ```bash
-brew tap LayerDynamics/alloy
-brew trust --formula layerdynamics/alloy/alloy
-brew install LayerDynamics/alloy/alloy
+brew tap Metallurgy-io/alloy
+brew trust --formula metallurgy-io/alloy/alloy
+brew install Metallurgy-io/alloy/alloy
 alloy --version
 alloyd --check-native
 alloy start
@@ -38,10 +38,10 @@ visible and does not trust other items in the tap. See
 [Homebrew tap trust](https://docs.brew.sh/Tap-Trust).
 
 The Ruby formula lives at `alloy.rb` in the tap repository root. Its location
-does not change Homebrew's `owner/tap/formula` naming: `LayerDynamics/alloy`
-names the tap, while `LayerDynamics/alloy/alloy` names the installable formula.
+does not change Homebrew's `owner/tap/formula` naming: `Metallurgy-io/alloy`
+names the tap, while `Metallurgy-io/alloy/alloy` names the installable formula.
 The fully qualified name selects this project's formula. Homebrew maps the
-`LayerDynamics/alloy` tap to `LayerDynamics/homebrew-alloy`; another tap's
+`Metallurgy-io/alloy` tap to `Metallurgy-io/homebrew-alloy`; another tap's
 formula with the same short name is a different package. An existing `alloy`
 executable can still cause a link conflict. Resolve its owning installation
 explicitly; installation must not force an overwrite of unrelated commands.
@@ -139,7 +139,7 @@ startup, chat and monitor terminals.
 
 ```bash
 brew update
-brew upgrade LayerDynamics/alloy/alloy
+brew upgrade Metallurgy-io/alloy/alloy
 ```
 
 Upgrading replaces installed files without restarting an existing daemon.

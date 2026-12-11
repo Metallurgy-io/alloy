@@ -122,7 +122,7 @@ All reserved, 2026-11-04, as 0.0.0 placeholders:
 | crates.io `alloyd` | v0.0.0 published; owner Ryan O'Boyle; links to the repo |
 | npm `alloyml` | v0.0.0, confirmed via `npm view alloyml version` |
 | PyPI `alloy-convert` | 0.0.0, maintainer `layerdynamics`, Apache-2.0 |
-| Homebrew tap | `LayerDynamics/homebrew-alloy`, stub `Formula/alloy.rb` at `826777f`; `brew tap LayerDynamics/alloy` verified |
+| Homebrew tap | `Metallurgy-io/homebrew-alloy`, stub `Formula/alloy.rb` at `826777f`; `brew tap Metallurgy-io/alloy` verified |
 
 ## Fallback wording
 
