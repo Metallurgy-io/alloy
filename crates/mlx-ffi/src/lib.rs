@@ -72,7 +72,7 @@ pub mod execution;
 pub mod interop;
 /// MLX allocator observations, limits, and explicit cache reclamation.
 pub mod memory;
-/// Safe wrappers for custom Metal kernels (`mlx.core.fast.metal_kernel`).
+/// Custom Metal kernel RAII handles with an explicit unsafe dispatch boundary.
 pub mod metal_kernel;
 /// Neural-network modules, activations, and losses composed over MLX operations.
 pub mod nn;

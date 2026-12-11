@@ -5945,7 +5945,7 @@
         "dtype": "Caller declares explicit output DType and optional template DType arguments without implicit Rust casts.",
         "promotion": "No implicit Rust promotion; Metal kernel source operates on the explicit input and output dtypes.",
         "broadcasting": "No implicit broadcasting; grid and indexing are explicit in the Metal kernel source.",
-        "execution_context": "MetalKernel::apply takes an explicit caller Stream; no process-default mutation.",
+        "execution_context": "MetalKernel::apply is unsafe and takes an explicit caller Stream without process-default mutation. Callers must prove buffer bounds, input immutability/aliasing, output initialization and valid dtype representations for every deferred evaluation; geometry checks alone cannot validate arbitrary source.",
         "ownership": "MetalKernel and MetalKernelConfig are owned RAII handles freed on Drop; inputs are borrowed and outputs are returned as owned Vec<Array>.",
         "transformations": "Custom Metal kernel VJP/JVP/compile conformance remains open.",
         "backends": "Metal GPU exercised on local test host; CPU/unavailable backends return native status errors."

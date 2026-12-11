@@ -40,22 +40,27 @@ fn custom_metal_kernel_rejects_missing_launch_geometry() {
     let a = Array::from_f32_slice(&[3.0], &[1]).unwrap();
     let mut config = MetalKernelConfig::new().unwrap();
     config.add_output_arg(&[1], DType::Float32).unwrap();
-    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    // SAFETY: incomplete geometry is rejected before any graph is returned.
+    assert!(unsafe { kernel.apply(&[&a], &config, &stream) }.is_err());
     config.set_grid(1, 1, 1).unwrap();
-    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    // SAFETY: incomplete geometry is rejected before any graph is returned.
+    assert!(unsafe { kernel.apply(&[&a], &config, &stream) }.is_err());
     config.set_thread_group(1, 1, 1).unwrap();
-    let outputs = kernel.apply(&[&a], &config, &stream).unwrap();
+    // SAFETY: one thread reads one F32 input and initializes one F32 output.
+    let outputs = unsafe { kernel.apply(&[&a], &config, &stream) }.unwrap();
     outputs[0].eval().unwrap();
     assert_eq!(outputs[0].data_f32().unwrap(), &[3.0]);
 
     let mut config = MetalKernelConfig::new().unwrap();
     config.add_output_arg(&[1], DType::Float32).unwrap();
     config.set_thread_group(1, 1, 1).unwrap();
-    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    // SAFETY: incomplete geometry is rejected before any graph is returned.
+    assert!(unsafe { kernel.apply(&[&a], &config, &stream) }.is_err());
     config.set_grid(1, 1, 1).unwrap();
     // Invalid updates must not replace an already valid launch configuration.
     assert!(config.set_thread_group(65_536, 65_536, 1).is_err());
-    let outputs = kernel.apply(&[&a], &config, &stream).unwrap();
+    // SAFETY: the rejected update preserves the valid one-thread F32 copy.
+    let outputs = unsafe { kernel.apply(&[&a], &config, &stream) }.unwrap();
     outputs[0].eval().unwrap();
     assert_eq!(outputs[0].data_f32().unwrap(), &[3.0]);
 }
@@ -101,9 +106,9 @@ fn custom_metal_kernel_executes_and_validates_inputs() {
     config.set_init_value(0.0).expect("init value");
     config.set_verbose(false).expect("verbose");
 
-    let outputs = kernel
-        .apply(&[&a, &b], &config, &stream)
-        .expect("apply MetalKernel");
+    // SAFETY: four threads read the four-element F32 inputs and initialize
+    // all four F32 outputs without writing inputs or accessing other storage.
+    let outputs = unsafe { kernel.apply(&[&a, &b], &config, &stream) }.expect("apply MetalKernel");
     assert_eq!(outputs.len(), 1);
     outputs[0].eval().expect("eval output");
     assert_eq!(outputs[0].shape(), vec![4]);
@@ -114,7 +119,8 @@ fn custom_metal_kernel_executes_and_validates_inputs() {
     );
 
     // Mismatched input arity must fail cleanly without panicking.
-    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    // SAFETY: the input-arity guard rejects this call before returning a graph.
+    assert!(unsafe { kernel.apply(&[&a], &config, &stream) }.is_err());
 
     // Invalid empty name or NUL byte must fail cleanly.
     assert!(

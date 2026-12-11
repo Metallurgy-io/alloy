@@ -1,4 +1,6 @@
-//! Safe RAII wrappers for custom Metal kernels (`mlx.core.fast.metal_kernel`).
+//! RAII wrappers for custom Metal kernels (`mlx.core.fast.metal_kernel`).
+//! Dispatch is unsafe because arbitrary Metal source can violate buffer bounds,
+//! aliasing, initialization, and native element-representation invariants.
 
 use crate::{Array, DType, Error, Result, Stream, VectorArray, bindings as sys};
 use std::ffi::CString;
@@ -267,8 +269,31 @@ impl MetalKernel {
         })
     }
 
-    /// Execute the kernel with `inputs` and `config` on `stream`.
-    pub fn apply(
+    /// Build a lazy kernel application with `inputs` and `config` on `stream`.
+    /// Arbitrary Metal source requires an explicit caller safety proof.
+    ///
+    /// # Safety
+    ///
+    /// For every eventual evaluation of a returned graph, the caller must ensure
+    /// that the source, header, template arguments, and launch configuration:
+    /// - access only initialized elements within the supplied buffer bounds;
+    /// - never write to borrowed inputs or create conflicting/unsynchronized
+    ///   accesses to aliased storage;
+    /// - initialize every output element (or supply an appropriate init value);
+    /// - preserve valid representations for the declared output dtypes,
+    ///   including canonical zero/one bytes for Boolean outputs.
+    ///
+    /// Geometry and arity checks do not validate arbitrary shader memory access.
+    /// This obligation covers deferred execution after this method returns.
+    ///
+    /// ```compile_fail
+    /// use mlx_ffi::{Array, Stream, metal_kernel::{MetalKernel, MetalKernelConfig}};
+    /// fn unchecked_launch(kernel: &MetalKernel, input: &Array,
+    ///                     config: &MetalKernelConfig, stream: &Stream) {
+    ///     let _ = kernel.apply(&[input], config, stream);
+    /// }
+    /// ```
+    pub unsafe fn apply(
         &self,
         inputs: &[&Array],
         config: &MetalKernelConfig,
