@@ -90,6 +90,12 @@ fn metal_capture_validates_paths_and_reports_native_status() {
         Err(MemoryError::InvalidInput(_))
     ));
     let capture_path = std::env::temp_dir().join("alloy_metal_capture_test.gputrace");
+    if !cfg!(target_os = "macos") {
+        // Pinned MLX's no-Metal backend implements capture as a no-op.
+        memory::start_metal_capture(&capture_path).expect("no-Metal capture no-op");
+        memory::stop_metal_capture().expect("no-Metal stop no-op");
+        return;
+    }
     // Without MTL_CAPTURE_ENABLED=1, MLX returns a native error status rather than panicking.
     if std::env::var_os("MTL_CAPTURE_ENABLED").is_none() {
         let err = memory::start_metal_capture(&capture_path).expect_err("capture disabled");
