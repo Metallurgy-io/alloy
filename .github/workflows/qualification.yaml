@@ -262,6 +262,9 @@ jobs:
           printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
             "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
             > "$evidence/workflow.txt"
+          # Install into a fresh component inventory on every hosted Mac.
+          rustup_home="$(mktemp -d "$RUNNER_TEMP/alloy-rustup.XXXXXX")"
+          printf 'RUSTUP_HOME=%s\n' "$rustup_home" >> "$GITHUB_ENV"
           printf 'PR_NATIVE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
 
       - name: Checkout exact candidate
