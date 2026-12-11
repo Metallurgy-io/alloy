@@ -46,47 +46,10 @@ class CiPartitionTest < Minitest::Test
     end
   end
 
-  def test_all_events_use_hosted_native_and_package_checks
-    assert_equal 1, @full_jobs.values.count { |job| job["runs-on"] == "macos-15" }
-    %w[mac_pr_native].each do |name|
-      job = @full_jobs.fetch(name)
-      assert_equal "macos-15", job.fetch("runs-on")
-      assert_equal "github.ref == 'refs/heads/main'", job.fetch("if")
-      refute job.key?("environment")
-      assert_equal "${{ github.event.pull_request.head.sha || github.sha }}", job.fetch("env").fetch("CI_CANDIDATE")
-      checkout = job.fetch("steps").find { |step| step["uses"] == "actions/checkout@v5" }.fetch("with")
-      assert_equal "${{ env.CI_CANDIDATE }}", checkout.fetch("ref")
-      assert_equal false, checkout.fetch("persist-credentials")
-      refute_includes job.to_s, "/Volumes/"
-      refute job.fetch("steps").any? { |step| step["uses"]&.start_with?("actions/cache@") }
-    end
-    native = commands("mac_pr_native", @full_jobs)
-    %w[approval_storage_evidence.py builtin_acceptance.sh plugin_acceptance.sh capture_position_reference.py].each { |gate| assert_includes native, gate }
-    assert_includes native, "--native-parallel-packages"
-    assert_includes native, "cargo test -vv --locked -p inference-infra"
-    assert_includes native, 'rustup toolchain install "$pin"'
-    assert_includes native, "mlx==0.32.4"
-    assert_includes native, "mlx-lm==0.31.2"
-    assert_includes native, "node scripts/homebrew/ci.mjs --package-only"
-    assert_equal "${{ steps.installed_package.outputs.passed }}", @full_jobs.fetch("mac_pr_native").fetch("outputs").fetch("installed_package_passed")
-    package = @full_jobs.fetch("mac_package")
-    assert_equal ["mac_pr_native"], package.fetch("needs")
-    assert_equal "${{ always() && github.ref == 'refs/heads/main' }}", package.fetch("if")
-    step = package.fetch("steps").first
-    [nil, "", "false", "missing"].each do |proof|
-      _, status = Open3.capture2e({"NATIVE" => "success", "INSTALLED" => proof}, "bash", "-c", step.fetch("run"))
-      refute status.success?
-    end
-    _, status = Open3.capture2e({"NATIVE" => "failure", "INSTALLED" => "true"}, "bash", "-c", step.fetch("run"))
-    refute status.success?
-    _, status = Open3.capture2e({"NATIVE" => "success", "INSTALLED" => "true"}, "bash", "-c", step.fetch("run"))
-    assert status.success?
-  end
-
   def test_no_workflow_can_dispatch_to_a_local_runner
     Dir[File.expand_path("../../.github/workflows/*.{yml,yaml}", __dir__)].each do |path|
       YAML.load_file(path).fetch("jobs").each_value do |job|
-        refute_includes Array(job["runs-on"]), "self-hosted", path
+        assert_includes %w[ubuntu-24.04 ubuntu-24.04-arm], job.fetch("runs-on"), path
         refute_equal "persistent-macos", job["environment"], path
       end
     end
@@ -114,7 +77,7 @@ class CiPartitionTest < Minitest::Test
     assert_includes @workflow.fetch("concurrency").fetch("group"), "github.event.pull_request.number"
     refute_includes @workflow.fetch("concurrency").fetch("group"), "github.head_ref"
     check_gate(@jobs, %w[cli linux], "ci-required")
-    check_gate(@full_jobs, %w[cli linux mac_pr_native mac_package approval_storage_linux], "release-qualified")
+    check_gate(@full_jobs, %w[cli linux approval_storage_linux], "linux-qualified")
     assert_includes commands("cli"), "unittest discover -s scripts/tests -p 'test_*.py'"
     refute @jobs.key?("mac_pr_native")
     refute @jobs.key?("approval_storage_linux")
