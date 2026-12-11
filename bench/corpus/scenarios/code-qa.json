@@ -2,7 +2,7 @@
     "schema_version": 1,
     "scenario": "code-qa",
     "description": "50 questions about the alloy repository snapshot, grounded in its source files and symbols.",
-    "repository": "LayerDynamics/alloy",
+    "repository": "Metallurgy-io/alloy",
     "commit": "8fa6eb65",
     "question_count": 50,
     "questions": [

@@ -4,7 +4,7 @@
 
 PR #101 subsequently merged as `f4f9a3fa579ffcd618466d2bff344f98e5197042`.
 The Mac ownership and remaining-limit paragraphs below describe that accepted
-baseline. Follow-up [PR #102](https://github.com/LayerDynamics/alloy/pull/102)
+baseline. Follow-up [PR #102](https://github.com/Metallurgy-io/alloy/pull/102)
 introduces launchd broker recovery and native descendant containment; its current
 contract, qualification boundary and failure handling are documented in
 [native ownership](../plugins/macos-broker-recovery.md). The follow-up requires
@@ -13,12 +13,12 @@ in this review remain tied to the historical candidate identified below.
 
 ## Candidate and retained evidence
 
-- [Complete Linux/Mac CI run](https://github.com/LayerDynamics/alloy/actions/runs/43072447930): every job passed, including CLI, Linux foundation/core/engine/reproducibility, Mac core/Metal, approval/storage, real-model and installed Homebrew acceptance.
-- [Supplemental approval/storage run](https://github.com/LayerDynamics/alloy/actions/runs/43072447906): Linux evidence passed. Its standalone Mac job was intentionally skipped because the complete Mac evidence is collected and required by the main run.
-- [Real-model, latency, Phase 1 and Homebrew artifact](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13880006792).
-- W4 artifacts: [Linux](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13880246011), [Mac](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13879131457).
-- W5 artifacts: [Linux](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13880131107), [Mac](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13877579288).
-- [Mac approval/storage artifact](https://github.com/LayerDynamics/alloy/actions/runs/43072447930/artifacts/13878243478).
+- [Complete Linux/Mac CI run](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930): every job passed, including CLI, Linux foundation/core/engine/reproducibility, Mac core/Metal, approval/storage, real-model and installed Homebrew acceptance.
+- [Supplemental approval/storage run](https://github.com/Metallurgy-io/alloy/actions/runs/43072447906): Linux evidence passed. Its standalone Mac job was intentionally skipped because the complete Mac evidence is collected and required by the main run.
+- [Real-model, latency, Phase 1 and Homebrew artifact](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13880006792).
+- W4 artifacts: [Linux](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13880246011), [Mac](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13879131457).
+- W5 artifacts: [Linux](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13880131107), [Mac](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13877579288).
+- [Mac approval/storage artifact](https://github.com/Metallurgy-io/alloy/actions/runs/43072447930/artifacts/13878243478).
 
 Mac tested the candidate SHA directly. Linux tested PR merge commit `a5b0fa9d5459d18b25b0955b13b1fb33ea312989`; both retained the identical tracked source tree `ad597e206b4ecc7ad9d27e72a2ea6d20451eab03`. The W4 source manifests match across platforms. W5 before/after working-directory snapshots match within each lane; those lane-specific working-directory hashes are not claimed to match each other.
 
@@ -82,4 +82,4 @@ A later documentation sign-off run exposed a synthetic CLI startup-fixture publi
 
 A later parallel Linux W5 run also exceeded the mixed protocol fixture's 500 ms initialization deadline. That fixture now uses a two-second exchange budget while retaining its under-three-second veto assertion; production limits and separate 500 ms/short-deadline hardening tests are unchanged. Version rejection must explicitly report a handshake mismatch, and the hung-hook case must explicitly report a hook deadline, so unrelated startup errors cannot count as successful protocol evidence.
 
-Issues [#31](https://github.com/LayerDynamics/alloy/issues/31) and [#34](https://github.com/LayerDynamics/alloy/issues/34) closed with merged PR #101. The closed W5 tracking issue [#32](https://github.com/LayerDynamics/alloy/issues/32) retains the integration evidence and follow-up boundary updates. Its historical closure does not waive PR #102's independent acceptance gates.
+Issues [#31](https://github.com/Metallurgy-io/alloy/issues/31) and [#34](https://github.com/Metallurgy-io/alloy/issues/34) closed with merged PR #101. The closed W5 tracking issue [#32](https://github.com/Metallurgy-io/alloy/issues/32) retains the integration evidence and follow-up boundary updates. Its historical closure does not waive PR #102's independent acceptance gates.

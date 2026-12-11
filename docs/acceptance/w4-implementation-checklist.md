@@ -1,6 +1,6 @@
 # Phase 2 W4 — builtin tools and cancellation
 
-Issue: [#31](https://github.com/LayerDynamics/alloy/issues/31)
+Issue: [#31](https://github.com/Metallurgy-io/alloy/issues/31)
 Dependencies: W1, W3
 Status: in progress
 

@@ -3,7 +3,7 @@ name = "inkling"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/LayerDynamics/alloy"
+repository = "https://github.com/Metallurgy-io/alloy"
 
 [dependencies]
 mlx-ffi = { path = "../../mlx-ffi" }

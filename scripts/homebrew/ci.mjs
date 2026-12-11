@@ -253,7 +253,7 @@ export function ciFormula(commit, name, sourceUrl) {
     assert.equal(url.protocol, "file:", "CI source must be its owned local Git snapshot");
     assert.equal(url.hostname, "");
     assert(!/["\r\n\\]/.test(sourceUrl), "unsafe CI source URL");
-    formula = formula.replace('  url "https://github.com/LayerDynamics/alloy.git",', `  url "${sourceUrl}", using: :git,`);
+    formula = formula.replace('  url "https://github.com/Metallurgy-io/alloy.git",', `  url "${sourceUrl}", using: :git,`);
   }
   return formula;
 }

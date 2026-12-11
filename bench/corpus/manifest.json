@@ -36,7 +36,7 @@
     "scenarios": {
         "code_qa": {
             "file": "scenarios/code-qa.json",
-            "sha256": "093eee083578b067a01da47e09f34fa67865ed34cf187208f27098bea6f89dc8",
+            "sha256": "27c16e72fa72a8384180c85906508efbb0391bfcefa8988054086f7895bd91ee",
             "count": 50
         },
         "agentic_loops": {
@@ -60,7 +60,7 @@
     },
     "fixtures": {
         "repository": {
-            "url": "https://github.com/LayerDynamics/alloy",
+            "url": "https://github.com/Metallurgy-io/alloy",
             "commit": "290d95d8b602106b635eb464eaa45f87f285d7ae",
             "git_tree": "55a1276b32ab8f21f3220c8c2716da12f2bbfb7a",
             "license": "Apache-2.0",

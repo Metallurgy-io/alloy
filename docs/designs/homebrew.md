@@ -6,7 +6,7 @@ The [Homebrew tap](https://github.com/LayerDynamics/homebrew-alloy/blob/main/all
 packages the CLI, daemon and unprivileged monitor together from a pinned source
 commit. It is a source-built development preview using version `0.1.0`. The tap's
 revision can differ from this repository's current source. Check the
-[releases page](https://github.com/LayerDynamics/alloy/releases) for tagged
+[releases page](https://github.com/Metallurgy-io/alloy/releases) for tagged
 release availability.
 
 Installation does not publish npm or Cargo packages, create a daemon service

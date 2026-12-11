@@ -113,7 +113,7 @@ def parse_attempt(value):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default="LayerDynamics/alloy")
+    parser.add_argument("--repo", default="Metallurgy-io/alloy")
     parser.add_argument("--pr", type=int, required=True)
     parser.add_argument("--run", type=int, action="append", required=True,
                         help="workflow run ID; repeat for every required workflow")

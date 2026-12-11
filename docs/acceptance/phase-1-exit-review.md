@@ -1,6 +1,6 @@
 # Phase 1 exit review
 
-**Decision: accepted 2026-11-06 for merged main `a4a17df5fb0c4d1ac734a98980139a5bc046352d`.** The final resource-error candidate passed fresh native, CLI and real-model acceptance. The merged Git tree exactly matches both tested candidates. [Issue #9](https://github.com/LayerDynamics/alloy/issues/9) records the final review; it and epic [#1](https://github.com/LayerDynamics/alloy/issues/1) are closed as completed. This document reconciles the earlier pending narrative with that decision and retains the failed-run history.
+**Decision: accepted 2026-11-06 for merged main `a4a17df5fb0c4d1ac734a98980139a5bc046352d`.** The final resource-error candidate passed fresh native, CLI and real-model acceptance. The merged Git tree exactly matches both tested candidates. [Issue #9](https://github.com/Metallurgy-io/alloy/issues/9) records the final review; it and epic [#1](https://github.com/Metallurgy-io/alloy/issues/1) are closed as completed. This document reconciles the earlier pending narrative with that decision and retains the failed-run history.
 
 This review implements the exit mapping in the [Phase 1 execution plan](../specs/PHASE-1-EXECUTION-PLAN.md) and [SPEC-1 Phase 1](../specs/SPEC-1-mlx-agent-harness.md.md#phase-1-vertical-slice-mlx-c-ffi--first-family--harness-skeleton). The memory-parity pull-forward is governed by the [oMLX memory design](../designs/omlx-memory-method-parity.md). The next-phase draft is the [Phase 2 execution plan](../specs/PHASE-2-EXECUTION-PLAN.md).
 
@@ -10,19 +10,19 @@ This review implements the exit mapping in the [Phase 1 execution plan](../specs
 | --- | --- |
 | Candidate branch | `feat/phase1-memory-closeout` |
 | First tested implementation | `14b471598ad60b6906e24169113c27da0033c83f`; failed M9 preflight and subsequent repairs are recorded below. |
-| Pull request | [#25 — native tensor ops, tiered KV storage, and Phase 1 acceptance](https://github.com/LayerDynamics/alloy/pull/25). |
-| First candidate CI run | [42289710014](https://github.com/LayerDynamics/alloy/actions/runs/42289710014): Linux and CLI passed; Mac failed only the M9 large-model preflight. |
-| First Mac acceptance artifact | [phase-1-acceptance-42289710014-1](https://github.com/LayerDynamics/alloy/actions/runs/42289710014/artifacts/13539817427); ZIP SHA-256 `77ec8a31bb30289fcfa7466038ec007f43fe11e5f8c9ef4a7c097bb7684a5bd8`. |
-| First Linux native/infrastructure job | [128139616905](https://github.com/LayerDynamics/alloy/actions/runs/42289710014/job/128139616905), passed. |
-| First CLI job | [128139617362](https://github.com/LayerDynamics/alloy/actions/runs/42289710014/job/128139617362), passed, including all 20 acceptance-helper tests. |
-| Earlier accepted repair candidate | `75a960cad88062bb3b5eae6484ef706dfc9a61c5`; [push run 42299723238](https://github.com/LayerDynamics/alloy/actions/runs/42299723238) and [PR run 42299729975](https://github.com/LayerDynamics/alloy/actions/runs/42299729975), all jobs completed successfully. |
-| Earlier repair Mac artifact | [phase-1-acceptance-42299723238-1](https://github.com/LayerDynamics/alloy/actions/runs/42299723238/artifacts/13543413413); downloaded and verified ZIP SHA-256 `8f26857e14512b6346d79e5ca921d80f9ee85743a6a3fcc14e6222a50c3d30ee`. |
-| Final tested source head | `bf95b93fe92f6ce0cdfc21ac8fecc0982ecc1b43`; [push run 42305914377](https://github.com/LayerDynamics/alloy/actions/runs/42305914377), all three jobs successful. |
-| Final tested PR merge candidate | `0d005c9e712074ccaf279d67bc330d6a49cd3a7f`; [PR run 42305920807](https://github.com/LayerDynamics/alloy/actions/runs/42305920807), all three jobs successful. |
+| Pull request | [#25 — native tensor ops, tiered KV storage, and Phase 1 acceptance](https://github.com/Metallurgy-io/alloy/pull/25). |
+| First candidate CI run | [42289710014](https://github.com/Metallurgy-io/alloy/actions/runs/42289710014): Linux and CLI passed; Mac failed only the M9 large-model preflight. |
+| First Mac acceptance artifact | [phase-1-acceptance-42289710014-1](https://github.com/Metallurgy-io/alloy/actions/runs/42289710014/artifacts/13539817427); ZIP SHA-256 `77ec8a31bb30289fcfa7466038ec007f43fe11e5f8c9ef4a7c097bb7684a5bd8`. |
+| First Linux native/infrastructure job | [128139616905](https://github.com/Metallurgy-io/alloy/actions/runs/42289710014/job/128139616905), passed. |
+| First CLI job | [128139617362](https://github.com/Metallurgy-io/alloy/actions/runs/42289710014/job/128139617362), passed, including all 20 acceptance-helper tests. |
+| Earlier accepted repair candidate | `75a960cad88062bb3b5eae6484ef706dfc9a61c5`; [push run 42299723238](https://github.com/Metallurgy-io/alloy/actions/runs/42299723238) and [PR run 42299729975](https://github.com/Metallurgy-io/alloy/actions/runs/42299729975), all jobs completed successfully. |
+| Earlier repair Mac artifact | [phase-1-acceptance-42299723238-1](https://github.com/Metallurgy-io/alloy/actions/runs/42299723238/artifacts/13543413413); downloaded and verified ZIP SHA-256 `8f26857e14512b6346d79e5ca921d80f9ee85743a6a3fcc14e6222a50c3d30ee`. |
+| Final tested source head | `bf95b93fe92f6ce0cdfc21ac8fecc0982ecc1b43`; [push run 42305914377](https://github.com/Metallurgy-io/alloy/actions/runs/42305914377), all three jobs successful. |
+| Final tested PR merge candidate | `0d005c9e712074ccaf279d67bc330d6a49cd3a7f`; [PR run 42305920807](https://github.com/Metallurgy-io/alloy/actions/runs/42305920807), all three jobs successful. |
 | Merged main and source equality | `a4a17df5fb0c4d1ac734a98980139a5bc046352d`; its Git tree `bca536fa8199d717d495d304c5840d5c13bc7d41` equals both final tested trees. |
-| Final inspected Mac artifact | [phase-1-acceptance-42305914377-1](https://github.com/LayerDynamics/alloy/actions/runs/42305914377/artifacts/13546233143); ZIP SHA-256 `57f1431a5cdeaaf0641341692fbf751a06f397ac4ca73e67a71904e33cda8e2a`. |
-| Two post-freeze reproducible native builds | **Passed:** [run 42276463422](https://github.com/LayerDynamics/alloy/actions/runs/42276463422/job/128093939290) at `5b3b08dd219763e14c2c097c227ed71857903c54`, and [run 42279057333](https://github.com/LayerDynamics/alloy/actions/runs/42279057333/job/128102908050) at `a76d97bd2d91ffb75074fea9641d9b38992b5da8`. Logs inspected 2026-11-06. |
-| Reviewer and date | ChatGPT, 2026-11-06: final implementation, requirements, source-tree and retained-artifact review; approved in [issue #9](https://github.com/LayerDynamics/alloy/issues/9). |
+| Final inspected Mac artifact | [phase-1-acceptance-42305914377-1](https://github.com/Metallurgy-io/alloy/actions/runs/42305914377/artifacts/13546233143); ZIP SHA-256 `57f1431a5cdeaaf0641341692fbf751a06f397ac4ca73e67a71904e33cda8e2a`. |
+| Two post-freeze reproducible native builds | **Passed:** [run 42276463422](https://github.com/Metallurgy-io/alloy/actions/runs/42276463422/job/128093939290) at `5b3b08dd219763e14c2c097c227ed71857903c54`, and [run 42279057333](https://github.com/Metallurgy-io/alloy/actions/runs/42279057333/job/128102908050) at `a76d97bd2d91ffb75074fea9641d9b38992b5da8`. Logs inspected 2026-11-06. |
+| Reviewer and date | ChatGPT, 2026-11-06: final implementation, requirements, source-tree and retained-artifact review; approved in [issue #9](https://github.com/Metallurgy-io/alloy/issues/9). |
 
 A prior branch's binary, fixture-only success, skipped model test, or an artifact from unrelated source cannot satisfy a real-model row. The final push and PR runs completed before approval; source-tree equality explicitly binds them to the merge. The separate post-merge main run was still in progress at review time and is not claimed as passing evidence here. Failed artifacts remain linked separately.
 
@@ -43,7 +43,7 @@ A prior branch's binary, fixture-only success, skipped model test, or an artifac
 
 ## First candidate results and required repairs
 
-The [Mac job](https://github.com/LayerDynamics/alloy/actions/runs/42289710014/job/128139617418) ran on an **Apple M4 Max, Mac16,6, 36 GiB unified RAM**, macOS 26.4/build 25E246. Its source and build provenance both identify `14b471598ad60b6906e24169113c27da0033c83f`; the real daemon binary SHA-256 is `1d313831ab12521feb148b9f772c2570d11dd005b75d03e23c7006eb1df90e24`.
+The [Mac job](https://github.com/Metallurgy-io/alloy/actions/runs/42289710014/job/128139617418) ran on an **Apple M4 Max, Mac16,6, 36 GiB unified RAM**, macOS 26.4/build 25E246. Its source and build provenance both identify `14b471598ad60b6906e24169113c27da0033c83f`; the real daemon binary SHA-256 is `1d313831ab12521feb148b9f772c2570d11dd005b75d03e23c7006eb1df90e24`.
 
 | Observed gate | Recorded result at the first candidate |
 | --- | --- |
@@ -64,7 +64,7 @@ The Phase 2 plan was reviewed against SPEC-1 Phase 2, FR-20/21/24, the builtin p
 
 ## Loader repair and protected-pin acceptance correction
 
-The [repair run at `d09fdd1ff0900633eb800b50d97bab1484eae3cf`](https://github.com/LayerDynamics/alloy/actions/runs/42296372344) passed Linux, CLI, all Mac native/engine/harness/daemon suites, real streaming, and real daemon history/SSD-KV restart. Linux logs record 575 passing top-level Rust tests and two pre-existing process-global FFI tests ignored. The [Mac artifact](https://github.com/LayerDynamics/alloy/actions/runs/42296372344/artifacts/13542229011) has ZIP SHA-256 `9f8566005cab53d6454913a123076177b874595ee66e3216191e9732f557708b`.
+The [repair run at `d09fdd1ff0900633eb800b50d97bab1484eae3cf`](https://github.com/Metallurgy-io/alloy/actions/runs/42296372344) passed Linux, CLI, all Mac native/engine/harness/daemon suites, real streaming, and real daemon history/SSD-KV restart. Linux logs record 575 passing top-level Rust tests and two pre-existing process-global FFI tests ignored. The [Mac artifact](https://github.com/Metallurgy-io/alloy/actions/runs/42296372344/artifacts/13542229011) has ZIP SHA-256 `9f8566005cab53d6454913a123076177b874595ee66e3216191e9732f557708b`.
 
 The repaired 14B startup plan is **14,104,910,369 bytes**, below the freshly measured **15,682,454,248-byte** balanced ceiling. Real 4B Metal generation completed with 28 input and 8 output tokens. Its retained weight reservation was 2,660,373,249 bytes. M9 then stopped at an acceptance-driver classification mismatch, before 14B loading: the configured startup pressure policy correctly returned `Busy` with `ProtectedResources` and no active request, while the driver incorrectly required `MemoryLimitExceeded` for that pinned-owner case. Artifact sequence 62 records the exact cause; A remained pinned and charged, the guard reported acceptable pressure/open admission, and B's loader was never entered.
 
@@ -74,7 +74,7 @@ The independent full-budget regression exposed a production observation bug: an 
 
 ## Completed hardware acceptance at `75a960c`
 
-The [Mac job](https://github.com/LayerDynamics/alloy/actions/runs/42299723238/job/128174049467) and its downloaded artifact identify the exact clean checkout and compiled commit `75a960cad88062bb3b5eae6484ef706dfc9a61c5`. The machine remains the Apple M4 Max, Mac16,6, with 36 GiB unified RAM. All native CPU/Metal/shared-memory, engine, harness, and daemon suites passed. The real daemon binary SHA-256 was `a9a0cfb98d60c8b2b4532684ad823220fb51824dfeb5e2a0af68b39f0ad3cc18`.
+The [Mac job](https://github.com/Metallurgy-io/alloy/actions/runs/42299723238/job/128174049467) and its downloaded artifact identify the exact clean checkout and compiled commit `75a960cad88062bb3b5eae6484ef706dfc9a61c5`. The machine remains the Apple M4 Max, Mac16,6, with 36 GiB unified RAM. All native CPU/Metal/shared-memory, engine, harness, and daemon suites passed. The real daemon binary SHA-256 was `a9a0cfb98d60c8b2b4532684ad823220fb51824dfeb5e2a0af68b39f0ad3cc18`.
 
 | Observed gate | Recorded result at `75a960c` |
 | --- | --- |
@@ -98,7 +98,7 @@ The M9 preflight emits an actual `HostPreflight` engine cause with the planned s
 
 ## Final acceptance at `bf95b93`, merged as `a4a17df`
 
-The final [Mac job](https://github.com/LayerDynamics/alloy/actions/runs/42305914377/job/128195038977), [Linux job](https://github.com/LayerDynamics/alloy/actions/runs/42305914377/job/128195039176), and [CLI job](https://github.com/LayerDynamics/alloy/actions/runs/42305914377/job/128195039159) all completed successfully. The independent [PR run](https://github.com/LayerDynamics/alloy/actions/runs/42305920807) passed on an equal source tree. The inspected push artifact is identified in the evidence index; the values below come from that artifact, not from the earlier `75a960c` run.
+The final [Mac job](https://github.com/Metallurgy-io/alloy/actions/runs/42305914377/job/128195038977), [Linux job](https://github.com/Metallurgy-io/alloy/actions/runs/42305914377/job/128195039176), and [CLI job](https://github.com/Metallurgy-io/alloy/actions/runs/42305914377/job/128195039159) all completed successfully. The independent [PR run](https://github.com/Metallurgy-io/alloy/actions/runs/42305920807) passed on an equal source tree. The inspected push artifact is identified in the evidence index; the values below come from that artifact, not from the earlier `75a960c` run.
 
 | Final observation | Recorded result |
 | --- | --- |
@@ -200,4 +200,4 @@ ALLOY_M9_OUTPUT=/absolute/path/to/phase-1-evidence/m9-acceptance.jsonl \
 1. **Observed results:** All required gates passed for `bf95b93` and the equivalent PR merge tree. The final acceptance section records actual streaming, process/history, restored KV, protected ownership, memory and shutdown observations; the evidence index identifies the downloaded artifact and successful jobs.
 2. **Failures and repairs:** The `14b4715` preflight failure, `d09fdd1` driver classification failure, loader repair, typed resource-error follow-up and successful reruns remain recorded above. No failed run is relabeled as passing.
 3. **Outstanding Phase 1 requirements:** None identified in the final review. Homebrew distribution, a published telemetry privacy policy, an operational collection endpoint and Phase 2 implementation retain their separate scope; this approval is not a public-release claim.
-4. **Decision:** Approved 2026-11-06 for merged main `a4a17df` after source-tree equality and all required evidence were verified. [Issue #9](https://github.com/LayerDynamics/alloy/issues/9) and [epic #1](https://github.com/LayerDynamics/alloy/issues/1) are closed as completed. The Phase 2 plan's entry gate is satisfied.
+4. **Decision:** Approved 2026-11-06 for merged main `a4a17df` after source-tree equality and all required evidence were verified. [Issue #9](https://github.com/Metallurgy-io/alloy/issues/9) and [epic #1](https://github.com/Metallurgy-io/alloy/issues/1) are closed as completed. The Phase 2 plan's entry gate is satisfied.
