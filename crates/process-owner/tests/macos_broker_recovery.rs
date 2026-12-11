@@ -25,6 +25,7 @@ unsafe extern "C" {
     fn proc_listchildpids(parent: i32, buffer: *mut i32, size: i32) -> i32;
     fn __error() -> *mut i32;
     fn alloy_test_shell_diagnostic() -> *const std::ffi::c_char;
+    fn alloy_test_wait_diagnostic() -> *const std::ffi::c_char;
     fn alloy_test_identity_unknown(pid: i32);
     fn alloy_test_shell_owner_pause(target: i32, paused: i32) -> i32;
     fn alloy_test_shell_cancellation_pending(target: i32) -> i32;
@@ -79,7 +80,14 @@ fn gone(pid: u32) {
 fn stop(mut child: Child) {
     let pid = child.id();
     child.kill().unwrap();
-    child.wait().unwrap();
+    child.wait().unwrap_or_else(|error| {
+        // SAFETY: this test-only diagnostic is a live thread-local C string.
+        let diagnostic = unsafe { std::ffi::CStr::from_ptr(alloy_test_wait_diagnostic()) };
+        panic!(
+            "owned child {pid} wait failed: {error}; {}",
+            diagnostic.to_string_lossy()
+        );
+    });
     drop(child);
     gone(pid);
 }

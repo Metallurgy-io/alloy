@@ -20,6 +20,9 @@ typedef struct {
     _Atomic int test_submit_pause, test_submit_paused, test_setup_pause, test_setup_paused;
     _Atomic int test_recovery_fail;
     _Atomic int test_cleaner_signal_fail;
+    _Atomic int test_wait_diagnostic;
+    _Atomic int test_sweep_stage, test_sweep_pid, test_sweep_result, test_sweep_errno, test_sweep_alive;
+    _Atomic uint64_t test_sweep_before, test_sweep_after;
 } launch_state;
 
 typedef struct {
