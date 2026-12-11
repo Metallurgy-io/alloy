@@ -51,9 +51,32 @@ function within(root, candidate) {
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
+// The machine model comes from the OS, never an environment opt-out.
+export function assertMonitorContract(monitor, machine, qualification) {
+  assert(["package", "physical"].includes(qualification));
+  assert.equal(monitor.schema_version, 1);
+  assert.equal(monitor.host?.platform, "darwin");
+  assert.equal(monitor.host?.architecture, "arm64");
+  const virtual = /^VirtualMac[0-9]+,[0-9]+$/.test(machine);
+  if (qualification === "physical") assert(!virtual, "A virtual machine cannot establish physical qualification");
+  const hardware = monitor.host?.accelerators;
+  assert.equal(hardware?.source, "ioreport");
+  if (qualification === "package" && virtual && hardware.status === "unavailable") {
+    assert.equal(hardware.error, "alloy-metrics: No supported IOReport energy or performance-state channels were found.");
+    for (const key of ["sampled_at_unix_ms", "age_ms", "sample_duration_ms", "cpu_power_mw", "gpu_power_mw", "ane_power_mw"]) assert.equal(hardware[key], null, `Unsupported sampler fabricated ${key}`);
+    assert.deepEqual(hardware.cpu_clusters, []);
+    return { ...hardware, physical_qualification: "unavailable", machine };
+  }
+  assert.equal(hardware.status, "ready", `Installed native sampler failed: ${hardware.error}`);
+  assert.equal(hardware.effective_uid, process.geteuid(), "Native sampler ran with a different effective user");
+  assert(Number.isFinite(hardware.sample_duration_ms) && hardware.sample_duration_ms > 0);
+  assert([hardware.cpu_power_mw, hardware.gpu_power_mw, hardware.ane_power_mw].some((value) => typeof value === "number" && Number.isFinite(value) && value >= 0), "Native sampler produced no real power counters");
+  return { ...hardware, physical_qualification: virtual ? "unavailable" : "passed", machine };
+}
+
 export function parseArguments(argv) {
   const options = {};
-  const names = new Map([["--prefix", "prefix"], ["--expected-commit", "expectedCommit"], ["--output", "output"], ["--artifact", "artifact"]]);
+  const names = new Map([["--prefix", "prefix"], ["--expected-commit", "expectedCommit"], ["--output", "output"], ["--artifact", "artifact"], ["--qualification", "qualification"]]);
   for (let i = 0; i < argv.length; i++) {
     const key = names.get(argv[i]);
     assert(key, `Unknown argument: ${argv[i]}`);
@@ -65,6 +88,7 @@ export function parseArguments(argv) {
   for (const name of ["prefix", "output"]) assert(options[name] && path.isAbsolute(options[name]), `--${name} must be an absolute path`);
   assert.match(options.expectedCommit ?? "", /^[0-9a-f]{40}$/, "--expected-commit must be a full lowercase commit SHA");
   if (options.artifact !== undefined) assert(path.isAbsolute(options.artifact), "--artifact must be an absolute local model path");
+  assert(options.qualification === undefined || ["package", "physical"].includes(options.qualification), "Unknown qualification contract");
   options.prefix = path.resolve(options.prefix);
   options.output = path.resolve(options.output);
   assert(!within(options.prefix, options.output), "--output must be outside the installed prefix");
@@ -487,18 +511,8 @@ export async function runSmoke(options) {
     assertNativeCheck(result.native, manifest.version);
     const monitor = JSON.parse((await command(cli, ["monitor", "--once", "--json"], "monitor")).stdout);
     jsonFile(path.join(options.output, "monitor.json"), monitor);
-    assert.equal(monitor.schema_version, 1);
-    assert.equal(monitor.host?.platform, "darwin");
-    assert.equal(monitor.host?.architecture, "arm64");
-    const hardware = monitor.host?.accelerators;
-    assert.equal(hardware?.status, "ready", `Installed native sampler failed: ${hardware?.error}`);
-    assert.equal(hardware.source, "ioreport");
-    assert.equal(hardware.effective_uid, process.geteuid(), "Native sampler ran with a different effective user");
-    assert(Number.isFinite(hardware.sample_duration_ms) && hardware.sample_duration_ms > 0);
-    assert([hardware.cpu_power_mw, hardware.gpu_power_mw, hardware.ane_power_mw].some((value) => typeof value === "number" && Number.isFinite(value) && value >= 0), "Native sampler produced no real power counters");
-    result.monitor = { source: hardware.source, status: hardware.status, effective_uid: hardware.effective_uid,
-      sample_duration_ms: hardware.sample_duration_ms, cpu_power_mw: hardware.cpu_power_mw,
-      gpu_power_mw: hardware.gpu_power_mw, ane_power_mw: hardware.ane_power_mw, warnings: hardware.warnings };
+    const { stdout: machine } = await execute("/usr/sbin/sysctl", ["-n", "hw.model"], { encoding: "utf8", timeout: 5000 });
+    result.monitor = assertMonitorContract(monitor, machine.trim(), options.qualification ?? "physical");
     if (options.artifact !== undefined) {
       const pins = JSON.parse(fs.readFileSync(path.join(options.prefix, "libexec/cli/models/starter-model.json"), "utf8"));
       const model = pins.profiles?.find((entry) => entry.id === PROFILE)?.artifact;

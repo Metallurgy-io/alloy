@@ -63,12 +63,32 @@ void alloy_test_identity_unknown(int pid) {atomic_store(&test_unknown_identity_p
 void alloy_test_wait_owner_exit(void) {atomic_store(&test_wait_for_owner_exit,1);}
 static _Thread_local const char *test_shell_stage="before native shell spawn";
 static _Thread_local char test_shell_diagnostic[256];
+static _Thread_local char test_wait_diagnostic[512];
+const char *alloy_test_wait_diagnostic(void) { return test_wait_diagnostic; }
+static int wait_result(owned_control *control, int code, const char *stage) {
+    if (code && code != EAGAIN) {
+        launch_state *s = control->state;
+        snprintf(test_wait_diagnostic, sizeof(test_wait_diagnostic),
+            "%s: errno=%d phase=%u owner=%d target=%d status=%d error=%d containment=%d recovery_started=%d recovery_requested=%d recovery_done=%d recovery_error=%d sweep=%d sweep_pid=%d raw=%d os_errno=%d before=%llu after=%llu alive=%d",
+            stage, code, atomic_load(&s->state), control->owner_pid, atomic_load(&s->target_pid),
+            atomic_load(&s->status), atomic_load(&s->error), atomic_load(&s->test_wait_diagnostic),
+            atomic_load(&s->recovery_started), atomic_load(&s->recovery_requested),
+            atomic_load(&s->recovery_done), atomic_load(&s->recovery_error),
+            atomic_load(&s->test_sweep_stage), atomic_load(&s->test_sweep_pid),
+            atomic_load(&s->test_sweep_result), atomic_load(&s->test_sweep_errno),
+            (unsigned long long)atomic_load(&s->test_sweep_before),
+            (unsigned long long)atomic_load(&s->test_sweep_after), atomic_load(&s->test_sweep_alive));
+    }
+    return code;
+}
+#define WAIT_RESULT(code, stage) wait_result(control, (code), (stage))
 const char *alloy_test_shell_diagnostic(void) {
     return test_shell_diagnostic[0]?test_shell_diagnostic:test_shell_stage;
 }
 #define SHELL_STAGE(text) (test_shell_stage=(text))
 #else
 #define SHELL_STAGE(text) ((void)0)
+#define WAIT_RESULT(code, stage) (code)
 #endif
 static int identity_info(int pid, struct alloy_unique_info *info) {
     errno = 0;
@@ -405,7 +425,7 @@ int alloy_owned_wait(void *opaque, int *status, int nohang) {
     for (;;) {
         if (atomic_load_explicit(&control->state->state, memory_order_acquire) == DONE) {
             *status = control->state->status;
-            return control->state->error;
+            return WAIT_RESULT(control->state->error, "published completion");
         }
 #ifdef ALLOY_OWNED_PROCESS_TEST
         if(atomic_exchange(&test_wait_for_owner_exit,0)) {
@@ -417,13 +437,13 @@ int alloy_owned_wait(void *opaque, int *status, int nohang) {
             /* DONE may have been published after the first state read but
              * before the exclusive supervisor exited. Preserve its real status. */
             if(atomic_load_explicit(&control->state->state,memory_order_acquire)==DONE) {
-                *status=control->state->status;return control->state->error;
+                *status=control->state->status;return WAIT_RESULT(control->state->error, "completion after owner exit");
             }
             if (control->state->cohort_identity) {
                 int error=start_cohort_recovery(control->state);
-                if(error)return error;
+                if(error)return WAIT_RESULT(error, "start recovery");
                 if(atomic_load_explicit(&control->state->recovery_done,memory_order_acquire))
-                    return control->state->recovery_error?control->state->recovery_error:EIO;
+                    return WAIT_RESULT(control->state->recovery_error?control->state->recovery_error:EIO, "recovered owner loss");
                 if(nohang)return EAGAIN;
                 if(milliseconds()>=until)return ETIMEDOUT;
                 pause_briefly();continue;
@@ -431,7 +451,7 @@ int alloy_owned_wait(void *opaque, int *status, int nohang) {
             /* Supervisor death cannot authorize a raw PID/group kill. */
             if (control->state->target_identity)
                 (void)alloy_owned_signal(control->state->target_pid, control->state->target_identity);
-            return EIO;
+            return WAIT_RESULT(EIO, "owner lost without cohort");
         }
         if (nohang) return EAGAIN;
         if (milliseconds() >= until) return ETIMEDOUT;

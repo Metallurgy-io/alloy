@@ -50,11 +50,30 @@ static void erase(void *p, size_t size) {
     volatile unsigned char *bytes = p;
     while (size--) *bytes++ = 0;
 }
+#ifdef ALLOY_OWNED_PROCESS_TEST
+static _Thread_local struct {
+    int stage, pid, result, os_error, alive;
+    uint64_t before, after;
+} sweep_diagnostic;
+static void publish_sweep_diagnostic(launch_state *state) {
+    atomic_store(&state->test_sweep_stage, sweep_diagnostic.stage);
+    atomic_store(&state->test_sweep_pid, sweep_diagnostic.pid);
+    atomic_store(&state->test_sweep_result, sweep_diagnostic.result);
+    atomic_store(&state->test_sweep_errno, sweep_diagnostic.os_error);
+    atomic_store(&state->test_sweep_before, sweep_diagnostic.before);
+    atomic_store(&state->test_sweep_after, sweep_diagnostic.after);
+    atomic_store(&state->test_sweep_alive, sweep_diagnostic.alive);
+}
+#endif
 static int coalition(pid_t pid, uint64_t *id) {
     uint64_t info[5] = {0};
     errno = 0;
-    if (proc_pidinfo(pid, 20 /* PROC_PIDCOALITIONINFO */, 0, info, sizeof(info)) != sizeof(info))
-        return errno ? errno : EIO;
+    int result = proc_pidinfo(pid, 20 /* PROC_PIDCOALITIONINFO */, 0, info, sizeof(info));
+    int os_error = errno;
+#ifdef ALLOY_OWNED_PROCESS_TEST
+    sweep_diagnostic.result = result; sweep_diagnostic.os_error = os_error;
+#endif
+    if (result != sizeof(info)) return os_error ? os_error : EIO;
     if (!info[0]) return EIO;
     *id = info[0];
     return 0;
@@ -206,11 +225,19 @@ static void run_gate(cohort_state *shared, launch_state *outer, alloy_cohort_rec
     _exit(0);
 }
 static int sweep(uint64_t id, pid_t gate, pid_t revoker) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+    memset(&sweep_diagnostic, 0, sizeof(sweep_diagnostic));
+#endif
     /* libproc returns a PID count here, unlike proc_pidinfo's byte count. */
     pid_t members[16384];
     errno = 0;
     int count = proc_listallpids(members, sizeof(members));
-    if (count <= 0) return errno ? errno : EIO;
+    if (count <= 0) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+        sweep_diagnostic.stage = 1; sweep_diagnostic.result = count; sweep_diagnostic.os_error = errno;
+#endif
+        return errno ? errno : EIO;
+    }
     if (count >= (int)(sizeof(members) / sizeof(members[0]))) return E2BIG;
     for (int i = 0; i < count; ++i) {
         pid_t pid = members[i];
@@ -219,10 +246,22 @@ static int sweep(uint64_t id, pid_t gate, pid_t revoker) {
         if (!identity) continue;
         int error = coalition(pid, &member);
         if (error == ESRCH) continue;
-        if (error) return error;
+        if (error) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            sweep_diagnostic.stage = 2; sweep_diagnostic.pid = pid; sweep_diagnostic.before = identity;
+            sweep_diagnostic.after = alloy_process_identity(pid);
+            sweep_diagnostic.alive = alloy_owned_alive(pid, identity);
+#endif
+            return error;
+        }
         if (member != id || identity != alloy_process_identity(pid)) continue;
         error = alloy_owned_signal(pid, identity);
-        if (error && error != ESRCH) return error;
+        if (error && error != ESRCH) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            sweep_diagnostic.stage = 3; sweep_diagnostic.pid = pid; sweep_diagnostic.os_error = error;
+#endif
+            return error;
+        }
     }
     return 0;
 }
@@ -284,8 +323,19 @@ int alloy_containment_run(launch_state *state, int argc, char **arguments, const
             expected = TARGET_READY;
             atomic_compare_exchange_strong(&shared->owner.state, &expected, RUN);
         }
-        if (inner == DONE) { error = shared->owner.error; break; }
-        if (!gate_identity || alloy_owned_alive(gate, gate_identity) == 0) { error = EIO; break; }
+        if (inner == DONE) {
+            error = shared->owner.error;
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            if (error) atomic_store(&state->test_wait_diagnostic, 107);
+#endif
+            break;
+        }
+        if (!gate_identity || alloy_owned_alive(gate, gate_identity) == 0) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            atomic_store(&state->test_wait_diagnostic, 101);
+#endif
+            error = EIO; break;
+        }
         if (phase < RUN && now_ms() >= until) { error = ETIMEDOUT; break; }
         pause_ms();
     }
@@ -308,17 +358,41 @@ int alloy_containment_run(launch_state *state, int argc, char **arguments, const
     }
 #endif
     request_stop(&shared->owner);
-    if (revoked < 0 && !error) error = -revoked;
+    if (revoked < 0 && !error) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+        atomic_store(&state->test_wait_diagnostic, 102);
+#endif
+        error = -revoked;
+    }
     int cleanup_error = revoked == 1 ? 0 : EIO;
+#ifdef ALLOY_OWNED_PROCESS_TEST
+    if (cleanup_error) atomic_store(&state->test_wait_diagnostic, 103);
+#endif
     if (!cleanup_error) for (;;) {
         int live_gate = alloy_owned_alive(gate, gate_identity);
         int live_revoker = shared->revoker_identity ?
             alloy_owned_alive(shared->revoker, shared->revoker_identity) : 0;
-        if (live_gate < 0 || live_revoker < 0) { cleanup_error = EIO; break; }
+        if (live_gate < 0 || live_revoker < 0) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            atomic_store(&state->test_wait_diagnostic, 104);
+#endif
+            cleanup_error = EIO; break;
+        }
         cleanup_error = sweep(id, gate, shared->revoker);
-        if (cleanup_error) break;
+        if (cleanup_error) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            atomic_store(&state->test_wait_diagnostic, 105);
+            publish_sweep_diagnostic(state);
+#endif
+            break;
+        }
         cleanup_error = count_tasks(usage, id, &count);
-        if (cleanup_error) break;
+        if (cleanup_error) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            atomic_store(&state->test_wait_diagnostic, 106);
+#endif
+            break;
+        }
         if (count == (uint64_t)(1 + live_gate + live_revoker)) break;
         if (now_ms() >= until) { cleanup_error = ETIMEDOUT; break; }
         pause_ms();
@@ -337,6 +411,9 @@ int alloy_containment_run(launch_state *state, int argc, char **arguments, const
         until = now_ms() + 2000;
         do {
             cleanup_error = count_tasks(usage, id, &count);
+#ifdef ALLOY_OWNED_PROCESS_TEST
+            if (cleanup_error) atomic_store(&state->test_wait_diagnostic, 108);
+#endif
             if (cleanup_error || count == 1) break;
             pause_ms();
         } while (now_ms() < until);
@@ -391,6 +468,10 @@ int alloy_containment_recover(launch_state *state) {
         if(state->cohort_record_path[0])error=alloy_cohort_record_complete(state->cohort_record_path,id);
     }
     if (!error) {
+#ifdef ALLOY_OWNED_PROCESS_TEST
+        int no_diagnostic = 0;
+        atomic_compare_exchange_strong(&state->test_wait_diagnostic, &no_diagnostic, 201);
+#endif
         state->error = EIO; /* Loss interrupted the command; never invent success. */
         atomic_store_explicit(&state->state, DONE, memory_order_release);
     }
