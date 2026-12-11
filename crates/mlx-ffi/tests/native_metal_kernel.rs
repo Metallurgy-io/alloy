@@ -5,6 +5,62 @@ use mlx_ffi::{
 };
 
 #[test]
+fn threadgroup_product_is_rejected_before_native_launch() {
+    let mut config = MetalKernelConfig::new().unwrap();
+    for dimensions in [
+        (65_536, 65_536, 1),
+        (1, 65_536, 65_536),
+        (i32::MAX as usize, 2, 1),
+    ] {
+        assert!(
+            config
+                .set_thread_group(dimensions.0, dimensions.1, dimensions.2)
+                .is_err(),
+            "threadgroup product must fit the native signed integer"
+        );
+    }
+    config.set_thread_group(4, 1, 1).unwrap();
+}
+
+#[test]
+fn custom_metal_kernel_rejects_missing_launch_geometry() {
+    let gpu = Device::new(DeviceType::Gpu, 0).unwrap();
+    if !gpu.is_available().unwrap() {
+        return;
+    }
+    let stream = Stream::new(&gpu).unwrap();
+    let kernel = MetalKernel::new(
+        "alloy_geometry_validation",
+        &["a"],
+        &["out"],
+        "out[0] = a[0];",
+        MetalKernelOptions::default(),
+    )
+    .unwrap();
+    let a = Array::from_f32_slice(&[3.0], &[1]).unwrap();
+    let mut config = MetalKernelConfig::new().unwrap();
+    config.add_output_arg(&[1], DType::Float32).unwrap();
+    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    config.set_grid(1, 1, 1).unwrap();
+    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    config.set_thread_group(1, 1, 1).unwrap();
+    let outputs = kernel.apply(&[&a], &config, &stream).unwrap();
+    outputs[0].eval().unwrap();
+    assert_eq!(outputs[0].data_f32().unwrap(), &[3.0]);
+
+    let mut config = MetalKernelConfig::new().unwrap();
+    config.add_output_arg(&[1], DType::Float32).unwrap();
+    config.set_thread_group(1, 1, 1).unwrap();
+    assert!(kernel.apply(&[&a], &config, &stream).is_err());
+    config.set_grid(1, 1, 1).unwrap();
+    // Invalid updates must not replace an already valid launch configuration.
+    assert!(config.set_thread_group(65_536, 65_536, 1).is_err());
+    let outputs = kernel.apply(&[&a], &config, &stream).unwrap();
+    outputs[0].eval().unwrap();
+    assert_eq!(outputs[0].data_f32().unwrap(), &[3.0]);
+}
+
+#[test]
 fn custom_metal_kernel_executes_and_validates_inputs() {
     let gpu = Device::new(DeviceType::Gpu, 0).expect("GPU device handle");
     if !gpu.is_available().expect("query GPU availability") {

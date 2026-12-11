@@ -5941,7 +5941,7 @@
         }
       ],
       "semantics": {
-        "shape": "Caller declares explicit output shapes and 3D grid/threadgroup dimensions; non-positive or overflowing dimensions are rejected before native calls.",
+        "shape": "Caller declares output shapes and explicitly sets positive 3D grid/threadgroup dimensions. Rust rejects unset geometry, coordinates outside signed-int range, and signed-int threadgroup-product overflow before native apply; native device-specific thread limits remain enforced.",
         "dtype": "Caller declares explicit output DType and optional template DType arguments without implicit Rust casts.",
         "promotion": "No implicit Rust promotion; Metal kernel source operates on the explicit input and output dtypes.",
         "broadcasting": "No implicit broadcasting; grid and indexing are explicit in the Metal kernel source.",
@@ -5951,7 +5951,9 @@
         "backends": "Metal GPU exercised on local test host; CPU/unavailable backends return native status errors."
       },
       "conformance_tests": [
-        "crates/mlx-ffi/tests/native_metal_kernel.rs::custom_metal_kernel_executes_and_validates_inputs"
+      "crates/mlx-ffi/tests/native_metal_kernel.rs::custom_metal_kernel_executes_and_validates_inputs",
+      "crates/mlx-ffi/tests/native_metal_kernel.rs::custom_metal_kernel_rejects_missing_launch_geometry",
+      "crates/mlx-ffi/tests/native_metal_kernel.rs::threadgroup_product_is_rejected_before_native_launch"
       ],
       "coverage_status": "implemented_subset",
       "remaining": [
@@ -5981,7 +5983,7 @@
         "execution_context": "Delegates to MLX process-global Metal frame capture; requires non-empty UTF-8 path without NUL bytes.",
         "ownership": "No array ownership; path is borrowed as CString for the native call.",
         "transformations": "Not transformable.",
-        "backends": "Metal-only; returns MemoryError::Native when MTL_CAPTURE_ENABLED is unset or capture is unsupported."
+        "backends": "On Metal, propagates native capture errors, including disabled capture. Pinned no-Metal backends implement capture start as a successful no-op."
       },
       "conformance_tests": [
         "crates/mlx-ffi/tests/native_metal_kernel.rs::metal_capture_validates_paths_and_reports_native_status"
@@ -6014,7 +6016,7 @@
         "execution_context": "Delegates to MLX process-global Metal frame capture stop.",
         "ownership": "No array ownership.",
         "transformations": "Not transformable.",
-        "backends": "Metal-only; returns MemoryError::Native if no capture is active or unsupported."
+        "backends": "On Metal, delegates to the platform capture manager and propagates reported native errors; no error is promised solely because capture is inactive. Pinned no-Metal backends implement capture stop as a successful no-op."
       },
       "conformance_tests": [
         "crates/mlx-ffi/tests/native_metal_kernel.rs::metal_capture_validates_paths_and_reports_native_status"

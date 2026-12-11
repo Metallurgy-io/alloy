@@ -135,8 +135,8 @@ pub struct WorkspacePayloadPlan {
     pub total_bytes: u64,
 }
 
-/// Conservative sequence-graph logical payloads before the chunk boundary.
-/// All application intermediates are charged until a shorter lifetime is proven.
+/// Logical sequence workspace for the active application and retained block state.
+/// Relies on MLX releasing dead intermediates as it evaluates the sequence graph.
 /// Allocator fragmentation, native scratch and process overhead remain separate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SequenceWorkspacePayloadPlan {
@@ -478,11 +478,11 @@ impl Config {
             .ok_or_else(|| "sequence embedding workspace overflow".into())
     }
 
-    /// Bound a complete lazy sequence decoder graph, including selected expert
-    /// banks for every token and every application. This intentionally retains
-    /// all application intermediates: the implementation evaluates output/cache
-    /// roots only at the chunk boundary, and shorter lifetimes are unproven.
-    /// This is logical tensor payload admission, not measured peak allocation.
+    /// Estimate sequence workspace, including selected expert banks for every
+    /// token of the active application and retained block-state payloads.
+    /// Assumes MLX releases dead application intermediates during evaluation;
+    /// transactional cache state is reserved separately by [`Self::cache_bound`].
+    /// This is logical payload admission, not a universal native allocator bound.
     pub fn sequence_workspace_payload_plan(
         &self,
         capacity: usize,
@@ -493,7 +493,6 @@ impl Config {
             return Err("invalid decoder sequence capacity".into());
         }
         let c = &self.text_config;
-        let _applications = self.execution_layers().len();
         let token_count = u64::try_from(tokens)?;
         let per_token = |value: u64| -> crate::Result<u64> {
             value

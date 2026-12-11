@@ -74,8 +74,11 @@ fn c_template_int(value: i64) -> Result<c_int> {
 }
 
 /// Configuration for launching a [`MetalKernel`].
+/// Set both grid and threadgroup dimensions before calling [`MetalKernel::apply`].
 pub struct MetalKernelConfig {
     raw: sys::mlx_fast_metal_kernel_config,
+    grid_set: bool,
+    thread_group_set: bool,
 }
 
 impl MetalKernelConfig {
@@ -86,7 +89,11 @@ impl MetalKernelConfig {
         if raw.ctx.is_null() {
             return Err(Error::NullHandle);
         }
-        Ok(Self { raw })
+        Ok(Self {
+            raw,
+            grid_set: false,
+            thread_group_set: false,
+        })
     }
 
     /// Declare one output tensor shape and dtype in the order of `output_names`.
@@ -120,23 +127,24 @@ impl MetalKernelConfig {
         if rc != 0 {
             return Err(Error::Status(rc));
         }
+        self.grid_set = true;
         Ok(())
     }
 
     /// Set the 3D Metal threadgroup dimensions `(x, y, z)`.
     pub fn set_thread_group(&mut self, x: usize, y: usize, z: usize) -> Result<()> {
-        // SAFETY: owned config handle and validated positive dimensions.
-        let rc = unsafe {
-            sys::mlx_fast_metal_kernel_config_set_thread_group(
-                self.raw,
-                c_dim(x)?,
-                c_dim(y)?,
-                c_dim(z)?,
-            )
-        };
+        let (x, y, z) = (c_dim(x)?, c_dim(y)?, c_dim(z)?);
+        // The native evaluator multiplies signed ints before its device-limit
+        // check. Reject overflow before storing any part of the configuration.
+        x.checked_mul(y)
+            .and_then(|xy| xy.checked_mul(z))
+            .ok_or(Error::InvalidShape)?;
+        // SAFETY: owned config handle, positive dimensions and checked product.
+        let rc = unsafe { sys::mlx_fast_metal_kernel_config_set_thread_group(self.raw, x, y, z) };
         if rc != 0 {
             return Err(Error::Status(rc));
         }
+        self.thread_group_set = true;
         Ok(())
     }
 
@@ -266,7 +274,7 @@ impl MetalKernel {
         config: &MetalKernelConfig,
         stream: &Stream,
     ) -> Result<Vec<Array>> {
-        if inputs.len() != self.expected_inputs {
+        if inputs.len() != self.expected_inputs || !config.grid_set || !config.thread_group_set {
             return Err(Error::InvalidShape);
         }
         let owned_inputs: Vec<Array> = inputs.iter().map(|a| (*a).clone()).collect();
