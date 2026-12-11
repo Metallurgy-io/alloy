@@ -56,6 +56,11 @@ fn inkling_native_daemon_chat_and_history() {
         started.elapsed()
     );
     let root = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     let service = DaemonService::open(
         root.path().join("sessions.sqlite"),
         boot.engine,

@@ -140,6 +140,20 @@ test next ... ok
         self.assertTrue(attention)
         self.assertTrue(any("window_size" in b["source_excerpt"] for b in attention))
 
+    def test_safe_rust_references_capture_fn_pointers_and_macro_registries(self):
+        raw_names = {"mlx_fft_fft", "mlx_abs", "mlx_all", "mlx_all_axes"}
+        src = """
+call_fft_1d(sys::mlx_fft_fft, input);
+unary_operations! {
+    Abs => mlx_abs = "abs",
+}
+reduction_operations! {
+    All => (mlx_all, mlx_all_axes) = "all",
+}
+"""
+        refs = {name for name, _ in inventory.safe_rust_references(src, raw_names)}
+        self.assertEqual(refs, raw_names)
+
 
 if __name__ == "__main__":
     unittest.main()

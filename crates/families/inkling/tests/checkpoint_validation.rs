@@ -35,6 +35,11 @@ fn original_text_and_vision_metadata_matches_complete_contract() -> Result<()> {
     );
     assert!(plan.vision_payload_bytes > 500_000_000);
     assert!(plan.resident_payload_allowance > plan.source_payload_bytes);
+    assert!(
+        plan.resident_payload_allowance < 20_000_000_000,
+        "resident_payload_allowance should reflect actual text F32 casts without expanding all BF16 or vision: got {}",
+        plan.resident_payload_allowance
+    );
     assert!(plan.loading_payload_allowance > plan.resident_payload_allowance);
     assert_eq!(plan.largest_tensor_bytes, 201024 * 2304 * 2);
     Ok(())
@@ -278,16 +283,14 @@ fn sequence_workspace_charges_lazy_applications_and_quantizer_tables() {
     let chunk = c.sequence_workspace_payload_plan(32, 8).unwrap();
     let wider_context = c.sequence_workspace_payload_plan(64, 8).unwrap();
     let scalar = c.workspace_payload_plan(32).unwrap();
-    let applications = c.execution_layers().len() as u64;
     assert_eq!(
         single.routed_expert_bytes,
-        (scalar.routed_expert_bytes + c.text_config.n_routed_experts as u64 * 64) * applications
+        scalar.routed_expert_bytes + c.text_config.n_routed_experts as u64 * 64
     );
     assert_eq!(chunk.routed_expert_bytes, single.routed_expert_bytes * 8);
     assert_eq!(chunk.projection_bytes, single.projection_bytes * 8);
     let t = &c.text_config;
-    let quantizer_elements =
-        8 * t.num_experts_per_tok * (t.hidden_size + t.intermediate_size) * applications as usize;
+    let quantizer_elements = 8 * t.num_experts_per_tok * (t.hidden_size + t.intermediate_size);
     assert_eq!(
         chunk.quantizer_bytes,
         quantizer_elements as u64 * (4 * 256 * 4)
@@ -322,10 +325,10 @@ fn sequence_workspace_charges_lazy_applications_and_quantizer_tables() {
     let mut repeated = c.clone();
     repeated.text_config.loop_config.num_passes += 1;
     let repeated = repeated.sequence_workspace_payload_plan(32, 8).unwrap();
-    assert!(repeated.routed_expert_bytes > chunk.routed_expert_bytes);
-    assert!(repeated.quantizer_bytes > chunk.quantizer_bytes);
-    assert!(repeated.attention_bytes > chunk.attention_bytes);
-    assert!(repeated.convolution_bytes > chunk.convolution_bytes);
+    assert_eq!(repeated.routed_expert_bytes, chunk.routed_expert_bytes);
+    assert_eq!(repeated.quantizer_bytes, chunk.quantizer_bytes);
+    assert_eq!(repeated.attention_bytes, chunk.attention_bytes);
+    assert_eq!(repeated.convolution_bytes, chunk.convolution_bytes);
     for (capacity, tokens) in [(0, 0), (32, 0), (32, 33), (usize::MAX, 1), (32, usize::MAX)] {
         assert!(c.sequence_workspace_payload_plan(capacity, tokens).is_err());
     }

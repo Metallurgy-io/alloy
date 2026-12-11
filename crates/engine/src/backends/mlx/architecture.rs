@@ -84,6 +84,7 @@ impl BackendConfig {
     }
     pub(crate) fn chunk_limit(&self, configured: usize, capacity: usize) -> usize {
         match self {
+            Self::Inkling(_) => configured.min(2),
             Self::Transformer(c)
                 if c.family == inference_infra::decoder::config::DecoderFamily::Qwen3Moe =>
             {

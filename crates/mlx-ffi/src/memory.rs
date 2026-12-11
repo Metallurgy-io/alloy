@@ -25,7 +25,7 @@
 //! engine reservation accounting.
 
 use crate::{Array, Error as MlxError, Stream, VectorArray, bindings as sys};
-use std::{fmt, os::raw::c_int};
+use std::{ffi::CString, fmt, os::raw::c_int, path::Path};
 
 /// Failure observing or configuring MLX memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -400,6 +400,41 @@ pub fn array_buffer_bytes(arrays: &[&Array]) -> MemoryResult<usize> {
         // whose evaluated availability was checked above.
         unsafe { sys::mlx_get_array_buffer_size(out, vector.as_raw()) }
     })
+}
+
+/// Start an MLX Metal GPU frame capture writing to `path` (requires
+/// `MTL_CAPTURE_ENABLED=1` in the process environment on macOS).
+pub fn start_metal_capture(path: &Path) -> MemoryResult<()> {
+    let raw_path = path.to_str().ok_or(MemoryError::InvalidInput(
+        "capture path must be valid UTF-8",
+    ))?;
+    if raw_path.is_empty() {
+        return Err(MemoryError::InvalidInput("capture path must be non-empty"));
+    }
+    let cpath = CString::new(raw_path)
+        .map_err(|_| MemoryError::InvalidInput("capture path contains interior NUL byte"))?;
+    // SAFETY: cpath is a valid NUL-terminated UTF-8 path.
+    let status = unsafe { sys::mlx_metal_start_capture(cpath.as_ptr()) };
+    if status != 0 {
+        return Err(MemoryError::Native {
+            operation: "metal_start_capture",
+            status,
+        });
+    }
+    Ok(())
+}
+
+/// Stop an active MLX Metal GPU frame capture.
+pub fn stop_metal_capture() -> MemoryResult<()> {
+    // SAFETY: delegates to MLX's process-global Metal capture stop entry point.
+    let status = unsafe { sys::mlx_metal_stop_capture() };
+    if status != 0 {
+        return Err(MemoryError::Native {
+            operation: "metal_stop_capture",
+            status,
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

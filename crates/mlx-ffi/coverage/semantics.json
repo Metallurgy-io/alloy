@@ -5901,6 +5901,4658 @@
       "remaining": [
         "3D/general dilation/groups edge cases and transformations"
       ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::metal_kernel",
+        "mlx.core.fast.metal_kernel",
+        "binding:fast.metal_kernel"
+      ],
+      "c_abi": [
+        "mlx_fast_metal_kernel_new",
+        "mlx_fast_metal_kernel_free",
+        "mlx_fast_metal_kernel_apply",
+        "mlx_fast_metal_kernel_config_new",
+        "mlx_fast_metal_kernel_config_free",
+        "mlx_fast_metal_kernel_config_add_output_arg",
+        "mlx_fast_metal_kernel_config_set_grid",
+        "mlx_fast_metal_kernel_config_set_thread_group",
+        "mlx_fast_metal_kernel_config_set_init_value",
+        "mlx_fast_metal_kernel_config_set_verbose",
+        "mlx_fast_metal_kernel_config_add_template_arg_dtype",
+        "mlx_fast_metal_kernel_config_add_template_arg_int",
+        "mlx_fast_metal_kernel_config_add_template_arg_bool"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/metal_kernel.rs",
+          "type": "MetalKernel",
+          "function": "new"
+        },
+        {
+          "path": "crates/mlx-ffi/src/metal_kernel.rs",
+          "type": "MetalKernel",
+          "function": "apply"
+        },
+        {
+          "path": "crates/mlx-ffi/src/metal_kernel.rs",
+          "type": "MetalKernelConfig",
+          "function": "new"
+        }
+      ],
+      "semantics": {
+        "shape": "Caller declares explicit output shapes and 3D grid/threadgroup dimensions; non-positive or overflowing dimensions are rejected before native calls.",
+        "dtype": "Caller declares explicit output DType and optional template DType arguments without implicit Rust casts.",
+        "promotion": "No implicit Rust promotion; Metal kernel source operates on the explicit input and output dtypes.",
+        "broadcasting": "No implicit broadcasting; grid and indexing are explicit in the Metal kernel source.",
+        "execution_context": "MetalKernel::apply takes an explicit caller Stream; no process-default mutation.",
+        "ownership": "MetalKernel and MetalKernelConfig are owned RAII handles freed on Drop; inputs are borrowed and outputs are returned as owned Vec<Array>.",
+        "transformations": "Custom Metal kernel VJP/JVP/compile conformance remains open.",
+        "backends": "Metal GPU exercised on local test host; CPU/unavailable backends return native status errors."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_metal_kernel.rs::custom_metal_kernel_executes_and_validates_inputs"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Atomic outputs, custom headers, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::metal::start_capture",
+        "mlx.core.metal.start_capture",
+        "binding:metal.start_capture"
+      ],
+      "c_abi": [
+        "mlx_metal_start_capture"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/memory.rs",
+          "function": "start_metal_capture"
+        }
+      ],
+      "semantics": {
+        "shape": "Not an array operation.",
+        "dtype": "Not an array operation.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Delegates to MLX process-global Metal frame capture; requires non-empty UTF-8 path without NUL bytes.",
+        "ownership": "No array ownership; path is borrowed as CString for the native call.",
+        "transformations": "Not transformable.",
+        "backends": "Metal-only; returns MemoryError::Native when MTL_CAPTURE_ENABLED is unset or capture is unsupported."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_metal_kernel.rs::metal_capture_validates_paths_and_reports_native_status"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Active trace capture under MTL_CAPTURE_ENABLED=1"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::metal::stop_capture",
+        "mlx.core.metal.stop_capture",
+        "binding:metal.stop_capture"
+      ],
+      "c_abi": [
+        "mlx_metal_stop_capture"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/memory.rs",
+          "function": "stop_metal_capture"
+        }
+      ],
+      "semantics": {
+        "shape": "Not an array operation.",
+        "dtype": "Not an array operation.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Delegates to MLX process-global Metal frame capture stop.",
+        "ownership": "No array ownership.",
+        "transformations": "Not transformable.",
+        "backends": "Metal-only; returns MemoryError::Native if no capture is active or unsupported."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_metal_kernel.rs::metal_capture_validates_paths_and_reports_native_status"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Active trace stop under MTL_CAPTURE_ENABLED=1"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::eval",
+        "mlx.core.eval"
+      ],
+      "c_abi": [
+        "mlx_eval"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/execution.rs",
+          "function": "evaluate"
+        }
+      ],
+      "semantics": {
+        "shape": "Evaluates a slice of lazy arrays in place, preserving each array shape.",
+        "dtype": "Preserves each array dtype without implicit casts.",
+        "promotion": "No promotion; evaluates existing lazy graphs.",
+        "broadcasting": "No broadcasting.",
+        "execution_context": "Evaluates on the arrays own streams without mutating process defaults.",
+        "ownership": "Borrows &[Array]; materializes buffers in place.",
+        "transformations": "Evaluation boundary; does not trace transformations.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/raii.rs::lazy_eval_and_synchronize"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-device/distributed evaluation edge cases"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::async_eval",
+        "mlx.core.async_eval"
+      ],
+      "c_abi": [
+        "mlx_async_eval"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/execution.rs",
+          "function": "evaluate_async"
+        }
+      ],
+      "semantics": {
+        "shape": "Schedules asynchronous evaluation of a slice of arrays without changing shapes.",
+        "dtype": "Preserves each array dtype without implicit casts.",
+        "promotion": "No promotion.",
+        "broadcasting": "No broadcasting.",
+        "execution_context": "Returns PendingEvaluation RAII guard bound to ExecutionContext; drains on drop.",
+        "ownership": "Borrows &[Array]; PendingEvaluation ensures stream completion before guard drop.",
+        "transformations": "Evaluation boundary; does not trace transformations.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/execution.rs::async_roots_survive_input_handles_and_cross_stream_dependencies",
+        "crates/mlx-ffi/tests/execution.rs::dropping_async_guard_drains_cross_stream_outputs_without_implicit_observation_eval"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Multi-device/distributed async evaluation edge cases"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::synchronize",
+        "mlx.core.synchronize"
+      ],
+      "c_abi": [
+        "mlx_synchronize"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/lib.rs",
+          "function": "synchronize"
+        }
+      ],
+      "semantics": {
+        "shape": "Stream synchronization barrier; no array outputs.",
+        "dtype": "No array dtypes.",
+        "promotion": "No promotion.",
+        "broadcasting": "No broadcasting.",
+        "execution_context": "Synchronizes the explicit Stream (or default stream via synchronize_default_stream).",
+        "ownership": "Borrows &Stream.",
+        "transformations": "Not applicable to synchronization barriers.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/raii.rs::lazy_eval_and_synchronize"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Distributed stream barrier edge cases"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::version"
+      ],
+      "c_abi": [
+        "mlx_version"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/execution.rs",
+          "function": "runtime_version"
+        }
+      ],
+      "semantics": {
+        "shape": "Returns linked MLX version string.",
+        "dtype": "String metadata; no array dtypes.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Read-only runtime query without mutating defaults.",
+        "ownership": "Owns temporary mlx_string and frees it on return.",
+        "transformations": "Not applicable.",
+        "backends": "Host runtime metadata."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/execution.rs::inspection_reports_linked_version_and_resolved_stream_without_changing_defaults"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "None for local host; version string matches pinned 0.32.5"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::default_device",
+        "mlx.core.default_device",
+        "binding:device.default_device"
+      ],
+      "c_abi": [
+        "mlx_get_default_device"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/lib.rs",
+          "function": "get_default"
+        }
+      ],
+      "semantics": {
+        "shape": "Returns owned Device handle.",
+        "dtype": "Not applicable.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Observes process default device without mutation.",
+        "ownership": "Returns owned Device RAII handle freed via mlx_device_free.",
+        "transformations": "Not applicable.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/execution.rs::defaults_are_observed_without_mutation"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "CUDA device kind"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::set_default_device",
+        "mlx.core.set_default_device",
+        "binding:device.set_default_device"
+      ],
+      "c_abi": [
+        "mlx_set_default_device"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/lib.rs",
+          "function": "set_as_default"
+        }
+      ],
+      "semantics": {
+        "shape": "Sets process default device.",
+        "dtype": "Not applicable.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Explicitly mutates process default device.",
+        "ownership": "Borrows &Device.",
+        "transformations": "Not applicable.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/raii.rs::device_and_stream_lifecycle"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "CUDA device kind"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::device_count",
+        "mlx.core.device_count",
+        "binding:device.device_count"
+      ],
+      "c_abi": [
+        "mlx_device_count"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/lib.rs",
+          "function": "count"
+        }
+      ],
+      "semantics": {
+        "shape": "Returns integer device count for a DeviceType.",
+        "dtype": "Scalar c_int count.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Read-only query.",
+        "ownership": "No heap handles returned.",
+        "transformations": "Not applicable.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/execution.rs::unavailable_explicit_device_returns_typed_error_without_fallback"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "CUDA device count"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::default_stream",
+        "mlx.core.default_stream",
+        "binding:stream.default_stream"
+      ],
+      "c_abi": [
+        "mlx_get_default_stream"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/lib.rs",
+          "function": "get_default"
+        }
+      ],
+      "semantics": {
+        "shape": "Returns owned default Stream for a Device.",
+        "dtype": "Not applicable.",
+        "promotion": "Not applicable.",
+        "broadcasting": "Not applicable.",
+        "execution_context": "Observes default stream for explicit Device without mutation.",
+        "ownership": "Returns owned Stream RAII handle freed via mlx_stream_free.",
+        "transformations": "Not applicable.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/execution.rs::defaults_are_observed_without_mutation"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "CUDA stream"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::rope",
+        "mlx.core.fast.rope",
+        "binding:fast.rope"
+      ],
+      "c_abi": [
+        "mlx_fast_rope"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/attention.rs",
+          "function": "rope"
+        },
+        {
+          "path": "crates/mlx-ffi/src/attention.rs",
+          "function": "rope_scaled"
+        },
+        {
+          "path": "crates/mlx-ffi/src/attention.rs",
+          "function": "rope_with_frequencies"
+        }
+      ],
+      "semantics": {
+        "shape": "Input [B, H, L, D] or [B, L, D]; validates even head dimension before native call.",
+        "dtype": "Native floating dtypes (F32/F16/BF16) without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Optional frequency array broadcasts across batch/head/sequence.",
+        "execution_context": "Explicit caller Stream; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned Array RAII handle.",
+        "transformations": "Native fast::rope transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_adapter.rs::legacy_attention_matches_explicit_default_window"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "RoPE-specific VJP/JVP/compile conformance and unit-test receipt integration"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::argmax",
+        "mlx.core.argmax",
+        "binding:ops.argmax"
+      ],
+      "c_abi": [
+        "mlx_argmax"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops.rs",
+          "function": "greedy_token"
+        }
+      ],
+      "semantics": {
+        "shape": "greedy_token validates 1D nonempty vocabulary vector and returns scalar uint32 index.",
+        "dtype": "Floating-point logits input; uint32 scalar index output.",
+        "promotion": "No promotion.",
+        "broadcasting": "No broadcasting.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows logits; returns owned Array.",
+        "transformations": "Argmax is non-differentiable.",
+        "backends": "CPU and Metal."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/ops.rs::quantized_matmul_smoke"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "General multi-axis argmax overloads and keepdims"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::quantized_matmul",
+        "mlx.core.quantized_matmul",
+        "binding:ops.quantized_matmul"
+      ],
+      "c_abi": [
+        "mlx_quantized_matmul"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops.rs",
+          "function": "quantized_matmul"
+        }
+      ],
+      "semantics": {
+        "shape": "Affine quantized matrix multiply with explicit group_size and bits.",
+        "dtype": "Packed uint32 weights with float32/float16/bfloat16 scales and biases.",
+        "promotion": "Native quantized_matmul promotion.",
+        "broadcasting": "Batch dimensions broadcast per MLX rules.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows inputs; returns owned Array.",
+        "transformations": "Native quantized_matmul VJP/JVP.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/ops.rs::quantized_matmul_smoke"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional bit widths/group sizes and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::gather_qmm",
+        "mlx.core.gather_qmm",
+        "binding:ops.gather_qmm"
+      ],
+      "c_abi": [
+        "mlx_gather_qmm"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/routed.rs",
+          "function": "routed_swiglu"
+        }
+      ],
+      "semantics": {
+        "shape": "Gathered quantized matrix multiply over selected expert indices.",
+        "dtype": "Packed uint32 weights with explicit scales/biases.",
+        "promotion": "Native gather_qmm promotion.",
+        "broadcasting": "Native gather_qmm broadcasting.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows inputs; returns owned Array.",
+        "transformations": "Native gather_qmm transformations.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/ops.rs::routed_swiglu_matches_selected_experts",
+        "crates/mlx-ffi/tests/ops.rs::routed_swiglu_matches_selected_experts_metal"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "General gather_qmm standalone wrapper and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::broadcast_to",
+        "mlx.core.broadcast_to",
+        "binding:ops.broadcast_to"
+      ],
+      "c_abi": [
+        "mlx_broadcast_to"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/hybrid.rs",
+          "function": "broadcast_to"
+        }
+      ],
+      "semantics": {
+        "shape": "Broadcasts input to explicit target shape.",
+        "dtype": "Preserves input dtype.",
+        "promotion": "No promotion.",
+        "broadcasting": "NumPy/MLX right-aligned broadcasting rules.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows input; returns owned Array.",
+        "transformations": "Native broadcast_to transformations.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/hybrid.rs::gated_delta_matches_scalar_and_chunked_state"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Broadcast failure/edge cases and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::gated_delta_update",
+        "mlx.core.fast.gated_delta_update",
+        "binding:fast.gated_delta_update"
+      ],
+      "c_abi": [
+        "mlx_fast_gated_delta_update"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/hybrid.rs",
+          "function": "gated_delta_update"
+        }
+      ],
+      "semantics": {
+        "shape": "Recurrent/chunked gated delta state update.",
+        "dtype": "Native floating dtypes.",
+        "promotion": "Native MLX promotion.",
+        "broadcasting": "No implicit broadcasting across mismatched head/state dims.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows inputs; returns owned output and state Arrays.",
+        "transformations": "Native fast::gated_delta_update transformations.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/hybrid.rs::gated_delta_matches_scalar_and_chunked_state"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance and unavailable backends"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::transpose",
+        "mlx.core.transpose",
+        "binding:ops.transpose"
+      ],
+      "c_abi": [
+        "mlx_transpose",
+        "mlx_transpose_axes"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/indexing.rs",
+          "function": "transpose"
+        }
+      ],
+      "semantics": {
+        "shape": "Permutes axes according to optional axis slice or reverses all axes when None.",
+        "dtype": "Preserves input dtype.",
+        "promotion": "No promotion.",
+        "broadcasting": "No broadcasting.",
+        "execution_context": "Explicit caller Stream.",
+        "ownership": "Borrows input; returns owned Array.",
+        "transformations": "Native transpose transformations.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_shape_views.rs::shape_views_match_independent_contracts_and_composed_derivatives"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::import_function",
+        "mlx.core.import_function"
+      ],
+      "c_abi": [
+        "mlx_alloy_import_function"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/serialization.rs",
+          "function": "import_function"
+        }
+      ],
+      "semantics": {
+        "shape": "Imports serialized MLX function graph from .mlxfn file.",
+        "dtype": "Preserves serialized graph dtypes.",
+        "promotion": "Preserves serialized graph promotion.",
+        "broadcasting": "Preserves serialized graph broadcasting.",
+        "execution_context": "ImportedFunction::apply executes on caller Stream.",
+        "ownership": "Owned ImportedFunction RAII handle freed on Drop.",
+        "transformations": "Serialized graph transformations per MLX.",
+        "backends": "CPU and Metal exercised."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_checked_import.rs::checked_log_scan_exports_and_imports_with_the_native_alias"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Arbitrary external .mlxfn policy validation"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.abs",
+        "binding:ops.abs"
+      ],
+      "c_abi": [
+        "mlx_abs"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arccos",
+        "binding:ops.arccos"
+      ],
+      "c_abi": [
+        "mlx_arccos"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arccosh",
+        "binding:ops.arccosh"
+      ],
+      "c_abi": [
+        "mlx_arccosh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arcsin",
+        "binding:ops.arcsin"
+      ],
+      "c_abi": [
+        "mlx_arcsin"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arcsinh",
+        "binding:ops.arcsinh"
+      ],
+      "c_abi": [
+        "mlx_arcsinh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arctan",
+        "binding:ops.arctan"
+      ],
+      "c_abi": [
+        "mlx_arctan"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arctanh",
+        "binding:ops.arctanh"
+      ],
+      "c_abi": [
+        "mlx_arctanh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.atleast_1d",
+        "binding:ops.atleast_1d"
+      ],
+      "c_abi": [
+        "mlx_atleast_1d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.atleast_2d",
+        "binding:ops.atleast_2d"
+      ],
+      "c_abi": [
+        "mlx_atleast_2d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.atleast_3d",
+        "binding:ops.atleast_3d"
+      ],
+      "c_abi": [
+        "mlx_atleast_3d"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.bitwise_invert",
+        "binding:ops.bitwise_invert"
+      ],
+      "c_abi": [
+        "mlx_bitwise_invert"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.ceil",
+        "binding:ops.ceil"
+      ],
+      "c_abi": [
+        "mlx_ceil"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.cos",
+        "binding:ops.cos"
+      ],
+      "c_abi": [
+        "mlx_cos"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.cosh",
+        "binding:ops.cosh"
+      ],
+      "c_abi": [
+        "mlx_cosh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.degrees",
+        "binding:ops.degrees"
+      ],
+      "c_abi": [
+        "mlx_degrees"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.erf",
+        "binding:ops.erf"
+      ],
+      "c_abi": [
+        "mlx_erf"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.erfinv",
+        "binding:ops.erfinv"
+      ],
+      "c_abi": [
+        "mlx_erfinv"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.exp",
+        "binding:ops.exp"
+      ],
+      "c_abi": [
+        "mlx_exp"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.expm1",
+        "binding:ops.expm1"
+      ],
+      "c_abi": [
+        "mlx_expm1"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.flip",
+        "binding:ops.flip"
+      ],
+      "c_abi": [
+        "mlx_flip"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.floor",
+        "binding:ops.floor"
+      ],
+      "c_abi": [
+        "mlx_floor"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.imag",
+        "binding:ops.imag"
+      ],
+      "c_abi": [
+        "mlx_imag"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.isfinite",
+        "binding:ops.isfinite"
+      ],
+      "c_abi": [
+        "mlx_isfinite"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.isinf",
+        "binding:ops.isinf"
+      ],
+      "c_abi": [
+        "mlx_isinf"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.isnan",
+        "binding:ops.isnan"
+      ],
+      "c_abi": [
+        "mlx_isnan"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.isneginf",
+        "binding:ops.isneginf"
+      ],
+      "c_abi": [
+        "mlx_isneginf"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.isposinf",
+        "binding:ops.isposinf"
+      ],
+      "c_abi": [
+        "mlx_isposinf"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.log",
+        "binding:ops.log"
+      ],
+      "c_abi": [
+        "mlx_log"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.log10",
+        "binding:ops.log10"
+      ],
+      "c_abi": [
+        "mlx_log10"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.log1p",
+        "binding:ops.log1p"
+      ],
+      "c_abi": [
+        "mlx_log1p"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.log2",
+        "binding:ops.log2"
+      ],
+      "c_abi": [
+        "mlx_log2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.matrix_transpose",
+        "binding:ops.matrix_transpose"
+      ],
+      "c_abi": [
+        "mlx_matrix_transpose"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.negative",
+        "binding:ops.negative"
+      ],
+      "c_abi": [
+        "mlx_negative"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.positive",
+        "binding:ops.positive"
+      ],
+      "c_abi": [
+        "mlx_positive"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.radians",
+        "binding:ops.radians"
+      ],
+      "c_abi": [
+        "mlx_radians"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.real",
+        "binding:ops.real"
+      ],
+      "c_abi": [
+        "mlx_real"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.reciprocal",
+        "binding:ops.reciprocal"
+      ],
+      "c_abi": [
+        "mlx_reciprocal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.rsqrt",
+        "binding:ops.rsqrt"
+      ],
+      "c_abi": [
+        "mlx_rsqrt"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sigmoid",
+        "binding:ops.sigmoid"
+      ],
+      "c_abi": [
+        "mlx_sigmoid"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sign",
+        "binding:ops.sign"
+      ],
+      "c_abi": [
+        "mlx_sign"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sin",
+        "binding:ops.sin"
+      ],
+      "c_abi": [
+        "mlx_sin"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sinh",
+        "binding:ops.sinh"
+      ],
+      "c_abi": [
+        "mlx_sinh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sort",
+        "binding:ops.sort"
+      ],
+      "c_abi": [
+        "mlx_sort"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.sqrt",
+        "binding:ops.sqrt"
+      ],
+      "c_abi": [
+        "mlx_sqrt"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.square",
+        "binding:ops.square"
+      ],
+      "c_abi": [
+        "mlx_square"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.stop_gradient",
+        "binding:ops.stop_gradient"
+      ],
+      "c_abi": [
+        "mlx_stop_gradient"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.tan",
+        "binding:ops.tan"
+      ],
+      "c_abi": [
+        "mlx_tan"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.tanh",
+        "binding:ops.tanh"
+      ],
+      "c_abi": [
+        "mlx_tanh"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.trunc",
+        "binding:ops.trunc"
+      ],
+      "c_abi": [
+        "mlx_trunc"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.logical_not",
+        "binding:ops.logical_not"
+      ],
+      "c_abi": [
+        "mlx_logical_not"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Unary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.add",
+        "binding:ops.add"
+      ],
+      "c_abi": [
+        "mlx_add"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.arctan2",
+        "binding:ops.arctan2"
+      ],
+      "c_abi": [
+        "mlx_arctan2"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.bitwise_and",
+        "binding:ops.bitwise_and"
+      ],
+      "c_abi": [
+        "mlx_bitwise_and"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.bitwise_or",
+        "binding:ops.bitwise_or"
+      ],
+      "c_abi": [
+        "mlx_bitwise_or"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.bitwise_xor",
+        "binding:ops.bitwise_xor"
+      ],
+      "c_abi": [
+        "mlx_bitwise_xor"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.divide",
+        "binding:ops.divide"
+      ],
+      "c_abi": [
+        "mlx_divide"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.equal",
+        "binding:ops.equal"
+      ],
+      "c_abi": [
+        "mlx_equal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.floor_divide",
+        "binding:ops.floor_divide"
+      ],
+      "c_abi": [
+        "mlx_floor_divide"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.greater",
+        "binding:ops.greater"
+      ],
+      "c_abi": [
+        "mlx_greater"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.greater_equal",
+        "binding:ops.greater_equal"
+      ],
+      "c_abi": [
+        "mlx_greater_equal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.kron",
+        "binding:ops.kron"
+      ],
+      "c_abi": [
+        "mlx_kron"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.left_shift",
+        "binding:ops.left_shift"
+      ],
+      "c_abi": [
+        "mlx_left_shift"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.less",
+        "binding:ops.less"
+      ],
+      "c_abi": [
+        "mlx_less"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.less_equal",
+        "binding:ops.less_equal"
+      ],
+      "c_abi": [
+        "mlx_less_equal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.logaddexp",
+        "binding:ops.logaddexp"
+      ],
+      "c_abi": [
+        "mlx_logaddexp"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.logical_and",
+        "binding:ops.logical_and"
+      ],
+      "c_abi": [
+        "mlx_logical_and"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.logical_or",
+        "binding:ops.logical_or"
+      ],
+      "c_abi": [
+        "mlx_logical_or"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.logical_xor",
+        "binding:ops.logical_xor"
+      ],
+      "c_abi": [
+        "mlx_logical_xor"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.matmul",
+        "binding:ops.matmul"
+      ],
+      "c_abi": [
+        "mlx_matmul"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.maximum",
+        "binding:ops.maximum"
+      ],
+      "c_abi": [
+        "mlx_maximum"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.minimum",
+        "binding:ops.minimum"
+      ],
+      "c_abi": [
+        "mlx_minimum"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.multiply",
+        "binding:ops.multiply"
+      ],
+      "c_abi": [
+        "mlx_multiply"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.not_equal",
+        "binding:ops.not_equal"
+      ],
+      "c_abi": [
+        "mlx_not_equal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.power",
+        "binding:ops.power"
+      ],
+      "c_abi": [
+        "mlx_power"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.remainder",
+        "binding:ops.remainder"
+      ],
+      "c_abi": [
+        "mlx_remainder"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.right_shift",
+        "binding:ops.right_shift"
+      ],
+      "c_abi": [
+        "mlx_right_shift"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx.core.subtract",
+        "binding:ops.subtract"
+      ],
+      "c_abi": [
+        "mlx_subtract"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/native.rs",
+          "type": "Binary",
+          "function": "apply"
+        }
+      ],
+      "semantics": {
+        "shape": "Native overload semantics; no-axis sort and argsort flatten.",
+        "dtype": "No Rust-side cast; preserves native MLX dtypes.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Caller-supplied stream forwarded directly; no default-device mutation.",
+        "ownership": "Borrow inputs; return uniquely owned PendingArray result with error-path cleanup.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU and Metal exercised on local test host; unavailable backends fail cleanly."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_numerical.rs::dtype_general_operations_match_independent_mlx0325_reference"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Transformation conformance",
+        "Additional applicable shapes, dtype/promotion pairs and failure cases",
+        "Unavailable backend coverage"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::allclose",
+        "mlx.core.allclose",
+        "binding:ops.allclose"
+      ],
+      "c_abi": [
+        "mlx_allclose"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "allclose"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::isclose",
+        "mlx.core.isclose",
+        "binding:ops.isclose"
+      ],
+      "c_abi": [
+        "mlx_isclose"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "isclose"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::array_equal",
+        "mlx.core.array_equal",
+        "binding:ops.array_equal"
+      ],
+      "c_abi": [
+        "mlx_array_equal"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "array_equal"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::clip",
+        "mlx.core.clip",
+        "binding:ops.clip"
+      ],
+      "c_abi": [
+        "mlx_clip"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "clip"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::conjugate",
+        "mlx.core.conjugate",
+        "binding:ops.conjugate"
+      ],
+      "c_abi": [
+        "mlx_conjugate"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "conjugate"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::divmod",
+        "mlx.core.divmod",
+        "binding:ops.divmod"
+      ],
+      "c_abi": [
+        "mlx_divmod"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "divmod"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::hadamard_transform",
+        "mlx.core.hadamard_transform",
+        "binding:ops.hadamard_transform"
+      ],
+      "c_abi": [
+        "mlx_hadamard_transform"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "hadamard_transform"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::nan_to_num",
+        "mlx.core.nan_to_num",
+        "binding:ops.nan_to_num"
+      ],
+      "c_abi": [
+        "mlx_nan_to_num"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "nan_to_num"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::round",
+        "mlx.core.round",
+        "binding:ops.round"
+      ],
+      "c_abi": [
+        "mlx_round"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "round"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::logcumsumexp",
+        "mlx.core.logcumsumexp",
+        "binding:ops.logcumsumexp"
+      ],
+      "c_abi": [
+        "mlx_logcumsumexp"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "logcumsumexp"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::roll",
+        "mlx.core.roll",
+        "binding:ops.roll"
+      ],
+      "c_abi": [
+        "mlx_roll"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "roll"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::topk",
+        "mlx.core.topk",
+        "binding:ops.topk"
+      ],
+      "c_abi": [
+        "mlx_topk"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "topk"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::bartlett",
+        "mlx.core.bartlett",
+        "binding:ops.bartlett"
+      ],
+      "c_abi": [
+        "mlx_bartlett"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "bartlett"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::blackman",
+        "mlx.core.blackman",
+        "binding:ops.blackman"
+      ],
+      "c_abi": [
+        "mlx_blackman"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "blackman"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::hamming",
+        "mlx.core.hamming",
+        "binding:ops.hamming"
+      ],
+      "c_abi": [
+        "mlx_hamming"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "hamming"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::hanning",
+        "mlx.core.hanning",
+        "binding:ops.hanning"
+      ],
+      "c_abi": [
+        "mlx_hanning"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "hanning"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly; no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::concatenate",
+        "mlx.core.concatenate",
+        "binding:ops.concatenate"
+      ],
+      "c_abi": [
+        "mlx_concatenate"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "concatenate"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::unstack",
+        "mlx.core.unstack",
+        "binding:ops.unstack"
+      ],
+      "c_abi": [
+        "mlx_unstack"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "unstack"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::pad",
+        "mlx.core.pad",
+        "binding:ops.pad"
+      ],
+      "c_abi": [
+        "mlx_pad"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "pad"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::gather"
+      ],
+      "c_abi": [
+        "mlx_gather"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "gather"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter"
+      ],
+      "c_abi": [
+        "mlx_scatter"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter_add"
+      ],
+      "c_abi": [
+        "mlx_scatter_add"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter_add"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter_max"
+      ],
+      "c_abi": [
+        "mlx_scatter_max"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter_max"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter_min"
+      ],
+      "c_abi": [
+        "mlx_scatter_min"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter_min"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter_prod"
+      ],
+      "c_abi": [
+        "mlx_scatter_prod"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter_prod"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::scatter_add_axis"
+      ],
+      "c_abi": [
+        "mlx_scatter_add_axis"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "scatter_add_axis"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::put_along_axis",
+        "mlx.core.put_along_axis",
+        "binding:ops.put_along_axis"
+      ],
+      "c_abi": [
+        "mlx_put_along_axis"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "put_along_axis"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::masked_scatter"
+      ],
+      "c_abi": [
+        "mlx_masked_scatter"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "masked_scatter"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::partition",
+        "mlx.core.partition",
+        "binding:ops.partition"
+      ],
+      "c_abi": [
+        "mlx_partition"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "partition"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::argpartition",
+        "mlx.core.argpartition",
+        "binding:ops.argpartition"
+      ],
+      "c_abi": [
+        "mlx_argpartition"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "argpartition"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::searchsorted",
+        "mlx.core.searchsorted",
+        "binding:ops.searchsorted"
+      ],
+      "c_abi": [
+        "mlx_searchsorted"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "searchsorted"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::diff",
+        "mlx.core.diff",
+        "binding:ops.diff"
+      ],
+      "c_abi": [
+        "mlx_diff"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "diff"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::unflatten",
+        "mlx.core.unflatten",
+        "binding:ops.unflatten"
+      ],
+      "c_abi": [
+        "mlx_unflatten"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "unflatten"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::meshgrid",
+        "mlx.core.meshgrid",
+        "binding:ops.meshgrid"
+      ],
+      "c_abi": [
+        "mlx_meshgrid"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "meshgrid"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::einsum",
+        "mlx.core.einsum",
+        "binding:ops.einsum"
+      ],
+      "c_abi": [
+        "mlx_einsum"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "einsum"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::count_nonzero",
+        "mlx.core.count_nonzero",
+        "binding:ops.count_nonzero"
+      ],
+      "c_abi": [
+        "mlx_count_nonzero"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "count_nonzero"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::number_of_elements"
+      ],
+      "c_abi": [
+        "mlx_number_of_elements"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "number_of_elements"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::fast::cross_entropy",
+        "mlx.core.fast.cross_entropy",
+        "binding:fast.cross_entropy"
+      ],
+      "c_abi": [
+        "mlx_fast_cross_entropy"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "fast_cross_entropy"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::quantize",
+        "mlx.core.quantize",
+        "binding:ops.quantize"
+      ],
+      "c_abi": [
+        "mlx_quantize"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "quantize"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
+    },
+    {
+      "symbols": [
+        "mlx::core::depends",
+        "mlx.core.depends",
+        "binding:ops.depends"
+      ],
+      "c_abi": [
+        "mlx_depends"
+      ],
+      "safe_rust": [
+        {
+          "path": "crates/mlx-ffi/src/ops/extra.rs",
+          "function": "depends"
+        }
+      ],
+      "semantics": {
+        "shape": "Delegated to MLX 0.32.5 native implementation.",
+        "dtype": "Preserves MLX native input/output dtypes without hidden Rust casts.",
+        "promotion": "Native MLX promotion rules apply.",
+        "broadcasting": "Native MLX broadcasting rules apply.",
+        "execution_context": "Receives caller Stream explicitly (except depends, which preserves input streams); no process-default mutation.",
+        "ownership": "Borrows inputs; returns owned RAII Array handle(s) freed on Drop.",
+        "transformations": "Native MLX transformation rules apply.",
+        "backends": "CPU exercised on local test host; Metal/unavailable backends follow MLX dispatch."
+      },
+      "conformance_tests": [
+        "crates/mlx-ffi/tests/native_extra.rs::extra_ops_match_expected_contracts"
+      ],
+      "coverage_status": "implemented_subset",
+      "remaining": [
+        "Additional shapes/dtypes, Metal parity, and transformation conformance"
+      ]
     }
   ]
 }

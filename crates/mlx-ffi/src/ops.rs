@@ -24,6 +24,7 @@ use crate::{Array, DType, Error, Stream, bindings as sys};
 pub mod conv;
 pub mod creation;
 pub mod diagonal;
+pub mod extra;
 pub mod fft;
 pub mod fp8;
 mod hybrid;

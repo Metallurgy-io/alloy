@@ -236,6 +236,20 @@ def incomplete_methods(rows):
     return [r for r in rows if r["mapping_status"] != "complete" or r["verification_status"] != "verified"]
 
 
+def safe_rust_references(text, raw_names):
+    """Find direct, function-pointer, and macro-registry references to raw FFI fns."""
+    for match in re.finditer(r"\bsys::(_?mlx_\w+)\b", text):
+        if match[1] in raw_names:
+            yield match[1], text.count("\n", 0, match.start()) + 1
+    for category in ("unary", "binary", "reduction"):
+        block = re.search(category + r"_operations!\s*\{(.*?)\n\}", text, re.S)
+        if block is None:
+            continue
+        for match in re.finditer(r"\b(_?mlx_\w+)\b", block[1]):
+            if match[1] in raw_names:
+                yield match[1], text.count("\n", 0, block.start(1) + match.start()) + 1
+
+
 def native_registries(text):
     """Read the literal typed-operation registries, not macro placeholders."""
     for category, arity in (("unary", 1), ("binary", 2)):
@@ -367,8 +381,8 @@ def collect(root, output, clang_python, clang_library):
             continue
         text = path.read_text()
         # These are call sites to review, deliberately not proof of safe coverage.
-        for match in re.finditer(r"sys::(_?mlx_\w+)\s*\(", text):
-            safe_candidates.setdefault(match[1], []).append(location(path, text.count("\n", 0, match.start()) + 1, root))
+        for symbol, line in safe_rust_references(text, raw_names):
+            safe_candidates.setdefault(symbol, []).append(location(path, line, root))
         sources[str(path.relative_to(root))] = digest(path)
     rows = []
     def append(name, kind, upstream, signature, contract, documentation):
@@ -436,6 +450,7 @@ def collect(root, output, clang_python, clang_library):
             row["semantics"]["dtype"] = {"status": "reviewed_subset", "contract": "No Rust-side cast. Independent fixture rows record concrete native input/output dtypes; remaining dtype cases stay open."}
             row["semantics"]["shape"] = {"status": "reviewed_subset", "contract": "Native overload semantics. Independent fixture rows record concrete input/output shapes. No-axis sort and argsort flatten."}
     sources[str(fixture_path.relative_to(root))] = digest(fixture_path)
+    sources["crates/mlx-ffi/tests/native_numerical.rs"] = digest(root / "crates/mlx-ffi/tests/native_numerical.rs")
     sources["PINS.md"] = digest(root / "PINS.md")
     sources["crates/mlx-ffi/src/bindings.rs"] = digest(root / "crates/mlx-ffi/src/bindings.rs")
     contract_path = root / "crates/mlx-ffi/coverage/semantics.json"
