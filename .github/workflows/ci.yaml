@@ -240,6 +240,8 @@ jobs:
     # This standard GitHub-hosted image is a fresh VM for this job. Do not add
     # persistent credentials, host mounts, or cross-run writable caches here.
     name: mac-pr-native-isolated
+    outputs:
+      installed_package_passed: ${{ steps.installed_package.outputs.passed }}
     runs-on: macos-15
     timeout-minutes: 180
     env:
@@ -367,6 +369,25 @@ jobs:
           bash scripts/plugin_acceptance.sh
           test -s "$ALLOY_W5_OUTPUT/report.json"
 
+      - name: Build, install and exercise the exact candidate through Homebrew
+        id: installed_package
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ALLOY_ACCEPTANCE_OUTPUT_DIR="$RUNNER_TEMP/installed-package"
+          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
+          node scripts/homebrew/ci.mjs --package-only
+          printf 'passed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Retain installation evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: installed-package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-package/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Retain isolated pull-request native evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
@@ -377,38 +398,18 @@ jobs:
           retention-days: 30
 
   mac_package:
+    # Reuse this candidate's disposable Mac allocation. Never duplicate a Mac
+    # request merely to obtain another status name during capacity shortages.
     name: mac-installed-package
-    runs-on: macos-15
-    timeout-minutes: 180
-    env:
-      CI_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+    needs: [mac_pr_native]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ env.CI_CANDIDATE }}
-          fetch-depth: 0
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '26.13.0'
-      - name: Build, install and exercise the exact candidate through Homebrew
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          export ALLOY_ACCEPTANCE_OUTPUT_DIR="$RUNNER_TEMP/installed-package"
-          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          node scripts/homebrew/ci.mjs --package-only
-      - name: Retain installation evidence
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: installed-package-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/installed-package/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Require the successful installed-package operation
+        env:
+          NATIVE: ${{ needs.mac_pr_native.result }}
+          INSTALLED: ${{ needs.mac_pr_native.outputs.installed_package_passed }}
+        run: test "$NATIVE" = success && test "$INSTALLED" = true
 
   approval_storage_linux:
     name: approval-storage-linux-arm64

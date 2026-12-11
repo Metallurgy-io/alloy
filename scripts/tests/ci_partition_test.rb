@@ -45,7 +45,8 @@ class CiPartitionTest < Minitest::Test
   end
 
   def test_all_events_use_hosted_native_and_package_checks
-    %w[mac_pr_native mac_package].each do |name|
+    assert_equal 1, @jobs.values.count { |job| job["runs-on"] == "macos-15" }
+    %w[mac_pr_native].each do |name|
       job = @jobs.fetch(name)
       assert_equal "macos-15", job.fetch("runs-on")
       refute job.key?("if")
@@ -62,7 +63,20 @@ class CiPartitionTest < Minitest::Test
     assert_includes native, "--native-parallel-packages"
     assert_includes native, "mlx==0.32.4"
     assert_includes native, "mlx-lm==0.31.2"
-    assert_includes commands("mac_package"), "node scripts/homebrew/ci.mjs --package-only"
+    assert_includes native, "node scripts/homebrew/ci.mjs --package-only"
+    assert_equal "${{ steps.installed_package.outputs.passed }}", @jobs.fetch("mac_pr_native").fetch("outputs").fetch("installed_package_passed")
+    package = @jobs.fetch("mac_package")
+    assert_equal ["mac_pr_native"], package.fetch("needs")
+    assert_equal "${{ always() }}", package.fetch("if")
+    step = package.fetch("steps").first
+    [nil, "", "false", "missing"].each do |proof|
+      _, status = Open3.capture2e({"NATIVE" => "success", "INSTALLED" => proof}, "bash", "-c", step.fetch("run"))
+      refute status.success?
+    end
+    _, status = Open3.capture2e({"NATIVE" => "failure", "INSTALLED" => "true"}, "bash", "-c", step.fetch("run"))
+    refute status.success?
+    _, status = Open3.capture2e({"NATIVE" => "success", "INSTALLED" => "true"}, "bash", "-c", step.fetch("run"))
+    assert status.success?
   end
 
   def test_no_workflow_can_dispatch_to_a_local_runner
