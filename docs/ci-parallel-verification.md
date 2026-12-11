@@ -10,9 +10,9 @@ The local pre-push hook runs formatting, Python/Ruby tests and CLI/package-drive
 
 ## Required before release
 
-`qualification.yaml` runs on main pushes or explicit dispatch. It retains the entire previous full suite: independent same-device reference capture, serial workspace tests, distinct parallel regimes, strict lint/docs, named storage/security gates, W4/W5, complete Linux storage evidence, reproducibility and actual Homebrew source build/installation. CPU/Metal checks run from the installed package after its original build tree is made unavailable. Native and installation operations share one disposable hosted Mac allocation.
+All Actions jobs run on GitHub-hosted Ubuntu. Dispatch `qualification.yaml` on main for Linux source, reproducibility, approval and storage qualification. Its aggregate is `linux-qualified`.
 
-`release-qualified` requires every full-suite dependency to succeed. `release_gate.py` verifies the exact main commit, trusted qualification workflow, completed successful run, complete current-attempt job inventory and all required successful job names. A green fast PR run cannot satisfy this gate. Failed, pending, cancelled, skipped, missing, foreign-candidate and stale-attempt evidence is rejected.
+Release staging still requires exact-commit native and installed-package evidence. A Linux-only run cannot authorize staging. A trusted mechanism for supplying separate native evidence remains an open release requirement.
 
 `release.yaml` is a manual staging entry point from main. Supply the full candidate SHA, successful qualification run ID and a new version tag. It verifies qualification with read permissions, rechecks immediately before writing, refuses an existing tag, and creates only a **draft** release containing the qualification receipt. No release is automatically published by a push or tag event. Public publication remains an explicit operator action after the separate physical/model acceptance requirements. Version tags must be protected against update/deletion to preserve the qualified identity.
 
