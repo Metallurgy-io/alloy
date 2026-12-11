@@ -3,7 +3,7 @@
   "title": "Phase 2 W4 — builtin tools and cancellation",
   "issue": 31,
   "issue_url": "https://github.com/Metallurgy-io/alloy/issues/31",
-  "repository": "LayerDynamics/alloy",
+  "repository": "Metallurgy-io/alloy",
   "dependencies": [
     "W1",
     "W3"
