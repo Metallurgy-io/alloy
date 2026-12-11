@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { OwnedProcess, REQUIRED_FILES, assertNativeCheck, assertOwnedDaemonPid, assertOwnedPluginPid, installedPluginSource, parseArguments, parseLaunchdJobs, processTable, runSmoke, verifyInstallation, waitForPluginCleanup } from "./smoke.mjs";
+import { assertMonitorContract, OwnedProcess, REQUIRED_FILES, assertNativeCheck, assertOwnedDaemonPid, assertOwnedPluginPid, installedPluginSource, parseArguments, parseLaunchdJobs, processTable, runSmoke, verifyInstallation, waitForPluginCleanup } from "./smoke.mjs";
 
 const COMMIT = "c".repeat(40);
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -278,4 +278,19 @@ test("unestablished supervisor cleanup never becomes a successful smoke cleanup"
   const outcome = await owned.wait(5000);
   assert(outcome.error, "missing executable must report supervisor failure");
   await assert.rejects(owned.stop(500), /cleanup was not established/);
+});
+
+test("VM monitoring is unsupported only for the exact OS-identified capability; physical gates stay strict", () => {
+  const hardware = { source: "ioreport", status: "unavailable", error: "alloy-metrics: No supported IOReport energy or performance-state channels were found.",
+    sampled_at_unix_ms: null, age_ms: null, sample_duration_ms: null, cpu_power_mw: null, gpu_power_mw: null, ane_power_mw: null, cpu_clusters: [] };
+  const monitor = { schema_version: 1, host: { platform: "darwin", architecture: "arm64", accelerators: hardware } };
+  assert.equal(assertMonitorContract(monitor, "VirtualMac2,1", "package").physical_qualification, "unavailable");
+  assert.throws(() => assertMonitorContract(monitor, "Mac14,2", "package"));
+  assert.throws(() => assertMonitorContract(monitor, "VirtualMac2,1", "physical"));
+  for (const mutation of [{ error: "sampler crashed" }, { cpu_power_mw: 0 }, { sample_duration_ms: 1 }, { source: "mock" }]) {
+    assert.throws(() => assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: { ...hardware, ...mutation } } }, "VirtualMac2,1", "package"));
+  }
+  const ready = { source: "ioreport", status: "ready", effective_uid: process.geteuid(), sample_duration_ms: 100, cpu_power_mw: 1 };
+  assert.equal(assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: ready } }, "Mac14,2", "physical").physical_qualification, "passed");
+  assert.throws(() => assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: { ...ready, effective_uid: -1 } } }, "Mac14,2", "physical"));
 });

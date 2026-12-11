@@ -1,3 +1,11 @@
+# Retired local macOS CI infrastructure
+
+**Local Actions runners and their dispatch workflows are retired.** Routine CI uses disposable GitHub-hosted runners; see the [current CI contract](../ci-parallel-verification.md). No source or package check may depend on a personal Mac, its disks, credentials, or VM controller.
+
+The policy below records the historical deployment and credential-recovery obligations. It is not authorization to reactivate a runner. Preserve historical credential recovery as open until independently resolved. Never wipe or erase the personal Mac. Existing model/recovery/evidence assets must not be deleted as part of runner retirement.
+
+---
+
 # macOS runner isolation and recovery policy
 
 ## Deployed boundary

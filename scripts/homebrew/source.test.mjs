@@ -209,7 +209,7 @@ test("AbortSignal cancels an occupied clone and removes only its new destination
   const controller = new AbortController();
   const pending = createSourceSnapshot({ sourceRoot: f.source, ...f, env: gate.env, signal: controller.signal });
   pending.catch(() => {});
-  await waitForFile(gate.gate);
+  await Promise.race([waitForFile(gate.gate), pending.then(() => { throw new Error("snapshot unexpectedly completed before clone gate"); })]);
   controller.abort();
   await assert.rejects(pending, /cancelled/);
   assertStopped(gate.gate);
@@ -222,7 +222,7 @@ test("the overall deadline kills a clone that ignores TERM and removes its parti
   const gate = blockedClone(f, { ignoreTerm: true });
   const pending = createSourceSnapshot({ sourceRoot: f.source, ...f, env: gate.env, timeoutMs: 3000 });
   pending.catch(() => {});
-  await waitForFile(gate.gate);
+  await Promise.race([waitForFile(gate.gate), pending.then(() => { throw new Error("snapshot unexpectedly completed before clone gate"); })]);
   await assert.rejects(pending, /timed out/);
   assertStopped(gate.gate);
   assert(!fs.existsSync(f.destination));

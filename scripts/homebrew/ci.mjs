@@ -294,8 +294,8 @@ export async function prepareCargoDependencies({ brew, env = process.env, log, s
   return { cargo_version: version, cache_path: cache, cache_hit: offline.code === 0, lockfile_sha256: lockHash, commands };
 }
 
-export async function main() {
-  assert(process.platform === "darwin" && process.arch === "arm64", "real Homebrew acceptance requires physical Apple Silicon with Metal");
+export async function main({ packageOnly = false } = {}) {
+  assert(process.platform === "darwin" && process.arch === "arm64", "real Homebrew acceptance requires Apple Silicon with Metal");
   process.on("SIGINT", stopOwned); process.on("SIGTERM", stopOwned);
   const commit = (await execute("git", ["rev-parse", "HEAD"], { timeoutMs: 15000 })).stdout.trim();
   let context = ownershipContext(process.env, commit);
@@ -314,6 +314,8 @@ export async function main() {
   const env = brewEnvironment(owner);
   const log = path.join(output, "brew.log");
   const result = { schema_version: 1, test: "homebrew_installed_acceptance", source_commit: commit, formula, status: "running", output,
+    contract: packageOnly ? "installed-package" : "physical-and-real-model",
+    model_qualification: packageOnly ? "not-run" : "required",
     ownership_record: ownershipFile(context), run_id: context.run_id, run_attempt: context.run_attempt };
   const save = () => fs.writeFileSync(path.join(output, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
   try {
@@ -369,7 +371,9 @@ export async function main() {
       (process.platform === "darwin" && fs.existsSync("/Volumes/defdisk/alloy-omlx-models")
         ? "/Volumes/defdisk/alloy-omlx-models" : path.join(os.homedir(), "alloy-omlx-models"));
     const artifact = process.env.ALLOY_QWEN3_ARTIFACT || path.join(modelRoot, "alloy-qwen3-4b-4bit");
-    await execute(process.execPath, [path.join(ROOT, "scripts/homebrew/smoke.mjs"), "--prefix", result.prefix, "--expected-commit", commit, "--output", path.join(output, "installed"), "--artifact", artifact], { env, log, timeoutMs: 600_000, killGraceMs: 6000 });
+    const smokeArgs = [path.join(ROOT, "scripts/homebrew/smoke.mjs"), "--prefix", result.prefix, "--expected-commit", commit, "--output", path.join(output, "installed"), "--qualification", packageOnly ? "package" : "physical"];
+    if (!packageOnly) smokeArgs.push("--artifact", artifact);
+    await execute(process.execPath, smokeArgs, { env, log, timeoutMs: 600_000, killGraceMs: 6000 });
     if (stopping) throw new Error("Homebrew acceptance cancelled");
     result.status = "passed";
   } catch (error) {
@@ -416,7 +420,7 @@ export async function cleanupCurrentRun() {
 }
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const operation = args.length === 0 ? main : args.length === 1 && args[0] === "--cleanup-owned" ? cleanupCurrentRun : null;
-  if (!operation) { console.error("Usage: node scripts/homebrew/ci.mjs [--cleanup-owned]"); process.exitCode = 1; }
+  const operation = args.length === 0 ? main : args.length === 1 && args[0] === "--cleanup-owned" ? cleanupCurrentRun : args.length === 1 && args[0] === "--package-only" ? () => main({ packageOnly: true }) : null;
+  if (!operation) { console.error("Usage: node scripts/homebrew/ci.mjs [--cleanup-owned | --package-only]"); process.exitCode = 1; }
   else operation().catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   cli:
@@ -23,18 +23,10 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Plugin collector output lifecycle
-        run: python3 -B -m unittest discover -s scripts/tests -p test_plugin_acceptance_output.py
-      - name: M3 native evidence runner regressions
-        run: python3 -B -m unittest discover -s scripts/tests -p 'test_m3_native*.py'
-      - name: CI shard and required-check invariants
+      - name: Complete Python regression discovery
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: CI contract invariants
         run: ruby scripts/tests/ci_partition_test.rb
-      - name: Host lock regression
-        run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
-      - name: Privileged storage regression isolation guard
-        run: python3 -B -m unittest discover -s scripts/tests -p test_foreign_owner_gate.py
-      - name: Repository-owned runner service regressions
-        run: python3 -B -m unittest discover -s scripts/tests -p test_runner_service.py
       - name: Node runtime
         uses: actions/setup-node@v5
         with:
@@ -43,7 +35,7 @@ jobs:
           cache-dependency-path: ts/cli/package-lock.json
       - name: CLI and monitor tests
         working-directory: ts/cli
-        run: npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test ../../scripts/homebrew/*.test.mjs
+        run: npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs
 
   linux_foundation:
     name: linux-foundation
@@ -248,11 +240,10 @@ jobs:
     # This standard GitHub-hosted image is a fresh VM for this job. Do not add
     # persistent credentials, host mounts, or cross-run writable caches here.
     name: mac-pr-native-isolated
-    if: github.event_name == 'pull_request'
     runs-on: macos-15
     timeout-minutes: 180
     env:
-      CI_CANDIDATE: ${{ github.event.pull_request.head.sha }}
+      CI_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Initialize isolated native evidence
         shell: bash
@@ -266,10 +257,10 @@ jobs:
             > "$evidence/workflow.txt"
           printf 'PR_NATIVE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
 
-      - name: Checkout exact pull-request candidate
+      - name: Checkout exact candidate
         uses: actions/checkout@v5
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ env.CI_CANDIDATE }}
           fetch-depth: 0
           submodules: recursive
@@ -286,7 +277,7 @@ jobs:
           set -euo pipefail
           umask 077
           cd ts/cli
-          { npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test ../../scripts/homebrew/*.test.mjs; } \
+          { npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs; } \
             2>&1 | tee "$PR_NATIVE_EVIDENCE/cli.log"
 
       - name: Host lock regression on isolated macOS
@@ -385,332 +376,130 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  mac_core:
-    name: mac-core
-
-    # Pull requests validate on hosted runners only. Persistent Mac jobs run
-    # reviewed main revisions, including explicit reruns dispatched from main.
-    if: >-
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main'
-
-    environment: persistent-macos
-    runs-on: [self-hosted, macOS, arm64, alloy-persistent-trusted]
-    defaults:
-      run:
-        shell: /usr/bin/python3 -I -B /Library/AlloyCI/releases/98da78d31311024191fac8e02751f2bfd3a5457a/mac_locked_step.py --verify-clean-failure {0}
+  mac_package:
+    name: mac-installed-package
+    runs-on: macos-15
     timeout-minutes: 180
     env:
-      # This self-hosted Mac stores pinned checkpoints on its external volume.
-      CI_CANDIDATE: ${{ github.sha }}
-      ALLOY_MODELS_ROOT: /Volumes/defdisk/alloy-omlx-models
-      ALLOY_QWEN3_ARTIFACT: /Volumes/defdisk/alloy-omlx-models/alloy-qwen3-4b-4bit
-      ALLOY_ACCEPTANCE_OUTPUT_DIR: ${{ github.workspace }}/target/phase-1-acceptance
-
+      CI_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Initialize approval/storage evidence
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ env.CI_CANDIDATE }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26.13.0'
+      - name: Build, install and exercise the exact candidate through Homebrew
         shell: bash
         run: |
           set -euo pipefail
-          evidence="$RUNNER_TEMP/approval-storage-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-macos"
-          mkdir -p "$evidence"
-          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
-            "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
-            > "$evidence/workflow.txt"
-      - name: checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          submodules: recursive
-          clean: false
-          persist-credentials: false
-
-      - name: Clean source while retaining the Cargo build cache
-        id: clean_source
-        run: |
-          set -euo pipefail
-          git reset --hard "$CI_CANDIDATE"
-          git clean -ffdx -e /target/
-          rm -rf -- target/w4-acceptance target/w5-acceptance target/phase-1-acceptance
-          test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
-
-      - name: Prepare Python tool cache only inside the disposable VM
-        run: bash scripts/ci/prepare_vm_python_cache.sh
-
-      - name: Pinned Python for independent position reference
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Node runtime
-        uses: actions/setup-node@v5
-        with:
-          node-version: '26.13.0'
-          cache: npm
-          cache-dependency-path: ts/cli/package-lock.json
-
-      - name: CLI and monitor tests
-        run: cd ts/cli && npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test ../../scripts/homebrew/*.test.mjs
-
-      - name: Host lock regression
-        run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
-
-      # This collector retains W3 gates/source evidence and executes the full
-      # serial workspace suite, check, Clippy, doctests, strict rustdoc, and
-      # parallel harness suite. Share that verification with mac-core.
-      - name: Approval/storage and complete native workspace verification
-        id: approval_collector
-        run: |
-          set -euo pipefail
+          umask 077
+          export ALLOY_ACCEPTANCE_OUTPUT_DIR="$RUNNER_TEMP/installed-package"
           test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          evidence="$RUNNER_TEMP/approval-storage-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-macos"
-          mkdir -p "$evidence"
-          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
-            "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
-            > "$evidence/workflow.txt"
-          python3 scripts/approval_storage_evidence.py \
-            --repo "$PWD" --expected-commit "$CI_CANDIDATE" --output "$evidence/results" \
-            --github-verdict-output "$GITHUB_OUTPUT" --native-parallel-packages
-
-      - name: Require passing approval/storage tests
-        if: steps.approval_collector.outputs.tests_passed != 'true'
-        shell: bash
-        run: exit 1
-
-      - name: Retain approval/storage macOS evidence
+          node scripts/homebrew/ci.mjs --package-only
+      - name: Retain installation evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
-          name: approval-storage-macos-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/approval-storage-evidence-${{ github.run_id }}-${{ github.run_attempt }}-macos/
+          name: installed-package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-package/
           if-no-files-found: error
           retention-days: 30
 
-      - name: W4 scoped named gates and candidate evidence
-        if: ${{ !cancelled() && steps.clean_source.outcome == 'success' }}
-        env:
-          ALLOY_W4_CANDIDATE: ${{ github.sha }}
-          ALLOY_W4_OUTPUT: ${{ github.workspace }}/target/w4-acceptance/macos
-          CI_PR_HEAD: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          mkdir -p "$ALLOY_W4_OUTPUT"
-          printf 'checkout=%s\npr_head=%s\ntree=%s\n' "$CI_CANDIDATE" "$CI_PR_HEAD" "$(git rev-parse 'HEAD^{tree}')" > "$ALLOY_W4_OUTPUT/ci-identity.txt"
-          bash scripts/builtin_acceptance.sh
-          grep -Fx 'exit_code=0' "$ALLOY_W4_OUTPUT/status.txt"
-          test -s "$ALLOY_W4_OUTPUT/p2-07-run.log" && test -s "$ALLOY_W4_OUTPUT/p2-09-run.log"
-
-      - name: Retain builtin macOS evidence
-        if: ${{ always() && steps.clean_source.outcome == 'success' && hashFiles('target/w4-acceptance/macos/**') != '' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: w4-macos-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/w4-acceptance/macos/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: W5 named hooks, owned-process and sandbox gates
-        if: ${{ !cancelled() && steps.clean_source.outcome == 'success' }}
-        env:
-          ALLOY_W5_CANDIDATE: ${{ github.sha }}
-          ALLOY_W5_OUTPUT: ${{ github.workspace }}/target/w5-acceptance/macos
-          CI_PR_HEAD: ${{ github.sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          mkdir -p "$ALLOY_W5_OUTPUT"
-          printf 'checkout=%s\npr_head=%s\ntree=%s\n' "$CI_CANDIDATE" "$CI_PR_HEAD" "$(git rev-parse 'HEAD^{tree}')" > "$ALLOY_W5_OUTPUT/ci-identity.txt"
-          bash scripts/plugin_acceptance.sh
-          test -s "$ALLOY_W5_OUTPUT/report.json"
-
-      - name: Retain plugin macOS evidence
-        if: ${{ always() && steps.clean_source.outcome == 'success' && hashFiles('target/w5-acceptance/macos/**') != '' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: w5-macos-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/w5-acceptance/macos/
-          if-no-files-found: error
-          retention-days: 30
-
-  # Independent physical Macs enable these two jobs to run simultaneously.
-  # A single registered Mac serializes them; never run two model jobs on the
-  # same host merely by registering extra runner processes.
-  mac_integration:
-    name: mac-installed-and-real-model
-    if: >-
-      github.event_name != 'pull_request' &&
-      github.ref == 'refs/heads/main'
-    environment: persistent-macos
-    runs-on: [self-hosted, macOS, arm64, alloy-persistent-trusted]
-    defaults:
-      run:
-        shell: /usr/bin/python3 -I -B /Library/AlloyCI/releases/98da78d31311024191fac8e02751f2bfd3a5457a/mac_locked_step.py --verify-clean-failure {0}
+  approval_storage_linux:
+    name: approval-storage-linux-arm64
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     env:
-      CI_CANDIDATE: ${{ github.sha }}
-      ALLOY_MODELS_ROOT: /Volumes/defdisk/alloy-omlx-models
-      ALLOY_QWEN3_ARTIFACT: /Volumes/defdisk/alloy-omlx-models/alloy-qwen3-4b-4bit
-      ALLOY_ACCEPTANCE_OUTPUT_DIR: ${{ github.workspace }}/target/phase-1-acceptance
+      APPROVAL_STORAGE_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: checkout
+      - name: Initialize evidence path on runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/approval-storage-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-linux"
+          mkdir -p "$evidence"
+          printf 'APPROVAL_STORAGE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
+      - name: Checkout exact candidate with history
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.APPROVAL_STORAGE_CANDIDATE }}
           fetch-depth: 0
           submodules: recursive
-          clean: false
           persist-credentials: false
-      - name: Clean source while retaining the Cargo build cache
-        id: clean_source
-        run: |
-          set -euo pipefail
-          git reset --hard "$CI_CANDIDATE"
-          git clean -ffdx -e /target/
-          rm -rf -- target/w4-acceptance target/w5-acceptance target/phase-1-acceptance
-          test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
-
-      - name: Verify external model volume
-        run: |
-          set -euo pipefail
-          mount | grep -F ' on /Volumes/defdisk ('
-          test -d "$ALLOY_MODELS_ROOT"
-          test -f "$ALLOY_QWEN3_ARTIFACT/model.safetensors"
-          test -d "$ALLOY_MODELS_ROOT/alloy-qwen3-14b-4bit"
-
-      - name: Node runtime
-        uses: actions/setup-node@v5
-        with:
-          node-version: '26.13.0'
-          cache: npm
-          cache-dependency-path: ts/cli/package-lock.json
-      - name: Inspect Homebrew host locks
-        run: node scripts/homebrew/host-check.mjs
-
-      - name: Retain early Homebrew host evidence
-        if: ${{ always() && steps.clean_source.outcome == 'success' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: homebrew-host-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/phase-1-acceptance/homebrew-host/
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Install CLI build dependencies
-        run: cd ts/cli && npm ci
-
-      - name: "Test 13: real Qwen3 incremental CLI stream"
-        if: ${{ !cancelled() }}
-        timeout-minutes: 35
-        run: bash ts/cli/scripts/qwen3_end_to_end_stream.sh
-
-      - name: "Test 14: real daemon restart, history, and SSD KV restore"
-        if: ${{ !cancelled() }}
-        timeout-minutes: 40
-        run: bash ts/cli/scripts/session_restart_real_model.sh
-
-      - name: "P2-16: mocked-inference tool round-trip latency"
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$ALLOY_ACCEPTANCE_OUTPUT_DIR/phase-2"
-          cargo test --locked -p harness-core --test tool_latency tool_roundtrip_overhead_under_50ms -- --exact --nocapture 2>&1 | tee "$ALLOY_ACCEPTANCE_OUTPUT_DIR/phase-2/tool-latency.log"
-
-      - name: "P2-15: real Qwen3 tool loop and plugin hooks"
-        if: ${{ !cancelled() }}
-        timeout-minutes: 40
+      - name: Record workflow provenance
+        shell: bash
         env:
-          ALLOY_E2E_EXPECTED_COMMIT: ${{ github.sha }}
-        run: bash ts/cli/scripts/phase2_tool_loop_real_model.sh
-
-      - name: "M9: real 4B and 14B memory acceptance"
-        if: ${{ !cancelled() }}
-        timeout-minutes: 45
-        env:
-          ALLOY_M9_MODEL_A_DIR: /Volumes/defdisk/alloy-omlx-models/alloy-qwen3-4b-4bit
-          ALLOY_M9_MODEL_B_DIR: /Volumes/defdisk/alloy-omlx-models/alloy-qwen3-14b-4bit
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          mkdir -p "$ALLOY_ACCEPTANCE_OUTPUT_DIR"
-          evidence_dir="$(mktemp -d "$ALLOY_ACCEPTANCE_OUTPUT_DIR/m9-large-model-XXXXXX")"
-          export ALLOY_M9_OUTPUT="$evidence_dir/acceptance.jsonl"
-          driver_status=0
-          bash scripts/large_model_acceptance.sh 2>&1 | tee "$evidence_dir/driver.log" || driver_status=$?
-          node ts/cli/scripts/real-model-acceptance.mjs --summarize-m9 "$ALLOY_M9_OUTPUT"
-          exit "$driver_status"
-
-      - name: Homebrew installed CPU/Metal and real-model acceptance
-        if: ${{ !cancelled() }}
-        timeout-minutes: 90
-        run: exec node scripts/homebrew/ci.mjs
-
-      - name: Clean this run's owned Homebrew resources
+          mkdir -p "$APPROVAL_STORAGE_EVIDENCE"
+          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
+            "$APPROVAL_STORAGE_CANDIDATE" "$SERVER_URL" "$REPOSITORY" "$RUN_ID" "$RUN_ATTEMPT" \
+            > "$APPROVAL_STORAGE_EVIDENCE/workflow.txt"
+      - name: Build existing Linux native environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/arm64 \
+            -t alloy-approval-storage-native:local \
+            -f scripts/docker/Dockerfile.repro scripts/docker \
+            2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/image-build.log"
+      - name: Collect approval and storage gates and complete source sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 \
+            -v "$PWD":/src:ro \
+            -v "$APPROVAL_STORAGE_EVIDENCE":/evidence \
+            -e APPROVAL_STORAGE_CANDIDATE -e CARGO_TERM_COLOR=never \
+            -w /work alloy-approval-storage-native:local \
+            bash -euo pipefail -c '
+              umask 077
+              # Dockerfile.repro already installs and verifies Python.
+              python3 --version
+              tar -C /src --exclude=target -cf - . | tar --no-same-owner -C /work -xf -
+              test "$(git rev-parse HEAD)" = "$APPROVAL_STORAGE_CANDIDATE"
+              rustup component add rustfmt clippy
+              python3 scripts/approval_storage_evidence.py \
+                --repo /work --expected-commit "$APPROVAL_STORAGE_CANDIDATE" \
+                --output /evidence/results
+            ' 2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/collector-driver.log"
+      - name: Return private Linux evidence to the upload user
         if: ${{ always() }}
-        timeout-minutes: 5
-        shell: /usr/bin/python3 -I -B /Library/AlloyCI/releases/98da78d31311024191fac8e02751f2bfd3a5457a/mac_locked_step.py --cleanup {0}
-        run: exec node scripts/homebrew/ci.mjs --cleanup-owned
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Preserve 0700/0600 privacy; only transfer this run's evidence ownership.
+          sudo chown -hR -- "$(id -u):$(id -g)" "$APPROVAL_STORAGE_EVIDENCE"
 
-      - name: Retain Phase 1 and Homebrew acceptance evidence
-        if: ${{ always() && steps.clean_source.outcome == 'success' }}
+      - name: Retain approval and storage Linux evidence even after failure
+        if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
-          name: phase-1-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/phase-1-acceptance/
+          name: approval-storage-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.APPROVAL_STORAGE_EVIDENCE }}/
           if-no-files-found: error
           retention-days: 30
 
-  mac:
-    name: mac-metal
-    needs: [mac_pr_native, mac_core, mac_integration]
+  required:
+    name: ci-required
+    needs: [cli, linux, mac_pr_native, mac_package, approval_storage_linux]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Require trusted-main persistent macOS shards
-        if: >-
-          github.event_name != 'pull_request' &&
-          github.ref == 'refs/heads/main'
+      - name: Require every source, native and installed-package contract
         env:
-          PR_NATIVE: ${{ needs.mac_pr_native.result }}
-          CORE: ${{ needs.mac_core.result }}
-          INTEGRATION: ${{ needs.mac_integration.result }}
-        run: test "$PR_NATIVE" = skipped && test "$CORE" = success && test "$INTEGRATION" = success
-      - name: Require isolated pull-request macOS validation
-        if: github.event_name == 'pull_request'
-        env:
-          PR_NATIVE: ${{ needs.mac_pr_native.result }}
-          CORE: ${{ needs.mac_core.result }}
-          INTEGRATION: ${{ needs.mac_integration.result }}
-        run: test "$PR_NATIVE" = success && test "$CORE" = skipped && test "$INTEGRATION" = skipped
-      - name: Reject unsupported persistent-runner dispatch refs
-        if: >-
-          github.event_name != 'pull_request' &&
-          github.ref != 'refs/heads/main'
-        run: exit 1
-
-  approval_storage_mac:
-    # Preserve the required approval check without queuing a duplicate complete
-    # workspace run on the same physical Mac. mac-core also requires its upload.
-    name: approval-storage-macos-arm64
-    needs: [mac_pr_native, mac_core]
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require trusted-main approval/storage macOS evidence
-        if: >-
-          github.event_name != 'pull_request' &&
-          github.ref == 'refs/heads/main'
-        env:
-          PR_NATIVE: ${{ needs.mac_pr_native.result }}
-          CORE: ${{ needs.mac_core.result }}
-        run: test "$PR_NATIVE" = skipped && test "$CORE" = success
-      - name: Require pull-request approval/storage native suites
-        if: github.event_name == 'pull_request'
-        env:
-          PR_NATIVE: ${{ needs.mac_pr_native.result }}
-          CORE: ${{ needs.mac_core.result }}
-        run: test "$PR_NATIVE" = success && test "$CORE" = skipped
-      - name: Reject unsupported approval-runner dispatch refs
-        if: >-
-          github.event_name != 'pull_request' &&
-          github.ref != 'refs/heads/main'
-        run: exit 1
+          CLI: ${{ needs.cli.result }}
+          LINUX: ${{ needs.linux.result }}
+          NATIVE: ${{ needs.mac_pr_native.result }}
+          PACKAGE: ${{ needs.mac_package.result }}
+          STORAGE: ${{ needs.approval_storage_linux.result }}
+        run: test "$CLI" = success && test "$LINUX" = success && test "$NATIVE" = success && test "$PACKAGE" = success && test "$STORAGE" = success
