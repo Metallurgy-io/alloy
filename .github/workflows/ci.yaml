@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Rust format
@@ -28,7 +28,7 @@ jobs:
       - name: CI contract invariants
         run: ruby scripts/tests/ci_partition_test.rb
       - name: Node runtime
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
           cache: npm
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: pins and corpus
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: build native test image
@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: build native test image
@@ -116,7 +116,7 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -206,7 +206,7 @@ jobs:
 
       - name: Retain W5 Linux evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w5-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w5-acceptance/linux/
@@ -215,7 +215,7 @@ jobs:
 
       - name: Retain W4 Linux evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: w4-linux-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/w4-acceptance/linux/
