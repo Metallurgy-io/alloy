@@ -57,9 +57,11 @@ export function assertMonitorContract(monitor, machine, qualification) {
   assert.equal(monitor.schema_version, 1);
   assert.equal(monitor.host?.platform, "darwin");
   assert.equal(monitor.host?.architecture, "arm64");
+  const virtual = /^VirtualMac[0-9]+,[0-9]+$/.test(machine);
+  if (qualification === "physical") assert(!virtual, "A virtual machine cannot establish physical qualification");
   const hardware = monitor.host?.accelerators;
   assert.equal(hardware?.source, "ioreport");
-  if (qualification === "package" && /^VirtualMac[0-9]+,[0-9]+$/.test(machine) && hardware.status === "unavailable") {
+  if (qualification === "package" && virtual && hardware.status === "unavailable") {
     assert.equal(hardware.error, "alloy-metrics: No supported IOReport energy or performance-state channels were found.");
     for (const key of ["sampled_at_unix_ms", "age_ms", "sample_duration_ms", "cpu_power_mw", "gpu_power_mw", "ane_power_mw"]) assert.equal(hardware[key], null, `Unsupported sampler fabricated ${key}`);
     assert.deepEqual(hardware.cpu_clusters, []);
@@ -69,7 +71,7 @@ export function assertMonitorContract(monitor, machine, qualification) {
   assert.equal(hardware.effective_uid, process.geteuid(), "Native sampler ran with a different effective user");
   assert(Number.isFinite(hardware.sample_duration_ms) && hardware.sample_duration_ms > 0);
   assert([hardware.cpu_power_mw, hardware.gpu_power_mw, hardware.ane_power_mw].some((value) => typeof value === "number" && Number.isFinite(value) && value >= 0), "Native sampler produced no real power counters");
-  return { ...hardware, physical_qualification: "passed", machine };
+  return { ...hardware, physical_qualification: virtual ? "unavailable" : "passed", machine };
 }
 
 export function parseArguments(argv) {

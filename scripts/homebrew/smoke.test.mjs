@@ -292,5 +292,7 @@ test("VM monitoring is unsupported only for the exact OS-identified capability; 
   }
   const ready = { source: "ioreport", status: "ready", effective_uid: process.geteuid(), sample_duration_ms: 100, cpu_power_mw: 1 };
   assert.equal(assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: ready } }, "Mac14,2", "physical").physical_qualification, "passed");
+  assert.equal(assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: ready } }, "VirtualMac2,1", "package").physical_qualification, "unavailable");
+  assert.throws(() => assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: ready } }, "VirtualMac2,1", "physical"));
   assert.throws(() => assertMonitorContract({ ...monitor, host: { ...monitor.host, accelerators: { ...ready, effective_uid: -1 } } }, "Mac14,2", "physical"));
 });

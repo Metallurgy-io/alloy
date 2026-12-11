@@ -8,6 +8,10 @@ import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { createSourceSnapshot } from "./source.mjs";
 
+const realNow = performance.now.bind(performance);
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+
 const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, GIT_OPTIONAL_LOCKS: "0" };
 function git(args, allowed = [0]) {
   const result = spawnSync("git", args, { env: gitEnv, encoding: "utf8", timeout: 15000, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024 });
@@ -191,10 +195,10 @@ function blockedClone(f, { ignoreTerm = false } = {}) {
     ALLOY_REAL_GIT: realGit, ALLOY_SNAPSHOT_GATE: gate } };
 }
 async function waitForFile(filename) {
-  const deadline = performance.now() + 5000;
+  const deadline = realNow() + 5000;
   while (!fs.existsSync(filename)) {
-    assert(performance.now() < deadline, "clone never entered its deterministic gate");
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert(realNow() < deadline, "clone never entered its deterministic gate");
+    await new Promise((resolve) => realSetTimeout(resolve, 10));
   }
 }
 function assertStopped(gate) {
@@ -220,9 +224,26 @@ test("AbortSignal cancels an occupied clone and removes only its new destination
 test("the overall deadline kills a clone that ignores TERM and removes its partial snapshot", async (t) => {
   const f = fixture(t);
   const gate = blockedClone(f, { ignoreTerm: true });
+  // Keep fixture/process startup outside the simulated operation clock. Fire
+  // the unchanged 3-second deadline only after the TERM-ignoring clone exists.
+  const deadlines = new Set();
+  t.mock.method(performance, "now", () => 0);
+  t.mock.method(globalThis, "setTimeout", (callback, delay, ...args) => {
+    if (delay !== 3000) return realSetTimeout(callback, delay, ...args);
+    const timer = { active: true, fire: () => callback(...args) };
+    deadlines.add(timer);
+    return timer;
+  });
+  t.mock.method(globalThis, "clearTimeout", (timer) => {
+    if (deadlines.has(timer)) timer.active = false;
+    else realClearTimeout(timer);
+  });
   const pending = createSourceSnapshot({ sourceRoot: f.source, ...f, env: gate.env, timeoutMs: 3000 });
   pending.catch(() => {});
   await Promise.race([waitForFile(gate.gate), pending.then(() => { throw new Error("snapshot unexpectedly completed before clone gate"); })]);
+  const active = [...deadlines].filter(timer => timer.active);
+  assert.equal(active.length, 1, "clone must own exactly one 3-second deadline");
+  active[0].fire();
   await assert.rejects(pending, /timed out/);
   assertStopped(gate.gate);
   assert(!fs.existsSync(f.destination));

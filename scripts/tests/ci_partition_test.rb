@@ -111,6 +111,8 @@ class CiPartitionTest < Minitest::Test
   end
 
   def test_fast_pr_gate_and_full_release_gate_are_distinct_and_fail_closed
+    assert_includes @workflow.fetch("concurrency").fetch("group"), "github.event.pull_request.number"
+    refute_includes @workflow.fetch("concurrency").fetch("group"), "github.head_ref"
     check_gate(@jobs, %w[cli linux], "ci-required")
     check_gate(@full_jobs, %w[cli linux mac_pr_native mac_package approval_storage_linux], "release-qualified")
     assert_includes commands("cli"), "unittest discover -s scripts/tests -p 'test_*.py'"
