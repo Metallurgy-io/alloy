@@ -1,0 +1,73 @@
+name: stage-qualified-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Full main commit SHA to release
+        required: true
+        type: string
+      qualification_run:
+        description: Successful release-qualification run for that exact SHA
+        required: true
+        type: string
+      tag:
+        description: New version tag, for example v0.1.0-rc.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Require exact successful full qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os,re; assert re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", os.environ["RELEASE_TAG"]), "Invalid version tag"'
+          python3 -B scripts/ci/release_gate.py --repository "$GITHUB_REPOSITORY" \
+            --candidate "$CANDIDATE" --run-id "$QUALIFICATION_RUN" \
+            --output "$RUNNER_TEMP/release-gate.json"
+
+  stage:
+    needs: [verify]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Recheck qualification and stage a draft for operator publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/ci/release_gate.py --repository "$GITHUB_REPOSITORY" \
+            --candidate "$CANDIDATE" --run-id "$QUALIFICATION_RUN" \
+            --output "$RUNNER_TEMP/release-gate.json"
+          # Creation fails if this tag exists; never adopt or retarget a tag.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$CANDIDATE" > "$RUNNER_TEMP/tag.json"
+          printf 'Native/package qualification: %s/%s/actions/runs/%s\n\nCandidate: %s\n\nPhysical power and full-model acceptance remain separate operator requirements.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$QUALIFICATION_RUN" "$CANDIDATE" > "$RUNNER_TEMP/notes.md"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --target "$CANDIDATE" --draft --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP/release-gate.json"

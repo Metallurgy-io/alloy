@@ -1,63 +1,28 @@
 #!/usr/bin/env bash
-# Verify before every push; CI runner services are managed outside the checkout.
-# Skip explicitly with: SKIP_HOOKS=1 git push
+# Fast source gate; full native and installed-package proof belongs to release qualification.
 set -euo pipefail
-# Storage tests require private database-parent directories, as CI does.
 umask 077
-
-if [ -n "${SKIP_HOOKS:-}" ]; then
-  exit 0
-fi
-
-# Drain the pushed-ref information supplied by Git.
+if [ -n "${SKIP_HOOKS:-}" ]; then exit 0; fi
 cat >/dev/null
-
+if [ "$(uname -s)" = Darwin ]; then
+  # GUI Git clients may inherit only system paths. Preserve an explicitly
+  # selected Node runtime while making installed source-check tools available.
+  selected_node_dir=""
+  if command -v node >/dev/null 2>&1; then selected_node_dir="$(dirname "$(command -v node)")"; fi
+  export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+  if [ -n "$selected_node_dir" ]; then export PATH="$selected_node_dir:$PATH"; fi
+fi
 cd "$(git rev-parse --show-toplevel)"
 
-BRANCH="$(git symbolic-ref --quiet --short HEAD || git rev-parse --short HEAD)"
-echo "==> pre-push: local Mac verification on ${BRANCH}"
-
-fail() {
-  echo "pre-push: $*" >&2
-  exit 1
-}
-
-
-# These native commands do not use Docker or start a CI runner service.
-if [ "$(uname -s)" = Darwin ]; then
-  export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-fi
+cargo fmt --all -- --check
 python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
 ruby scripts/tests/ci_partition_test.rb
-
-echo "==> MLX FFI tests"
-cargo test --locked -p mlx-ffi \
-  --no-fail-fast -- --test-threads=1
-
-echo "==> Inference infrastructure tests"
-cargo test --locked -p inference-infra --all-targets
-
-echo "==> Qwen3 tests"
-cargo test --locked -p qwen3 --all-targets
-cargo test --locked -p qwen3 --doc
-
-echo "==> Engine all-target check"
-cargo check --locked -p engine --all-targets
-
-echo "==> Engine tests"
-cargo test --locked -p engine --all-targets
-cargo test --locked -p engine --doc
-
-echo "==> Engine documentation (warnings are errors)"
-RUSTDOCFLAGS="${RUSTDOCFLAGS:+${RUSTDOCFLAGS} }-D warnings" \
-  cargo doc --locked -p engine --no-deps
-
-echo "==> Harness-core tests"
-cargo test --locked -p harness-core --all-targets
-cargo test --locked -p harness-core --doc
-
-echo "==> Alloyd tests"
-cargo test --locked -p alloyd --all-targets
-cargo test --locked -p alloyd --doc
-
-echo "==> pre-push: green"
+node -e 'const expected=require("./ts/cli/package.json").engines.node; if(process.versions.node!==expected) { console.error(`Use pinned Node ${expected}; found ${process.versions.node}`); process.exit(1); }'
+(
+  cd ts/cli
+  npm ci
+  npm test
+  node --test scripts/real-model-acceptance.test.mjs
+  node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs
+)
+echo "==> pre-push: fast source gate passed; full release qualification is separate"

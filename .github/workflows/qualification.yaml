@@ -1,0 +1,521 @@
+name: release-qualification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cli:
+    if: github.ref == 'refs/heads/main'
+    name: cli
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Complete Python regression discovery
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: CI contract invariants
+        run: ruby scripts/tests/ci_partition_test.rb
+      - name: Node runtime
+        uses: actions/setup-node@v5
+        with:
+          node-version: '26.13.0'
+          cache: npm
+          cache-dependency-path: ts/cli/package-lock.json
+      - name: CLI and monitor tests
+        working-directory: ts/cli
+        run: npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs
+
+  linux_foundation:
+    if: github.ref == 'refs/heads/main'
+    name: linux-foundation
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: pins and corpus
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-jsonschema
+          bash scripts/pins_check.sh --test
+          bash bench/corpus/validate.sh
+      - name: bindgen image and test 10
+        run: |
+          set -euo pipefail
+          docker build --platform linux/arm64 -t alloy-builder:phase0 -f scripts/docker/Dockerfile scripts/docker
+          bash scripts/bindgen_check.sh --test
+      - name: inventory gate
+        run: bash scripts/coverage_inventory.sh --test
+
+  linux_repro:
+    if: github.ref == 'refs/heads/main'
+    name: linux-reproducibility
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: build native test image
+        run: docker build --platform linux/arm64 -t alloy-native-builder:phase0 -f scripts/docker/Dockerfile.repro scripts/docker
+      - name: native build reproducibility
+        run: ALLOY_BUILDER_IMAGE=alloy-native-builder:phase0 bash scripts/repro_check.sh --test
+
+  linux_engine:
+    if: github.ref == 'refs/heads/main'
+    name: linux-engine-and-native
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: build native test image
+        run: docker build --platform linux/arm64 -t alloy-native-builder:phase0 -f scripts/docker/Dockerfile.repro scripts/docker
+      - name: tool registry, FFI, infrastructure, Qwen3, and engine verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 -v "$PWD":/src:ro \
+            -e CARGO_TERM_COLOR=never -w /work alloy-native-builder:phase0 \
+            bash -euo pipefail -c '
+              umask 077
+              tar -C /src --exclude=target --exclude=.git -cf - . | tar -C /work -xf -
+              cargo test --locked -p alloy-process-owner --all-targets
+              cargo test --locked -p tool-registry --all-targets
+              cargo test --locked -p tool-registry --doc
+              cargo test --locked -p mlx-ffi --all-targets -- --test-threads=1
+              cargo test --locked -p inference-infra --all-targets
+              cargo test --locked -p qwen3 --all-targets
+              cargo test --locked -p qwen3 --doc
+              cargo test --locked -p llama3 --all-targets
+              cargo test --locked -p llama3 --doc
+              cargo test --locked -p smollm --all-targets
+              cargo test --locked -p smollm --doc
+              cargo check --locked -p engine --all-targets
+              cargo test --locked -p engine --all-targets
+              cargo test --locked -p engine --doc
+              RUSTDOCFLAGS="-D warnings" cargo doc --locked -p engine --no-deps
+            '
+
+  linux_core:
+    if: github.ref == 'refs/heads/main'
+    name: linux-core-and-acceptance
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: build native test image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker build --platform linux/arm64 \
+            -t alloy-native-builder:phase0 \
+            -f scripts/docker/Dockerfile.repro \
+            scripts/docker
+
+      - name: harness-core, alloyd, and acceptance verification
+        shell: bash
+        env:
+          CI_PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w4-acceptance/linux target/w5-acceptance/linux
+          for evidence in target/w4-acceptance/linux target/w5-acceptance/linux; do
+            printf 'checkout=%s\npr_head=%s\ntree=%s\n' "$GITHUB_SHA" "$CI_PR_HEAD" "$(git rev-parse 'HEAD^{tree}')" > "$evidence/ci-identity.txt"
+          done
+          docker run --rm --platform linux/arm64 \
+            -v "$PWD":/src:ro \
+            -v "$PWD/target/w4-acceptance/linux":/evidence \
+            -v "$PWD/target/w5-acceptance/linux":/w5-evidence \
+            -e ALLOY_W5_OUTPUT=/w5-evidence \
+            -e ALLOY_W5_CANDIDATE="${{ github.sha }}" \
+            -e ALLOY_W4_OUTPUT=/evidence \
+            -e ALLOY_W4_CANDIDATE="${{ github.sha }}" \
+            -e CARGO_TERM_COLOR=never \
+            -w /work \
+            alloy-native-builder:phase0 \
+            bash -euo pipefail -c '
+              umask 077
+              # Compile from a writable copy, preserving the read-only
+              # source checkout and excluding previous build artifacts.
+              tar -C /src \
+                --exclude=target \
+                --exclude=.git \
+                -cf - . |
+                tar -C /work -xf -
+
+              echo "::group::Format check"
+              rustup component add rustfmt clippy 2>/dev/null || true
+              cargo fmt --all -- --check
+              echo "::endgroup::"
+
+              echo "::group::Clippy workspace lint"
+              cargo clippy --locked --workspace --all-targets -- -D warnings
+              echo "::endgroup::"
+
+              echo "::group::Harness-core all-target tests"
+              cargo test --locked -p harness-core --all-targets
+              echo "::endgroup::"
+
+              echo "::group::Harness-core documentation tests"
+              cargo test --locked -p harness-core --doc
+              echo "::endgroup::"
+
+              echo "::group::Alloyd all-target tests"
+              cargo test --locked -p alloyd --all-targets
+              echo "::endgroup::"
+
+              echo "::group::Alloyd documentation tests"
+              cargo test --locked -p alloyd --doc
+              echo "::endgroup::"
+
+              echo "::group::Builtin named gates and evidence"
+              RUSTDOCFLAGS="-D warnings" cargo doc --locked -p tool-registry -p harness-core -p engine --no-deps
+              bash scripts/builtin_acceptance.sh
+              bash scripts/plugin_acceptance.sh
+              grep -Fx "exit_code=0" /evidence/status.txt
+              test -s /evidence/p2-07-run.log && test -s /evidence/p2-09-run.log
+              test -s /w5-evidence/report.json
+              echo "::endgroup::"
+            '
+
+      - name: Return private Linux acceptance evidence to the upload user
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown -hR -- "$(id -u):$(id -g)" target/w4-acceptance/linux target/w5-acceptance/linux
+
+      - name: Retain W5 Linux evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: w5-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/w5-acceptance/linux/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain W4 Linux evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: w4-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/w4-acceptance/linux/
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    name: linux-arm64
+    needs: [linux_foundation, linux_repro, linux_engine, linux_core]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every Linux shard
+        env:
+          FOUNDATION: ${{ needs.linux_foundation.result }}
+          REPRO: ${{ needs.linux_repro.result }}
+          ENGINE: ${{ needs.linux_engine.result }}
+          CORE: ${{ needs.linux_core.result }}
+        run: test "$FOUNDATION" = success && test "$REPRO" = success && test "$ENGINE" = success && test "$CORE" = success
+
+  mac_pr_native:
+    if: github.ref == 'refs/heads/main'
+    # This standard GitHub-hosted image is a fresh VM for this job. Do not add
+    # persistent credentials, host mounts, or cross-run writable caches here.
+    name: mac-pr-native-isolated
+    outputs:
+      installed_package_passed: ${{ steps.installed_package.outputs.passed }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      CI_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Initialize isolated native evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/mac-pr-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$evidence"
+          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
+            "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            > "$evidence/workflow.txt"
+          printf 'PR_NATIVE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
+
+      - name: Checkout exact candidate
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ env.CI_CANDIDATE }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Node runtime without a shared cache
+        uses: actions/setup-node@v5
+        with:
+          node-version: '26.13.0'
+
+      - name: CLI and monitor tests on isolated macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd ts/cli
+          { npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs; } \
+            2>&1 | tee "$PR_NATIVE_EVIDENCE/cli.log"
+
+      - name: Host lock regression on isolated macOS
+        shell: bash
+        run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
+
+      - name: Pinned Python for independent position reference
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Capture hash-pinned upstream on this Metal device
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/position-reference-venv"
+          "$RUNNER_TEMP/position-reference-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'mlx==0.32.4' 'mlx-lm==0.31.2' 'numpy==2.4.2'
+          "$RUNNER_TEMP/position-reference-venv/bin/python" -I -B scripts/ci/capture_position_reference.py \
+            --fixture crates/inference-infra/tests/fixtures/ministral3_position \
+            --output "$PR_NATIVE_EVIDENCE/position-reference"
+          printf 'ALLOY_MINISTRAL3_POSITION_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/verified-reference.json" >> "$GITHUB_ENV"
+          printf 'ALLOY_PHI_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/phi-model/verified-reference.json" >> "$GITHUB_ENV"
+          printf 'ALLOY_QWEN35_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/qwen35-model/verified-reference.json" >> "$GITHUB_ENV"
+
+      - name: Retain independent position reference
+        uses: actions/upload-artifact@v6
+        with:
+          name: position-reference-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
+          if-no-files-found: error
+
+      - name: Install and report the pinned native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin="$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          rustup toolchain install "$pin" --profile minimal --component rustfmt --component clippy
+          rustc --version
+          xcrun -sdk macosx metal --version
+
+      - name: Complete inference GPU diagnostics before workspace verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cargo test -vv --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
+            2>&1 | tee "$PR_NATIVE_EVIDENCE/inference-preflight.log"
+
+      - name: Approval/storage and complete native workspace verification
+        id: pr_native_collector
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
+          test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
+          rustup component add rustfmt clippy
+          python3 scripts/approval_storage_evidence.py \
+            --repo "$PWD" --expected-commit "$CI_CANDIDATE" \
+            --output "$PR_NATIVE_EVIDENCE/approval-results" \
+            --github-verdict-output "$GITHUB_OUTPUT" --native-parallel-packages \
+            2>&1 | tee "$PR_NATIVE_EVIDENCE/native.log"
+
+      - name: Require passing isolated native tests
+        if: steps.pr_native_collector.outputs.tests_passed != 'true'
+        shell: bash
+        run: exit 1
+
+      - name: Builtin acceptance on isolated macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ALLOY_W4_CANDIDATE="$CI_CANDIDATE"
+          export ALLOY_W4_OUTPUT="$PR_NATIVE_EVIDENCE/w4"
+          mkdir -p "$ALLOY_W4_OUTPUT"
+          printf 'checkout=%s\npr_head=%s\ntree=%s\n' \
+            "$CI_CANDIDATE" "$CI_CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" \
+            > "$ALLOY_W4_OUTPUT/ci-identity.txt"
+          bash scripts/builtin_acceptance.sh
+          grep -Fx 'exit_code=0' "$ALLOY_W4_OUTPUT/status.txt"
+          test -s "$ALLOY_W4_OUTPUT/p2-07-run.log" && test -s "$ALLOY_W4_OUTPUT/p2-09-run.log"
+
+      - name: Plugin acceptance on isolated macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ALLOY_W5_CANDIDATE="$CI_CANDIDATE"
+          export ALLOY_W5_OUTPUT="$PR_NATIVE_EVIDENCE/w5"
+          mkdir -p "$ALLOY_W5_OUTPUT"
+          printf 'checkout=%s\npr_head=%s\ntree=%s\n' \
+            "$CI_CANDIDATE" "$CI_CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" \
+            > "$ALLOY_W5_OUTPUT/ci-identity.txt"
+          bash scripts/plugin_acceptance.sh
+          test -s "$ALLOY_W5_OUTPUT/report.json"
+
+      - name: Build, install and exercise the exact candidate through Homebrew
+        id: installed_package
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ALLOY_ACCEPTANCE_OUTPUT_DIR="$RUNNER_TEMP/installed-package"
+          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
+          node scripts/homebrew/ci.mjs --package-only
+          printf 'passed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Retain installation evidence
+        if: ${{ always() && steps.installed_package.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: installed-package-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-package/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Retain isolated pull-request native evidence
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: mac-pr-native-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PR_NATIVE_EVIDENCE }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  mac_package:
+    # Reuse this candidate's disposable Mac allocation. Never duplicate a Mac
+    # request merely to obtain another status name during capacity shortages.
+    name: mac-installed-package
+    needs: [mac_pr_native]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the successful installed-package operation
+        env:
+          NATIVE: ${{ needs.mac_pr_native.result }}
+          INSTALLED: ${{ needs.mac_pr_native.outputs.installed_package_passed }}
+        run: test "$NATIVE" = success && test "$INSTALLED" = true
+
+  approval_storage_linux:
+    if: github.ref == 'refs/heads/main'
+    name: approval-storage-linux-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    env:
+      APPROVAL_STORAGE_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Initialize evidence path on runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/approval-storage-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-linux"
+          mkdir -p "$evidence"
+          printf 'APPROVAL_STORAGE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
+      - name: Checkout exact candidate with history
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.APPROVAL_STORAGE_CANDIDATE }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Record workflow provenance
+        shell: bash
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$APPROVAL_STORAGE_EVIDENCE"
+          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
+            "$APPROVAL_STORAGE_CANDIDATE" "$SERVER_URL" "$REPOSITORY" "$RUN_ID" "$RUN_ATTEMPT" \
+            > "$APPROVAL_STORAGE_EVIDENCE/workflow.txt"
+      - name: Build existing Linux native environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --platform linux/arm64 \
+            -t alloy-approval-storage-native:local \
+            -f scripts/docker/Dockerfile.repro scripts/docker \
+            2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/image-build.log"
+      - name: Collect approval and storage gates and complete source sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 \
+            -v "$PWD":/src:ro \
+            -v "$APPROVAL_STORAGE_EVIDENCE":/evidence \
+            -e APPROVAL_STORAGE_CANDIDATE -e CARGO_TERM_COLOR=never \
+            -w /work alloy-approval-storage-native:local \
+            bash -euo pipefail -c '
+              umask 077
+              # Dockerfile.repro already installs and verifies Python.
+              python3 --version
+              tar -C /src --exclude=target -cf - . | tar --no-same-owner -C /work -xf -
+              test "$(git rev-parse HEAD)" = "$APPROVAL_STORAGE_CANDIDATE"
+              rustup component add rustfmt clippy
+              python3 scripts/approval_storage_evidence.py \
+                --repo /work --expected-commit "$APPROVAL_STORAGE_CANDIDATE" \
+                --output /evidence/results
+            ' 2>&1 | tee "$APPROVAL_STORAGE_EVIDENCE/collector-driver.log"
+      - name: Return private Linux evidence to the upload user
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Preserve 0700/0600 privacy; only transfer this run's evidence ownership.
+          sudo chown -hR -- "$(id -u):$(id -g)" "$APPROVAL_STORAGE_EVIDENCE"
+
+      - name: Retain approval and storage Linux evidence even after failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: approval-storage-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.APPROVAL_STORAGE_EVIDENCE }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  required:
+    name: release-qualified
+    needs: [cli, linux, mac_pr_native, mac_package, approval_storage_linux]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every source, native and installed-package contract
+        env:
+          CLI: ${{ needs.cli.result }}
+          LINUX: ${{ needs.linux.result }}
+          NATIVE: ${{ needs.mac_pr_native.result }}
+          PACKAGE: ${{ needs.mac_package.result }}
+          STORAGE: ${{ needs.approval_storage_linux.result }}
+        run: test "$CLI" = success && test "$LINUX" = success && test "$NATIVE" = success && test "$PACKAGE" = success && test "$STORAGE" = success

@@ -8,10 +8,12 @@ class CiPartitionTest < Minitest::Test
   def setup
     @workflow = YAML.load_file(File.expand_path("../../.github/workflows/ci.yaml", __dir__))
     @jobs = @workflow.fetch("jobs")
+    @qualification = YAML.load_file(File.expand_path("../../.github/workflows/qualification.yaml", __dir__))
+    @full_jobs = @qualification.fetch("jobs")
   end
 
-  def commands(job)
-    @jobs.fetch(job).fetch("steps").filter_map { |step| step["run"] }
+  def commands(job, jobs = @jobs)
+    jobs.fetch(job).fetch("steps").filter_map { |step| step["run"] }
       .join("\n").gsub(/\\\s*\n\s*/, " ").gsub(/\s+/, " ")
   end
 
@@ -45,11 +47,11 @@ class CiPartitionTest < Minitest::Test
   end
 
   def test_all_events_use_hosted_native_and_package_checks
-    assert_equal 1, @jobs.values.count { |job| job["runs-on"] == "macos-15" }
+    assert_equal 1, @full_jobs.values.count { |job| job["runs-on"] == "macos-15" }
     %w[mac_pr_native].each do |name|
-      job = @jobs.fetch(name)
+      job = @full_jobs.fetch(name)
       assert_equal "macos-15", job.fetch("runs-on")
-      refute job.key?("if")
+      assert_equal "github.ref == 'refs/heads/main'", job.fetch("if")
       refute job.key?("environment")
       assert_equal "${{ github.event.pull_request.head.sha || github.sha }}", job.fetch("env").fetch("CI_CANDIDATE")
       checkout = job.fetch("steps").find { |step| step["uses"] == "actions/checkout@v5" }.fetch("with")
@@ -58,7 +60,7 @@ class CiPartitionTest < Minitest::Test
       refute_includes job.to_s, "/Volumes/"
       refute job.fetch("steps").any? { |step| step["uses"]&.start_with?("actions/cache@") }
     end
-    native = commands("mac_pr_native")
+    native = commands("mac_pr_native", @full_jobs)
     %w[approval_storage_evidence.py builtin_acceptance.sh plugin_acceptance.sh capture_position_reference.py].each { |gate| assert_includes native, gate }
     assert_includes native, "--native-parallel-packages"
     assert_includes native, "cargo test -vv --locked -p inference-infra"
@@ -66,10 +68,10 @@ class CiPartitionTest < Minitest::Test
     assert_includes native, "mlx==0.32.4"
     assert_includes native, "mlx-lm==0.31.2"
     assert_includes native, "node scripts/homebrew/ci.mjs --package-only"
-    assert_equal "${{ steps.installed_package.outputs.passed }}", @jobs.fetch("mac_pr_native").fetch("outputs").fetch("installed_package_passed")
-    package = @jobs.fetch("mac_package")
+    assert_equal "${{ steps.installed_package.outputs.passed }}", @full_jobs.fetch("mac_pr_native").fetch("outputs").fetch("installed_package_passed")
+    package = @full_jobs.fetch("mac_package")
     assert_equal ["mac_pr_native"], package.fetch("needs")
-    assert_equal "${{ always() }}", package.fetch("if")
+    assert_equal "${{ always() && github.ref == 'refs/heads/main' }}", package.fetch("if")
     step = package.fetch("steps").first
     [nil, "", "false", "missing"].each do |proof|
       _, status = Open3.capture2e({"NATIVE" => "success", "INSTALLED" => proof}, "bash", "-c", step.fetch("run"))
@@ -90,11 +92,12 @@ class CiPartitionTest < Minitest::Test
     end
   end
 
-  def test_required_gate_rejects_missing_failed_skipped_or_cancelled_shards
-    gate = @jobs.fetch("required")
-    assert_equal "ci-required", gate.fetch("name")
-    assert_equal "${{ always() }}", gate.fetch("if")
-    assert_equal %w[cli linux mac_pr_native mac_package approval_storage_linux], gate.fetch("needs")
+  def check_gate(jobs, dependencies, name)
+    gate = jobs.fetch("required")
+    assert_equal name, gate.fetch("name")
+    expected = name == "ci-required" ? "${{ always() }}" : "${{ always() && github.ref == 'refs/heads/main' }}"
+    assert_equal expected, gate.fetch("if")
+    assert_equal dependencies, gate.fetch("needs")
     step = gate.fetch("steps").first
     baseline = step.fetch("env").transform_values { "success" }
     _, status = Open3.capture2e(baseline, "bash", "-c", step.fetch("run"))
@@ -105,6 +108,32 @@ class CiPartitionTest < Minitest::Test
         refute status.success?, "#{key}=#{result} falsely passed"
       end
     end
+  end
+
+  def test_fast_pr_gate_and_full_release_gate_are_distinct_and_fail_closed
+    check_gate(@jobs, %w[cli linux], "ci-required")
+    check_gate(@full_jobs, %w[cli linux mac_pr_native mac_package approval_storage_linux], "release-qualified")
     assert_includes commands("cli"), "unittest discover -s scripts/tests -p 'test_*.py'"
+    refute @jobs.key?("mac_pr_native")
+    refute @jobs.key?("approval_storage_linux")
+    source = File.read(File.expand_path("../../.github/workflows/qualification.yaml", __dir__))
+    refute_match(/^  pull_request:/, source)
+    assert_match(/branches: \[main\]/, source)
+  end
+
+  def test_release_staging_requires_guard_before_write_and_manual_dispatch
+    release = YAML.load_file(File.expand_path("../../.github/workflows/release.yaml", __dir__))
+    jobs = release.fetch("jobs")
+    assert_equal ["verify"], jobs.fetch("stage").fetch("needs")
+    assert_match(/^  workflow_dispatch:/, File.read(File.expand_path("../../.github/workflows/release.yaml", __dir__)))
+    %w[verify stage].each do |name|
+      assert_equal "github.ref == 'refs/heads/main'", jobs.fetch(name).fetch("if")
+      runs = jobs.fetch(name).fetch("steps").filter_map { |step| step["run"] }.join("\n")
+      assert_includes runs, "scripts/ci/release_gate.py"
+    end
+    run = jobs.fetch("stage").fetch("steps").last.fetch("run")
+    assert_operator run.index("scripts/ci/release_gate.py"), :<, run.index("gh release create")
+    assert_includes run, "--draft"
+    assert_includes run, "--verify-tag"
   end
 end
