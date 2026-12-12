@@ -308,7 +308,26 @@ export async function runSetup(
         choice: Choice;
         model: typeof definition;
       }[] = [];
-      for (const model of MODELS) {
+      // Keep previously downloaded Hub revisions selectable offline, even
+      // after switching back to a bundled profile.
+      const libraryModels = [...MODELS];
+      const manifests = path.join(alloyHome(home), "manifests");
+      if (fs.existsSync(manifests)) {
+        for (const entry of fs.readdirSync(manifests, { withFileTypes: true })) {
+          if (!entry.isFile() || !/^hf-qwen3-[a-f0-9]{40}\.json$/.test(entry.name))
+            continue;
+          const id = entry.name.slice(0, -5);
+          if (existing?.profile === id) continue;
+          try {
+            const file = path.join(manifests, entry.name);
+            if (fs.statSync(file).size > 1024 * 1024) continue;
+            libraryModels.push(modelFor(id, file));
+          } catch {
+            // A damaged unrelated pin must not prevent model selection.
+          }
+        }
+      }
+      for (const model of libraryModels) {
         const current = existing?.profile === model.profile;
         const found = await discover({
           home,
@@ -318,6 +337,7 @@ export async function runSetup(
           signal,
         });
         const source = found.some((item) => item.ok) ? "local" : "fetch";
+        if (model.profile.startsWith("hf-") && source !== "local") continue;
         const label = needsBuild(model.profile) ? "  ·  chat unavailable" : "";
         const local = found.find((item) => item.ok);
         const weight = model.files.reduce(

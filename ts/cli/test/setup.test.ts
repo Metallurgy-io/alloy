@@ -160,4 +160,15 @@ test("a downloaded Hub profile reopens offline after manifest key reordering", a
   fs.writeFileSync(file, JSON.stringify({ profiles: [{ id: profile, artifact }] }, null, 2));
   saveSettings({ ...defaultSettings(home), profile, corpus_models: file, artifact: "/hub/model" }, home);
   assert.equal((await runSetup({}, home, options())).profile, profile);
+  await runSetup({ profile: STARTER_MODEL.profile, artifact: "/hub/other" }, home, options());
+  let prompts = 0;
+  const restored = await runSetup({}, home, {
+    ...options(), interactive: true, choose: true,
+    ask: async () => { assert.equal(++prompts, 1); return profile; },
+    discover: async (flags) => flags?.definition?.profile === profile
+      ? [{ ok: true, path: "/hub/model", errors: [], verified: false }] : [],
+  });
+  assert.equal(restored.profile, profile);
+  assert.equal(restored.artifact, "/hub/model");
+  assert.equal(restored.corpus_models, file);
 });
