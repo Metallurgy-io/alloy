@@ -1429,6 +1429,10 @@ impl RuntimeBackend for MlxBackend {
                     "pinned file type or length changed",
                 ));
             }
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            if super::checkpoint_watch::cached(&metadata) == Some(pin.sha256) {
+                continue;
+            }
             let mut buffer = Vec::new();
             buffer
                 .try_reserve_exact(self.limits.verification_chunk_bytes)

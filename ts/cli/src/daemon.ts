@@ -272,6 +272,7 @@ export type StartDaemonOptions = DaemonLaunchOptions & {
   toolsConfig?: string;
   signal?: AbortSignal;
   onReady?: (signal: AbortSignal) => Promise<number>;
+  onInvalidWeights?: () => void;
   readinessTimeoutMs?: number;
   buildTimeoutMs?: number;
   probeTimeoutMs?: number;
@@ -401,6 +402,7 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
     };
     try {
       await Promise.race([ready(), daemon.done.then((result) => {
+        if (/artifact file [^\n]+ sha256 mismatch/.test(daemon.tail())) options.onInvalidWeights?.();
         throw new ProcessFailure(`alloyd exited before API readiness: ${result.error?.message ?? `exit ${exitCode(result)}`}${daemon.tail() ? `\n${daemon.tail()}` : ""}`, exitCode(result) || 1);
       })]);
     } finally { readinessAbort.abort(); }

@@ -346,3 +346,17 @@ fn sequence_workspace_charges_lazy_applications_and_quantizer_tables() {
             .is_err()
     );
 }
+
+#[test]
+fn streamed_workspace_bounds_only_evaluated_expert_batches() {
+    let c = config();
+    let a = c.streamed_workspace_payload_plan(64, 8).unwrap();
+    let b = c.streamed_workspace_payload_plan(64, 32).unwrap();
+    let full = c.sequence_workspace_payload_plan(64, 32).unwrap();
+    assert_eq!(a.quantizer_bytes, b.quantizer_bytes);
+    assert!(a.routed_expert_bytes < b.routed_expert_bytes);
+    assert!(b.routed_expert_bytes < full.routed_expert_bytes);
+    assert_eq!(b.attention_bytes, full.attention_bytes);
+    assert_eq!(b.projection_bytes, full.projection_bytes);
+    assert!(b.total_bytes > a.total_bytes);
+}

@@ -2259,9 +2259,28 @@ impl Bank {
             let ids = native::cast(indices.array(), DType::Uint32, s)?;
             ids.eval()?;
             let ids = ids.data_u32()?;
+            // Group prefill rows by expert so repeated routes share the same
+            // checkpoint read. Undo the permutation before the weighted sum.
+            // Single-token decoding needs no additional gather.
+            let mut order: Vec<u32> = (0..u32::try_from(ids.len())?).collect();
+            let mut inverse = vec![0; ids.len()];
+            let sorted;
+            let grouped;
+            let (ids, input) = if ids.len() > crate::config::STREAMED_ROUTES {
+                order.sort_unstable_by_key(|&i| ids[i as usize]);
+                for (position, &row) in order.iter().enumerate() {
+                    inverse[row as usize] = position as u32;
+                }
+                sorted = order.iter().map(|&i| ids[i as usize]).collect::<Vec<_>>();
+                let rows = indexing::Indices::from_u32_slice(&order, ids.len())?;
+                grouped = indexing::take(input, &rows, Some(0), s)?;
+                (sorted.as_slice(), &grouped)
+            } else {
+                (ids, input)
+            };
             let mut results = Vec::new();
             let width = i32::try_from(input.shape()[1])?;
-            for (offset, chunk) in ids.chunks(8).enumerate() {
+            for (offset, chunk) in ids.chunks(crate::config::STREAMED_ROUTES).enumerate() {
                 let read = |suffix: &str, dtype: DType| -> Result<Array> {
                     let name = format!("{prefix}_{suffix}");
                     let mut cp = file.borrow_mut();
@@ -2274,7 +2293,7 @@ impl Bank {
                 };
                 let weight = read("weight", DType::Uint32)?;
                 let scales = read("weight_scale", DType::Uint8)?;
-                let start = i32::try_from(offset * 8)?;
+                let start = i32::try_from(offset * crate::config::STREAMED_ROUTES)?;
                 let x = indexing::slice(
                     input,
                     &[start, 0],
@@ -2303,7 +2322,12 @@ impl Bank {
                 y.eval()?;
                 results.push(y);
             }
-            return Ok(indexing::concatenate(&results, 0, s)?);
+            let output = indexing::concatenate(&results, 0, s)?;
+            if ids.len() > crate::config::STREAMED_ROUTES {
+                let rows = indexing::Indices::from_u32_slice(&inverse, ids.len())?;
+                return Ok(indexing::take(&output, &rows, Some(0), s)?);
+            }
+            return Ok(output);
         }
         let Self::Packed {
             weight,

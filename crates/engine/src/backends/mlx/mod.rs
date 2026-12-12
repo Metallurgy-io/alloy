@@ -4,7 +4,11 @@ mod architecture;
 mod artifact;
 mod backend;
 mod cache;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod checkpoint_watch;
 mod constraints;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub use checkpoint_watch::hash_checkpoint;
 mod memory;
 mod output;
 
