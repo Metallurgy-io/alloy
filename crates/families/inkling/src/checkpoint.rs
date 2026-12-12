@@ -69,7 +69,36 @@ pub struct ValidatedInventory {
     pub loading_payload_allowance: u64,
 }
 
+impl ValidatedInventory {
+    /// Only expert matrices and per-block scales are paged. Retain the full
+    /// dense upload overlap, outer metadata and 256 MiB for routed staging.
+    pub fn streamed_allowances(&self) -> crate::Result<(u64, u64)> {
+        let mut paged = 0u64;
+        for (name, t) in &self.tensors {
+            if name.starts_with("model.llm.")
+                && name.contains(".mlp.experts.")
+                && (name.ends_with("_weight") || name.ends_with("_weight_scale"))
+            {
+                paged = paged
+                    .checked_add(t.payload_bytes()?)
+                    .ok_or("expert size overflow")?;
+            }
+        }
+        let bound = |value: u64| {
+            value
+                .checked_sub(paged)
+                .and_then(|n| n.checked_add(256 * 1024 * 1024))
+                .ok_or("invalid expert allowance")
+        };
+        Ok((
+            bound(self.resident_payload_allowance)?,
+            bound(self.loading_payload_allowance)?,
+        ))
+    }
+}
+
 pub struct Checkpoint {
+    modified: std::time::SystemTime,
     file: File,
     base: u64,
     size: u64,
@@ -117,6 +146,7 @@ impl<'de> Deserialize<'de> for Header {
 impl Checkpoint {
     pub fn open(path: &Path) -> crate::Result<Self> {
         let mut file = File::open(path)?;
+        let modified = file.metadata()?.modified()?;
         let size = file.metadata()?.len();
         let mut prefix = [0; 8];
         file.read_exact(&mut prefix)?;
@@ -154,6 +184,7 @@ impl Checkpoint {
             return Err("unindexed trailing checkpoint bytes".into());
         }
         Ok(Self {
+            modified,
             file,
             base,
             size,
@@ -210,6 +241,41 @@ impl Checkpoint {
         }
         Ok(out)
     }
+    /// Gather complete first-axis rows on the same validated file handle.
+    pub(crate) fn expert_rows(&mut self, name: &str, ids: &[u32]) -> crate::Result<Vec<u8>> {
+        let t = self.info(name)?;
+        let count = *t.shape.first().ok_or("missing expert axis")?;
+        let [start, end] = t.data_offsets;
+        let stride = usize::try_from(end.checked_sub(start).ok_or("invalid expert range")?)?
+            .checked_div(count)
+            .ok_or("zero experts")?;
+        let size = stride
+            .checked_mul(ids.len())
+            .ok_or("expert read overflow")?;
+        let meta = self.file.metadata()?;
+        if stride == 0
+            || size > 64 * 1024 * 1024
+            || meta.len() != self.size
+            || meta.modified()? != self.modified
+        {
+            return Err("invalid expert read".into());
+        }
+        let mut bytes = vec![0; size];
+        for (&id, buf) in ids.iter().zip(bytes.chunks_exact_mut(stride)) {
+            if id as usize >= count {
+                return Err("expert index outside checkpoint".into());
+            }
+            self.file.seek(SeekFrom::Start(
+                self.base + start + id as u64 * stride as u64,
+            ))?;
+            self.file.read_exact(buf)?;
+        }
+        if self.file.metadata()?.modified()? != self.modified {
+            return Err("checkpoint changed during expert read".into());
+        }
+        Ok(bytes)
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.tensors.keys().map(String::as_str)
     }

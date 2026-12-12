@@ -41,6 +41,12 @@ fn original_text_and_vision_metadata_matches_complete_contract() -> Result<()> {
         plan.resident_payload_allowance
     );
     assert!(plan.loading_payload_allowance > plan.resident_payload_allowance);
+    let (resident, peak) = plan.streamed_allowances()?;
+    assert!(resident > 3_000_000_000 && resident < 5_000_000_000);
+    assert_eq!(
+        peak - resident,
+        plan.loading_payload_allowance - plan.resident_payload_allowance
+    );
     assert_eq!(plan.largest_tensor_bytes, 201024 * 2304 * 2);
     Ok(())
 }

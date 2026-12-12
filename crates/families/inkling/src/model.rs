@@ -43,6 +43,11 @@ struct Nvfp4Outer {
 }
 
 enum Bank {
+    Paged {
+        file: Rc<std::cell::RefCell<Checkpoint>>,
+        prefix: String,
+        outer: Option<Nvfp4Outer>,
+    },
     Dense(Array),
     Packed {
         weight: Array,
@@ -137,10 +142,26 @@ impl Model {
         context: Rc<mlx_ffi::execution::ExecutionContext>,
         cancelled: &mut dyn FnMut() -> bool,
     ) -> Result<Self> {
-        let mut model = Self::load_with_cancel(directory, context.stream(), cancelled)?;
+        Self::original(directory, context, cancelled, false)
+    }
+    pub fn load_streamed(
+        directory: &Path,
+        context: Rc<mlx_ffi::execution::ExecutionContext>,
+        cancelled: &mut dyn FnMut() -> bool,
+    ) -> Result<Self> {
+        Self::original(directory, context, cancelled, true)
+    }
+    fn original(
+        directory: &Path,
+        context: Rc<mlx_ffi::execution::ExecutionContext>,
+        cancelled: &mut dyn FnMut() -> bool,
+        paged: bool,
+    ) -> Result<Self> {
+        let mut model = Self::load_impl(directory, context.stream(), cancelled, paged)?;
         for pair in &model.experts {
             for bank in [&pair.up, &pair.down] {
                 match bank {
+                    Bank::Paged { .. } if paged => {}
                     Bank::Packed { nvfp4: false, .. } | Bank::Packed { nvfp4: true, outer: Some(_), .. } => {}
                     _ => return Err("original quantized mode requires packed experts and explicit NVFP4 outer metadata".into()),
                 }
@@ -167,6 +188,14 @@ impl Model {
         directory: &Path,
         s: &Stream,
         cancelled: &mut dyn FnMut() -> bool,
+    ) -> Result<Self> {
+        Self::load_impl(directory, s, cancelled, false)
+    }
+    fn load_impl(
+        directory: &Path,
+        s: &Stream,
+        cancelled: &mut dyn FnMut() -> bool,
+        paged: bool,
     ) -> Result<Self> {
         check_cancel(cancelled)?;
         let config = Config::from_json(&std::fs::read(directory.join("config.json"))?)?;
@@ -222,13 +251,36 @@ impl Model {
         merged_queries.eval()?;
         check_cancel(cancelled)?;
         weights.insert("model.message_input.query".into(), merged_queries);
+        let cp = Rc::new(std::cell::RefCell::new(cp));
+        let mut bank = |p: &str| -> Result<Bank> {
+            check_cancel(cancelled)?;
+            if !paged {
+                return load_bank(&mut cp.borrow_mut(), p, s, cancelled);
+            }
+            let nvfp4 = cp.borrow().info(&format!("{p}_weight"))?.dtype == "U8";
+            let outer = if nvfp4 {
+                Some(load_outer(
+                    &mut cp.borrow_mut(),
+                    p,
+                    s,
+                    cancelled,
+                    c.n_routed_experts,
+                )?)
+            } else {
+                None
+            };
+            Ok(Bank::Paged {
+                file: Rc::clone(&cp),
+                prefix: p.to_owned(),
+                outer,
+            })
+        };
         let mut experts = Vec::with_capacity(c.num_hidden_layers);
         for i in 0..c.num_hidden_layers {
-            check_cancel(cancelled)?;
             let p = format!("model.llm.layers.{i}.mlp.experts");
             experts.push(ExpertPair {
-                up: load_bank(&mut cp, &format!("{p}.w13"), s, cancelled)?,
-                down: load_bank(&mut cp, &format!("{p}.w2"), s, cancelled)?,
+                up: bank(&format!("{p}.w13"))?,
+                down: bank(&format!("{p}.w2"))?,
                 interleaved: true,
             });
         }
@@ -2048,6 +2100,12 @@ mod sequence_retrieval_tests {
 impl Bank {
     fn arrays<'a>(&'a self, out: &mut Vec<&'a Array>) {
         match self {
+            Self::Paged { outer, .. } => {
+                if let Some(o) = outer {
+                    out.push(&o.amax);
+                    out.push(&o.denominator);
+                }
+            }
             Self::Dense(a) => out.push(a),
             Self::Packed {
                 weight,
@@ -2068,6 +2126,18 @@ impl Bank {
     }
     fn validate(&self, count: usize, rows: usize, columns: usize) -> Result<()> {
         match self {
+            Self::Paged {
+                file,
+                prefix,
+                outer,
+            } => {
+                let cp = file.borrow();
+                let t = cp.info(&format!("{prefix}_weight"))?;
+                if t.shape != [count, rows, columns / if outer.is_some() { 2 } else { 1 }] {
+                    return Err("paged bank geometry mismatch".into());
+                }
+                Ok(())
+            }
             Self::Dense(a)
                 if a.shape() == [count, rows, columns] && a.dtype() == DType::BFloat16 =>
             {
@@ -2088,6 +2158,7 @@ impl Bank {
     }
     fn project(&self, x: &Array, indices: &Array, op: &TensorOps<'_>) -> Result<Array> {
         match self {
+            Self::Paged { .. } => Err("paged experts require original arithmetic".into()),
             Self::Dense(weight) => {
                 if weight.dtype() == DType::BFloat16 {
                     return native::cpu_order_bf16_linear(x, &op.take(weight, indices, 0)?, op.0);
@@ -2178,6 +2249,62 @@ impl Bank {
         context: &mlx_ffi::execution::ExecutionContext,
     ) -> Result<Array> {
         use mlx_ffi::ops::{indexing, quantization::OriginalProjection};
+        if let Self::Paged {
+            file,
+            prefix,
+            outer,
+        } = self
+        {
+            let s = context.stream();
+            let ids = native::cast(indices.array(), DType::Uint32, s)?;
+            ids.eval()?;
+            let ids = ids.data_u32()?;
+            let mut results = Vec::new();
+            let width = i32::try_from(input.shape()[1])?;
+            for (offset, chunk) in ids.chunks(8).enumerate() {
+                let read = |suffix: &str, dtype: DType| -> Result<Array> {
+                    let name = format!("{prefix}_{suffix}");
+                    let mut cp = file.borrow_mut();
+                    let mut dims = cp.info(&name)?.shape.clone();
+                    dims[0] = chunk.len();
+                    if dtype == DType::Uint32 {
+                        *dims.last_mut().ok_or("missing weight width")? /= 4;
+                    }
+                    native::upload(&cp.expert_rows(&name, chunk)?, &dims, dtype)
+                };
+                let weight = read("weight", DType::Uint32)?;
+                let scales = read("weight_scale", DType::Uint8)?;
+                let start = i32::try_from(offset * 8)?;
+                let x = indexing::slice(
+                    input,
+                    &[start, 0],
+                    &[start + i32::try_from(chunk.len())?, width],
+                    &[1, 1],
+                    s,
+                )?;
+                let y = if let Some(o) = outer {
+                    let rows = indexing::Indices::from_u32_slice(chunk, indices.extent())?;
+                    let amax = indexing::take(&o.amax, &rows, Some(0), s)?;
+                    OriginalProjection::Nvfp4 {
+                        weight: &weight,
+                        scales: &scales,
+                        amax: &amax,
+                        denominator: &o.denominator,
+                    }
+                    .apply_bf16(&x, context)?
+                } else {
+                    OriginalProjection::Mxfp8 {
+                        weight: &weight,
+                        scales: &scales,
+                    }
+                    .apply_bf16(&x, context)?
+                };
+                // Force the upload and projection before releasing the staging allowance.
+                y.eval()?;
+                results.push(y);
+            }
+            return Ok(indexing::concatenate(&results, 0, s)?);
+        }
         let Self::Packed {
             weight,
             scales,
@@ -2212,6 +2339,51 @@ impl Bank {
         }
     }
 }
+fn load_outer(
+    cp: &mut Checkpoint,
+    p: &str,
+    s: &Stream,
+    cancelled: &mut dyn FnMut() -> bool,
+    count: usize,
+) -> Result<Nvfp4Outer> {
+    let amax = native::tensor_with_cancel(cp, &format!("{p}_weight_amax"), s, cancelled)?;
+    let denominator = native::tensor_with_cancel(
+        cp,
+        &format!("{p}_weight_outer_scale_denominator"),
+        s,
+        cancelled,
+    )?;
+    if amax.dtype() != DType::Float32
+        || amax.shape() != [count]
+        || denominator.dtype() != DType::Float32
+        || denominator.size() != 1
+    {
+        return Err("invalid expert outer scale metadata".into());
+    }
+    use mlx_ffi::ops::native::{Binary as B, Reduction as R, Unary as U};
+    let zero = Array::from_f32(0.)?;
+    let valid_amax = B::LogicalAnd.apply(
+        &U::Isfinite.apply(&amax, s)?,
+        &B::GreaterEqual.apply(&amax, &zero, s)?,
+        s,
+    )?;
+    let valid_den = B::LogicalAnd.apply(
+        &U::Isfinite.apply(&denominator, s)?,
+        &B::Greater.apply(&denominator, &zero, s)?,
+        s,
+    )?;
+    let valid = R::All.apply(
+        &B::LogicalAnd.apply(&valid_amax, &valid_den, s)?,
+        None,
+        false,
+        s,
+    )?;
+    valid.eval()?;
+    if !valid.data_bool()?[0] {
+        return Err("invalid expert outer scale values".into());
+    }
+    Ok(Nvfp4Outer { amax, denominator })
+}
 fn load_bank(
     cp: &mut Checkpoint,
     p: &str,
@@ -2240,43 +2412,7 @@ fn load_bank(
         DType::Uint8,
     )?;
     let outer = if nvfp4 {
-        let amax = native::tensor_with_cancel(cp, &format!("{p}_weight_amax"), s, cancelled)?;
-        let denominator = native::tensor_with_cancel(
-            cp,
-            &format!("{p}_weight_outer_scale_denominator"),
-            s,
-            cancelled,
-        )?;
-        if amax.dtype() != DType::Float32
-            || amax.shape() != [weight.shape()[0]]
-            || denominator.dtype() != DType::Float32
-            || denominator.size() != 1
-        {
-            return Err("invalid expert outer scale metadata".into());
-        }
-        use mlx_ffi::ops::native::{Binary as B, Reduction as R, Unary as U};
-        let zero = Array::from_f32(0.)?;
-        let valid_amax = B::LogicalAnd.apply(
-            &U::Isfinite.apply(&amax, s)?,
-            &B::GreaterEqual.apply(&amax, &zero, s)?,
-            s,
-        )?;
-        let valid_den = B::LogicalAnd.apply(
-            &U::Isfinite.apply(&denominator, s)?,
-            &B::Greater.apply(&denominator, &zero, s)?,
-            s,
-        )?;
-        let valid = R::All.apply(
-            &B::LogicalAnd.apply(&valid_amax, &valid_den, s)?,
-            None,
-            false,
-            s,
-        )?;
-        valid.eval()?;
-        if !valid.data_bool()?[0] {
-            return Err("invalid expert outer scale values".into());
-        }
-        Some(Nvfp4Outer { amax, denominator })
+        Some(load_outer(cp, p, s, cancelled, weight.shape()[0])?)
     } else {
         None
     };
@@ -2820,4 +2956,60 @@ mod sequence_message_gate_tests {
         }
         Ok(())
     }
+}
+
+#[test]
+#[ignore = "requires ALLOY_INKLING_ARTIFACT and Metal"]
+fn streamed_experts_match_resident_banks() -> Result<()> {
+    use mlx_ffi::ops::indexing::Indices;
+    let root = std::path::PathBuf::from(
+        std::env::var_os("ALLOY_INKLING_ARTIFACT").ok_or("missing model")?,
+    );
+    let cp = Checkpoint::open(&root.join("model-00001-of-00001.safetensors"))?;
+    cp.validate_model(&Config::from_json(&std::fs::read(
+        root.join("config.json"),
+    )?)?)?;
+    let file = Rc::new(std::cell::RefCell::new(cp));
+    let ctx = mlx_ffi::execution::ExecutionContext::mlx_default()?;
+    let s = ctx.stream();
+    for i in [0, 20] {
+        let prefix = format!("model.llm.layers.{i}.mlp.experts.w2");
+        let dense = load_bank(&mut file.borrow_mut(), &prefix, s, &mut || false)?;
+        let outer = if i == 0 {
+            Some(load_outer(
+                &mut file.borrow_mut(),
+                &prefix,
+                s,
+                &mut || false,
+                128,
+            )?)
+        } else {
+            None
+        };
+        let paged = Bank::Paged {
+            file: Rc::clone(&file),
+            prefix,
+            outer,
+        };
+        let ids = Indices::from_u32_slice(&[127, 0, 2, 4, 2, 7, 68, 3, 22], 128)?;
+        let data: Vec<_> = (0..9 * 1152).map(|j| (j % 37) as f32 / 37. - 0.5).collect();
+        let x = native::cast(
+            &Array::from_f32_slice(&data, &[9, 1152])?,
+            DType::BFloat16,
+            s,
+        )?;
+        let run = |bank: &Bank| -> Result<Vec<f32>> {
+            let y = bank.project_original(&x, &ids, &ctx)?;
+            Ok(mlx_ffi::ops::to_vec_f32(
+                &native::cast(&y, DType::Float32, s)?,
+                s,
+            )?)
+        };
+        let a = run(&dense)?;
+        let b = run(&paged)?;
+        assert_eq!(a.len(), 9 * 2304);
+        assert!(a.iter().any(|&v| v != 0.));
+        assert!(a == b, "layer {i} differs");
+    }
+    Ok(())
 }

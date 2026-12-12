@@ -42,7 +42,7 @@ impl MlxBackend {
                 "unavailable",
             ));
         }
-        let loaded = inkling::model::Model::load_original_with_cancel(
+        let loaded = inkling::model::Model::load_streamed(
             &data.specification.directory,
             Rc::clone(&context),
             &mut || control.check_cancelled().is_err(),
