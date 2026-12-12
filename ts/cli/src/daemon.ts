@@ -369,7 +369,10 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
       "--corpus-models", settings.corpus_models ?? STARTER_CORPUS_PATH];
     if (options.toolsConfig !== undefined) args.push("--tools-config", path.resolve(options.toolsConfig));
     log(`Starting ${command}\nModel: ${settings.artifact}\nSocket: ${settings.socket}`);
-    owned = launchOwned(command, args, { env, output, errorOutput, processGroup: false, shutdownGraceMs });
+    const daemonEnv = process.platform === "darwin"
+      ? { ...env, ALLOY_CLI_OWNER_PID: String(process.pid) }
+      : env;
+    owned = launchOwned(command, args, { env: daemonEnv, output, errorOutput, processGroup: false, shutdownGraceMs });
     const daemon = owned;
     if (daemon.child.pid === undefined) {
       const result = await waitFor(daemon.done, signal);

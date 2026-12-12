@@ -1,5 +1,8 @@
 //! `alloyd` binary entrypoint.
 
+#[cfg(target_os = "macos")]
+#[path = "../../../native/macos/daemon_owner.rs"]
+mod daemon_owner;
 mod native_check;
 mod rpc_transport_config;
 
@@ -56,6 +59,14 @@ fn run() -> Result<(), String> {
         .any(|arg| matches!(arg.as_str(), "--version" | "-V" | "--check-native"))
     {
         return Err("--version and --check-native must each be used alone".to_owned());
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(owner) = env::var_os("ALLOY_CLI_OWNER_PID") {
+        let pid = owner
+            .to_str()
+            .and_then(|value| value.parse().ok())
+            .ok_or("invalid Alloy CLI owner PID")?;
+        daemon_owner::monitor(pid).map_err(|error| format!("monitor Alloy client: {error}"))?;
     }
     let mut socket = None;
     let mut db = None;

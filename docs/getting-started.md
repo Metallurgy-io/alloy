@@ -10,9 +10,11 @@ newer with the command-line and Metal compiler tools.
 ```bash
 brew tap --custom-remote metallurgy-io/alloy https://github.com/Metallurgy-io/alloy.git
 brew trust --formula metallurgy-io/alloy/alloy
-brew install Metallurgy-io/alloy/alloy
+brew install --formula metallurgy-io/alloy/alloy
 alloy --version
 ```
+
+Use the full three-part formula name for install, upgrade and uninstall. Homebrew resolves the short name `alloy` to `alloy-analyzer`. Launch the installed CLI with `alloy`.
 
 The tap installs a preview built from a pinned source commit. The first build
 can take several minutes. Homebrew manages the CLI's private Node runtime;
