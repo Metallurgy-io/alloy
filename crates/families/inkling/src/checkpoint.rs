@@ -261,7 +261,13 @@ impl Checkpoint {
             return Err("invalid expert read".into());
         }
         let mut bytes = vec![0; size];
-        for (&id, buf) in ids.iter().zip(bytes.chunks_exact_mut(stride)) {
+        for (index, &id) in ids.iter().enumerate() {
+            let offset = index * stride;
+            if index > 0 && ids[index - 1] == id {
+                bytes.copy_within(offset - stride..offset, offset);
+                continue;
+            }
+            let buf = &mut bytes[offset..offset + stride];
             if id as usize >= count {
                 return Err("expert index outside checkpoint".into());
             }

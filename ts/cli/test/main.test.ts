@@ -91,3 +91,23 @@ test("a running daemon cannot silently substitute its loaded model", async () =>
       daemon_status: { api_version: 1, models_resident: 1, memory_reserved: 0, sessions_active: 1, loaded_profile: "qwen3-4b-4bit" } }),
   }), /before switching models/);
 });
+
+test("saved frozen chat preflights locally and delegates weight hashing to daemon startup", async () => {
+  const settings = { ...defaultSettings(), model_selected: true, profile: "inkling-2-mini", artifact: "/models/ink" };
+  for (const valid of [true, false]) {
+    let repairs = 0;
+    const exit = await runCli(["node", "alloy"], {
+      ...dependencies(), loadSettings: () => settings,
+      inspectModel: async (path, options) => {
+        assert.equal(path, settings.artifact);
+        assert.equal(options?.definition?.profile, settings.profile);
+        assert.ok(!options?.verifyHashes);
+        return { path, ok: valid, errors: [], verified: false };
+      },
+      runSetup: async () => { repairs++; return settings; },
+      startDaemon: async () => 0,
+    });
+    assert.equal(exit, 0);
+    assert.equal(repairs, valid ? 0 : 1);
+  }
+});

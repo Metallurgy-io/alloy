@@ -11,7 +11,7 @@ import { ensureDaemon, probeDaemon, resolveDaemonLaunch, startDaemon } from "./d
 import { runChat } from "./chat.js";
 import { runMonitor } from "./monitor.js";
 import { runDoctor } from "./doctor.js";
-import { MODELS, modelFor } from "./model.js";
+import { MODELS, inspectModel, modelFor } from "./model.js";
 import { cliVersion } from "./version.js";
 
 function printHelp(): void {
@@ -89,6 +89,7 @@ function setupOverrides(args: CliArgs): SetupPartial {
 export type CliDependencies = {
   loadSettings: typeof loadSettings;
   runSetup: typeof runSetup;
+  inspectModel: typeof inspectModel;
   probeDaemon: typeof probeDaemon;
   resolveDaemonLaunch: typeof resolveDaemonLaunch;
   startDaemon: typeof startDaemon;
@@ -100,7 +101,7 @@ export type CliDependencies = {
 
 /** Explicit command boundaries keep setup/start out of read-only monitoring. */
 export async function runCli(argv: string[], overrides: Partial<CliDependencies> = {}): Promise<number> {
-  const dependencies: CliDependencies = { loadSettings, runSetup, probeDaemon, resolveDaemonLaunch, startDaemon, runDoctor, runMonitor, ensureDaemon, runChat, ...overrides };
+  const dependencies: CliDependencies = { loadSettings, runSetup, inspectModel, probeDaemon, resolveDaemonLaunch, startDaemon, runDoctor, runMonitor, ensureDaemon, runChat, ...overrides };
   let args;
   try {
     args = parseArgv(argv);
@@ -143,7 +144,7 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
   }
   if (configurationError !== undefined) throw new Error(configurationError);
   if (args.command === "launch") {
-    modelFor(settings.profile, settings.corpus_models);
+    const definition = modelFor(settings.profile, settings.corpus_models);
     const current = await dependencies.probeDaemon(settings.socket);
     const active = current.daemon_status?.loaded_profile;
     const firstRun = compact && !settings.model_selected && !args.resume && !args.profile
@@ -162,7 +163,17 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
       if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
       const launch = await dependencies.resolveDaemonLaunch(settings);
       if (launch.kind === "unavailable") throw new Error(`${launch.error}. Run alloy doctor to check startup prerequisites.`);
-      settings = await dependencies.runSetup(setupOverrides(args), undefined, { ...(args.hub && { hub: args.hub }), download: args.download, compact, ...(args.message !== undefined && { interactive: false }) });
+      // On an unchanged saved selection the daemon authenticates frozen
+      // weights before listening. Keep preflight and guided repair here.
+      // Legacy Qwen3 4B can use external pins, so retain its full CLI check.
+      const overrides = setupOverrides(args);
+      const reuse = settings.model_selected && settings.artifact &&
+        settings.profile !== "qwen3-4b-4bit" && !args.download && !args.hub &&
+        !Object.keys(overrides).length &&
+        (await dependencies.inspectModel(settings.artifact, { definition })).ok;
+      if (!reuse) {
+        settings = await dependencies.runSetup(overrides, undefined, { ...(args.hub && { hub: args.hub }), download: args.download, compact, ...(args.message !== undefined && { interactive: false }) });
+      }
     }
     const display = compact
       ? new LaunchDisplay() : undefined;

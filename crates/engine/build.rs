@@ -2,6 +2,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=native/unified_memory.mm");
 
+    println!("cargo:rerun-if-changed=../../native/macos/checkpoint_watch.mm");
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo target OS");
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").expect("Cargo target architecture");
 
@@ -12,6 +13,7 @@ fn main() {
     cc::Build::new()
         .cpp(true)
         .file("native/unified_memory.mm")
+        .file("../../native/macos/checkpoint_watch.mm")
         .flag("-std=c++17")
         .flag("-fobjc-arc")
         .flag("-mmacosx-version-min=15.0")

@@ -21,8 +21,7 @@ use mlx_ffi::memory as mlx_memory;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
@@ -814,7 +813,15 @@ fn load_expected_hashes(
 }
 
 /// Stream-hash a file without retaining its full contents in memory.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn hash_file(path: &Path) -> Result<(u64, [u8; 32]), String> {
+    engine::backends::mlx::hash_checkpoint(path).map_err(|error| error.to_string())
+}
+
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+fn hash_file(path: &Path) -> Result<(u64, [u8; 32]), String> {
+    use std::fs::File;
+    use std::io::Read;
     let mut file = File::open(path).map_err(|error| error.to_string())?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 1024 * 1024];
