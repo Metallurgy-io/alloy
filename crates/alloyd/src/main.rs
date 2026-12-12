@@ -1,8 +1,5 @@
 //! `alloyd` binary entrypoint.
 
-#[cfg(target_os = "macos")]
-#[path = "../../../native/macos/daemon_owner.rs"]
-mod daemon_owner;
 mod native_check;
 mod rpc_transport_config;
 
@@ -61,13 +58,50 @@ fn run() -> Result<(), String> {
         return Err("--version and --check-native must each be used alone".to_owned());
     }
     #[cfg(target_os = "macos")]
-    if let Some(owner) = env::var_os("ALLOY_CLI_OWNER_PID") {
-        let pid = owner
-            .to_str()
-            .and_then(|value| value.parse().ok())
-            .ok_or("invalid Alloy CLI owner PID")?;
-        daemon_owner::monitor(pid).map_err(|error| format!("monitor Alloy client: {error}"))?;
+    {
+        macos_run(args)
     }
+    #[cfg(not(target_os = "macos"))]
+    {
+        run_daemon(args)
+    }
+}
+
+// Keep Rust runtime initialization and the cross-platform diagnostics in main.
+// Objective-C owns the macOS lifecycle and calls this callback synchronously.
+#[cfg(target_os = "macos")]
+fn macos_run(args: Vec<String>) -> Result<(), String> {
+    struct Context {
+        args: Vec<String>,
+        result: Result<(), String>,
+    }
+    unsafe extern "C" {
+        fn alloy_macos_run(
+            callback: extern "C" fn(*mut std::ffi::c_void),
+            context: *mut std::ffi::c_void,
+        ) -> i32;
+    }
+    extern "C" fn daemon(ctx: *mut std::ffi::c_void) {
+        // SAFETY: the host invokes this once synchronously with the original pointer.
+        let ctx = unsafe { &mut *ctx.cast::<Context>() };
+        ctx.result = run_daemon(std::mem::take(&mut ctx.args));
+    }
+    let mut ctx = Context {
+        args,
+        result: Err("macOS host did not start daemon".into()),
+    };
+    // SAFETY: the host borrows this context for the duration of the call only.
+    let error = unsafe { alloy_macos_run(daemon, std::ptr::from_mut(&mut ctx).cast()) };
+    if error != 0 {
+        return Err(format!(
+            "monitor Alloy client: {}",
+            std::io::Error::from_raw_os_error(error)
+        ));
+    }
+    ctx.result
+}
+
+fn run_daemon(args: Vec<String>) -> Result<(), String> {
     let mut socket = None;
     let mut db = None;
     let mut artifact = None;
