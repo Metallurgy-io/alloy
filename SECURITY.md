@@ -9,7 +9,7 @@ the latest Homebrew tap commit.
 ## Reporting a vulnerability
 
 Report privately through GitHub: **Security → Advisories → Report a
-vulnerability** on `LayerDynamics/alloy`. Please do not open public issues for
+vulnerability** on `Metallurgy-io/alloy`. Please do not open public issues for
 vulnerabilities.
 
 Include the affected commit or version, your chip and macOS version,

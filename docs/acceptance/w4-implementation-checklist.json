@@ -2,8 +2,8 @@
   "version": 3,
   "title": "Phase 2 W4 — builtin tools and cancellation",
   "issue": 31,
-  "issue_url": "https://github.com/LayerDynamics/alloy/issues/31",
-  "repository": "LayerDynamics/alloy",
+  "issue_url": "https://github.com/Metallurgy-io/alloy/issues/31",
+  "repository": "Metallurgy-io/alloy",
   "dependencies": [
     "W1",
     "W3"
@@ -93,7 +93,7 @@
       "status": "implemented",
       "commit": "576309d6514c7edf6a575c02f8468b8939b9abb4",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/576309d6514c7edf6a575c02f8468b8939b9abb4"
+        "https://github.com/Metallurgy-io/alloy/commit/576309d6514c7edf6a575c02f8468b8939b9abb4"
       ],
       "tasks": [
         {
@@ -119,7 +119,7 @@
       "status": "implemented",
       "commit": "c34d97e032e911e13275f90a1a99848f245e2e72",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/c34d97e032e911e13275f90a1a99848f245e2e72"
+        "https://github.com/Metallurgy-io/alloy/commit/c34d97e032e911e13275f90a1a99848f245e2e72"
       ],
       "tasks": [
         {
@@ -140,7 +140,7 @@
       "status": "implemented",
       "commit": "411f08928b51288b1d88ae602b70bc25189512cb",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/411f08928b51288b1d88ae602b70bc25189512cb"
+        "https://github.com/Metallurgy-io/alloy/commit/411f08928b51288b1d88ae602b70bc25189512cb"
       ],
       "tasks": [
         {
@@ -161,7 +161,7 @@
       "status": "implemented",
       "commit": "20cd26c82929fdcc1de6c4d68a8d451814797287",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/20cd26c82929fdcc1de6c4d68a8d451814797287"
+        "https://github.com/Metallurgy-io/alloy/commit/20cd26c82929fdcc1de6c4d68a8d451814797287"
       ],
       "tasks": [
         {
@@ -182,7 +182,7 @@
       "status": "implemented",
       "commit": "a7a4361843c7efeeddd22b8208df0006ff6a5e01",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/a7a4361843c7efeeddd22b8208df0006ff6a5e01"
+        "https://github.com/Metallurgy-io/alloy/commit/a7a4361843c7efeeddd22b8208df0006ff6a5e01"
       ],
       "tasks": [
         {
@@ -208,7 +208,7 @@
       "status": "implemented",
       "commit": "0e455efbe800599d85477cee352985cb9d057bd8",
       "evidence": [
-        "https://github.com/LayerDynamics/alloy/commit/0e455efbe800599d85477cee352985cb9d057bd8"
+        "https://github.com/Metallurgy-io/alloy/commit/0e455efbe800599d85477cee352985cb9d057bd8"
       ],
       "tasks": [
         {

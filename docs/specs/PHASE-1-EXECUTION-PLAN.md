@@ -1,7 +1,7 @@
 # Phase 1 Execution Plan — Vertical Slice
 
 **Status:** accepted 2026-11-06 at merged main `a4a17df`, with the final
-candidate evidence and review recorded in [issue #9](https://github.com/LayerDynamics/alloy/issues/9)
+candidate evidence and review recorded in [issue #9](https://github.com/Metallurgy-io/alloy/issues/9)
 and [the exit review](../acceptance/phase-1-exit-review.md). Epic #1 is closed.
 
 Spec: SPEC-1 v1.10, 4.1 Phase 1

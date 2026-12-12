@@ -22,11 +22,8 @@ of `alloy` after `npm --prefix ts/cli ci` and `npm --prefix ts/cli run build`.
 
 ## Homebrew installation and persistent state
 
-Homebrew is the primary installed workflow:
-`brew install LayerDynamics/alloy/alloy`. The initial formula is a development
-preview built from an immutable source commit. It becomes available after
-both the source change and the matching tap formula merge; it is not a claim
-of a tagged release or a prebuilt bottle. See [the packaging contract](homebrew.md).
+Follow the [Homebrew installation steps](../getting-started.md) to tap the
+Alloy source repository and install its pinned development preview.
 
 The formula installs the CLI, matching daemon, `mlx.metallib`, and unprivileged
 native monitor as one unit. Its launcher uses a private pinned Node runtime
@@ -43,7 +40,7 @@ settings, models, database, socket and KV cache live outside the Cellar under
 environment setting for startup and every client. Existing explicit paths in
 saved settings remain authoritative.
 
-`brew upgrade LayerDynamics/alloy/alloy` updates the installed files without
+`brew upgrade Metallurgy-io/alloy/alloy` updates the installed files without
 restarting a live daemon. Stop the old foreground `start` and invoke
 `alloy start` again to select the new daemon. A compatible existing listener
 is otherwise reused. Upgrade and uninstall do not remove external user state.

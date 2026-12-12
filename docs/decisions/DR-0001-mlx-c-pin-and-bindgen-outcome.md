@@ -83,7 +83,7 @@ image digest is recorded next to the library hashes.
 ### CI
 
 The `ci` workflow (`.github/workflows/ci.yaml`) is green on
-[run 41812314281](https://github.com/LayerDynamics/alloy/actions/runs/41812314281)
+[run 41812314281](https://github.com/Metallurgy-io/alloy/actions/runs/41812314281)
 and on the corpus-freeze commit `06e086b` ("corpus finished"). The Linux
 arm64 lane runs on `ubuntu-24.04-arm` and executes tests 12–16, the bindgen
 check, the inventory gate, and the native reproducibility check. The Mac
@@ -118,11 +118,11 @@ All reserved, 2026-11-04, as 0.0.0 placeholders:
 
 | Name | Evidence |
 | --- | --- |
-| GitHub `LayerDynamics/alloy` | public repo |
+| GitHub `Metallurgy-io/alloy` | public repo |
 | crates.io `alloyd` | v0.0.0 published; owner Ryan O'Boyle; links to the repo |
 | npm `alloyml` | v0.0.0, confirmed via `npm view alloyml version` |
 | PyPI `alloy-convert` | 0.0.0, maintainer `layerdynamics`, Apache-2.0 |
-| Homebrew tap | `LayerDynamics/homebrew-alloy`, stub `Formula/alloy.rb` at `826777f`; `brew tap LayerDynamics/alloy` verified |
+| Homebrew tap | `Metallurgy-io/homebrew-alloy`, stub `Formula/alloy.rb` at `826777f`; `brew tap Metallurgy-io/alloy` verified |
 
 ## Fallback wording
 

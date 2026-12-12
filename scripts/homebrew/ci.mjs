@@ -91,7 +91,7 @@ export function validateOwnership(owner, context) {
   assert.match(owner.token ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "invalid ownership token");
   const name = `alloy-ci-${context.run_id}-${context.run_attempt}`;
   assert.equal(owner.name, name);
-  assert.equal(owner.tap, `layerdynamics/${name}`);
+  assert.equal(owner.tap, `metallurgy-io/${name}`);
   assert.equal(owner.formula, `${owner.tap}/${name}`);
   assert.equal(owner.output, path.join(context.base, `homebrew-${context.run_id}-${context.run_attempt}-${owner.token}`));
   assert.equal(owner.temporary, path.join(context.temporary_parent, `alloy-brew-${context.run_id}-${context.run_attempt}-${owner.token}`));
@@ -110,8 +110,8 @@ export function createOwnership(context, brew, rendered, token = randomUUID()) {
   const name = `alloy-ci-${context.run_id}-${context.run_attempt}`;
   const temporary = path.join(context.temporary_parent, `alloy-brew-${context.run_id}-${context.run_attempt}-${token}`);
   const owner = { schema_version: 1, run_id: context.run_id, run_attempt: context.run_attempt,
-    source_commit: context.source_commit, token, name, tap: `layerdynamics/${name}`,
-    formula: `layerdynamics/${name}/${name}`, output: path.join(context.base, `homebrew-${context.run_id}-${context.run_attempt}-${token}`),
+    source_commit: context.source_commit, token, name, tap: `metallurgy-io/${name}`,
+    formula: `metallurgy-io/${name}/${name}`, output: path.join(context.base, `homebrew-${context.run_id}-${context.run_attempt}-${token}`),
     temporary, local_tap: path.join(temporary, "tap"), brew, formula_sha256: fingerprint(rendered),
     preflight_verified: false, tap_attempted: false, install_attempted: false, cleanup_phase: "pending" };
   validateOwnership(owner, context);
@@ -253,7 +253,7 @@ export function ciFormula(commit, name, sourceUrl) {
     assert.equal(url.protocol, "file:", "CI source must be its owned local Git snapshot");
     assert.equal(url.hostname, "");
     assert(!/["\r\n\\]/.test(sourceUrl), "unsafe CI source URL");
-    formula = formula.replace('  url "https://github.com/LayerDynamics/alloy.git",', `  url "${sourceUrl}", using: :git,`);
+    formula = formula.replace('  url "https://github.com/Metallurgy-io/alloy.git",', `  url "${sourceUrl}", using: :git,`);
   }
   return formula;
 }

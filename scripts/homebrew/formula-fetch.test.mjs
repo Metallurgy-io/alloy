@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -67,4 +68,13 @@ test("only dependencies persist while each installed native build remains fresh"
   const install = formula.slice(formula.indexOf("  def install\n"), formula.indexOf("  def caveats\n"));
   assert(install.includes('"--offline"'));
   assert(install.includes('"scripts/homebrew/package.mjs"'));
+});
+
+test("the installable Alloy formula matches the source template and toolchain pins", () => {
+  const published = readFileSync(new URL("../../Formula/alloy.rb", import.meta.url), "utf8");
+  const commit = published.match(/revision: "([a-f0-9]{40})"/)?.[1];
+  const revision = Number(published.match(/^  revision (\d+)$/m)?.[1] ?? 0);
+  assert.equal(published, renderFormula({ commit, revision }));
+  const syntax = spawnSync("ruby", ["-c"], { input: published, encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
 });

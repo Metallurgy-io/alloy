@@ -2,11 +2,11 @@
 
 ## Scope and availability
 
-The [Homebrew tap](https://github.com/LayerDynamics/homebrew-alloy/blob/main/alloy.rb)
+The [Homebrew tap](../../Formula/alloy.rb)
 packages the CLI, daemon and unprivileged monitor together from a pinned source
 commit. It is a source-built development preview using version `0.1.0`. The tap's
 revision can differ from this repository's current source. Check the
-[releases page](https://github.com/LayerDynamics/alloy/releases) for tagged
+[releases page](https://github.com/Metallurgy-io/alloy/releases) for tagged
 release availability.
 
 Installation does not publish npm or Cargo packages, create a daemon service
@@ -23,9 +23,9 @@ vendored MLX and can take several minutes. A missing compiler is an installation
 build diagnostics, not a reason to defer compilation until the first chat.
 
 ```bash
-brew tap LayerDynamics/alloy
-brew trust --formula layerdynamics/alloy/alloy
-brew install LayerDynamics/alloy/alloy
+brew tap --custom-remote metallurgy-io/alloy https://github.com/Metallurgy-io/alloy.git
+brew trust --formula metallurgy-io/alloy/alloy
+brew install Metallurgy-io/alloy/alloy
 alloy --version
 alloyd --check-native
 alloy start
@@ -37,12 +37,11 @@ qualified name, but the explicit command makes the setup and CI sequence
 visible and does not trust other items in the tap. See
 [Homebrew tap trust](https://docs.brew.sh/Tap-Trust).
 
-The Ruby formula lives at `alloy.rb` in the tap repository root. Its location
-does not change Homebrew's `owner/tap/formula` naming: `LayerDynamics/alloy`
-names the tap, while `LayerDynamics/alloy/alloy` names the installable formula.
-The fully qualified name selects this project's formula. Homebrew maps the
-`LayerDynamics/alloy` tap to `LayerDynamics/homebrew-alloy`; another tap's
-formula with the same short name is a different package. An existing `alloy`
+The explicit remote directs Homebrew to this repository’s `Formula/alloy.rb`.
+Use the same command to redirect an existing `metallurgy-io/alloy` tap.
+For a legacy `layerdynamics/alloy` tap, run
+`brew tap --custom-remote layerdynamics/alloy https://github.com/Metallurgy-io/alloy.git`
+to preserve the installed tap identity. An existing `alloy`
 executable can still cause a link conflict. Resolve its owning installation
 explicitly; installation must not force an overwrite of unrelated commands.
 
@@ -139,7 +138,7 @@ startup, chat and monitor terminals.
 
 ```bash
 brew update
-brew upgrade LayerDynamics/alloy/alloy
+brew upgrade Metallurgy-io/alloy/alloy
 ```
 
 Upgrading replaces installed files without restarting an existing daemon.
@@ -174,7 +173,7 @@ source install and its installed-payload checks:
    notice. These checks establish this installation path; they do not claim
    bottles, npm distribution, a hosted telemetry service, or Phase 2 tools.
 
-The source repository's physical Mac job runs
+For manual Apple Silicon qualification, run
 [`scripts/homebrew/ci.mjs`](../../scripts/homebrew/ci.mjs). It creates a unique
 temporary tap and a keg-only copy of the generated formula, changing only the
 formula name/class, adding `keg_only`, and selecting an owned local source URL.
@@ -196,12 +195,10 @@ removes only that unique keg/tap, with automatic update, cleanup and dependency
 autoremove disabled. The generated formula, source/installation identities,
 build/test logs and real-model result are retained as acceptance evidence.
 
-The canonical tap retains its HTTPS GitHub source URL. Its hosted ARM64 macOS
-job validates that public source download, builds the canonical `alloy`
-formula and checks normal command linking and CLI/daemon selection. It does
-not run the native acceptance test or claim Metal execution on the hosted VM.
-That packaging result complements the required physical CPU/Metal/shared-array
-and model run; neither substitutes for the other.
+Regenerate the formula with
+`node scripts/homebrew/formula.mjs --commit <tested-sha> --revision <revision> --output Formula/alloy.rb`.
+Ubuntu CI checks the rendered file and Ruby syntax. Installation and Metal
+execution require a separate manual measurement.
 
 Homebrew's [tap documentation](https://docs.brew.sh/Taps),
 [Formula Cookbook](https://docs.brew.sh/Formula-Cookbook), and

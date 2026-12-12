@@ -4,7 +4,7 @@
 # An interrupted run can leave the lock behind: verify no provisioner is
 # active before manually deleting refs/heads/automation/m1-provision-lock.
 set -euo pipefail
-REPO="LayerDynamics/alloy"
+REPO="Metallurgy-io/alloy"
 MS_TITLE="M1 — Vertical slice"
 LOCK_REF="refs/heads/automation/m1-provision-lock"
 

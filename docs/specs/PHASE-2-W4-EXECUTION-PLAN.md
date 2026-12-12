@@ -1,7 +1,7 @@
 # Phase 2 W4 — Formal execution plan
 
-Issue: #31 — https://github.com/LayerDynamics/alloy/issues/31
-Repository: LayerDynamics/alloy
+Issue: #31 — https://github.com/Metallurgy-io/alloy/issues/31
+Repository: Metallurgy-io/alloy
 Branch: feat/31-builtin-tools-cancellation
 Dependencies: W1 and W3
 Status: proposed plan; no W4 implementation or test result claimed

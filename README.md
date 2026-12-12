@@ -46,9 +46,9 @@ Requires Apple Silicon, macOS 14+, Homebrew, and Xcode 15+ with Metal tools.
 The first installation builds from source.
 
 ```bash
-brew tap LayerDynamics/alloy
-brew trust --formula layerdynamics/alloy/alloy
-brew install LayerDynamics/alloy/alloy
+brew tap --custom-remote metallurgy-io/alloy https://github.com/Metallurgy-io/alloy.git
+brew trust --formula metallurgy-io/alloy/alloy
+brew install Metallurgy-io/alloy/alloy
 ```
 
 ## Start
