@@ -15,8 +15,7 @@ import { cliVersion } from "./version.js";
 
 function printHelp(): void {
   console.log(`Get started:
-  alloy start                   guided setup, verify model, start alloyd
-                                stays in this terminal; Ctrl+C stops owned daemon
+  alloy                         guided setup and interactive chat in this terminal
   alloy setup                   configure a verified local model, then exit
   alloy setup --download        download and verify the pinned starter model
   alloy setup --artifact PATH   configure an existing Qwen3-4B-4bit directory
@@ -24,7 +23,7 @@ function printHelp(): void {
   alloy --setup                 alias for alloy setup
 
 Setup/start options:
-  --tools-config PATH           explicit tool/policy/plugin configuration for alloy start
+  --tools-config PATH           explicit tool/policy/plugin configuration for alloy
   --artifact PATH               existing model, or destination with --download
   --download                    explicitly download the pinned starter model
   --socket PATH --db PATH       override saved daemon paths
@@ -38,9 +37,9 @@ General options:
                                (default: ~/.alloy)
 
 Usage: alloy [-m TEXT] [--profile NAME] [--socket PATH] [--resume ID]
-  alloy           interactive chat (connects to existing alloyd)
+  alloy           start or reuse alloyd and open interactive chat
   alloy -m TEXT   one-shot message
-  alloy chat ...  alias for the same chat path
+  alloy chat ...  connect to an existing daemon
 
 Usage: alloy monitor [--socket PATH] [--interval MS] [--powermetrics]
   alloy monitor                 live read-only host and Alloy dashboard
@@ -113,7 +112,7 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
 
   if (args.command === "setup") {
     await dependencies.runSetup(setupOverrides(args), undefined, { download: args.download });
-    console.error("Setup complete. Next: alloy start");
+    console.error("Setup complete. Next: alloy");
     return 0;
   }
 
@@ -133,28 +132,21 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
   if (args.command === "doctor") {
     return dependencies.runDoctor(settings, { ...readinessOptions, json: args.json });
   }
-  if (args.command === "start") {
-    if (configurationError !== undefined) throw new Error(configurationError);
+  if (configurationError !== undefined) throw new Error(configurationError);
+  if (args.command === "launch") {
     if (settings.profile !== STARTER_MODEL.profile) throw new Error(`Unsupported profile ${settings.profile}. Run alloy setup --profile ${STARTER_MODEL.profile}.`);
     const current = await dependencies.probeDaemon(settings.socket);
-    if (current.status === "ready") return dependencies.startDaemon(settings, args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig });
-    if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
-    const launch = await dependencies.resolveDaemonLaunch(settings);
-    if (launch.kind === "unavailable") throw new Error(`${launch.error}. Run alloy doctor to check startup prerequisites.`);
-    settings = await dependencies.runSetup(setupOverrides(args), undefined, { download: args.download });
-    return dependencies.startDaemon(settings, args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig });
-  }
-  if (configurationError !== undefined) throw new Error(configurationError);
-  if (!settings.artifact && Boolean(process.stdin.isTTY && process.stderr.isTTY)) {
-    // Chat connects to an explicitly started daemon; guide first use rather than
-    // launching an unowned background process or silently downloading a model.
-    const current = await dependencies.probeDaemon(settings.socket);
     if (current.status !== "ready") {
-      console.error("Alloy is not set up yet. Run alloy start for guided setup, then open chat in another terminal.");
-      return 1;
+      if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
+      const launch = await dependencies.resolveDaemonLaunch(settings);
+      if (launch.kind === "unavailable") throw new Error(`${launch.error}. Run alloy doctor to check startup prerequisites.`);
+      settings = await dependencies.runSetup(setupOverrides(args), undefined, { download: args.download });
     }
+    return dependencies.startDaemon(settings, {
+      ...(args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig }),
+      onReady: (signal) => dependencies.runChat(settings, args, { signal }),
+    });
   }
-
   try {
     await dependencies.ensureDaemon(settings);
   } catch (error) {

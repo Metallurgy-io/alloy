@@ -57,7 +57,7 @@ def main():
     if not isinstance(target_env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in target_env.items()):
         raise RuntimeError("invalid target environment")
     try:
-        child = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL,
+        child = subprocess.Popen(sys.argv[1:], stdin=None,
                                  env=target_env, start_new_session=True, close_fds=True)
     except BaseException as error:
         report({"event": "exit", "code": None, "signal": None, "error": str(error)})

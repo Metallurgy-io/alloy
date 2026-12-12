@@ -1,8 +1,6 @@
 # Getting started
 
-Alloy runs local model inference and an agent loop on Apple Silicon. You use
-`alloy start` to prepare a model and run the daemon, then connect with
-`alloy chat` or `alloy monitor` from another terminal.
+Alloy runs local model inference and an agent loop on Apple Silicon. Run `alloy` to set up the model and open chat in one terminal.
 
 ## Install
 
@@ -28,7 +26,7 @@ For the latest repository source, use the [contributor setup](../README.md#contr
 Run guided setup and start the daemon:
 
 ```bash
-alloy start
+alloy
 ```
 
 Guided setup uses the pinned `mlx-community/Qwen3-4B-4bit` model. When prompted,
@@ -47,7 +45,7 @@ Or explicitly download it:
 alloy setup --download
 ```
 
-`setup` saves settings and exits. Run `alloy start` afterward. Existing model
+`setup` saves settings and exits. Run `alloy` afterward. Existing model
 directories are never overwritten. Downloads use the pinned model revision
 and verify each file before making it available.
 
@@ -56,12 +54,8 @@ Noninteractive commands do not wait for a setup prompt.
 
 ## Start a conversation
 
-Leave `alloy start` running and wait for **`READY — Alloy API 1`**. In a second
-terminal:
-
-```bash
-alloy chat
-```
+Run `alloy` and type at the `>` prompt. Ctrl+D exits chat and stops a daemon
+started by this session. A compatible existing daemon is reused and stays running.
 
 To send one message and exit:
 
@@ -117,7 +111,7 @@ or changing settings. Add `--json` for structured output.
 | Problem | What to check |
 | --- | --- |
 | Setup asks for a model | Choose a complete Qwen3-4B-4bit directory or explicitly choose download. |
-| Chat cannot connect | Keep `alloy start` open, wait for `READY`, and check that both terminals use the same configuration directory and socket. |
+| Chat cannot connect | Run `alloy doctor` to check the configured socket and model. |
 | The first response is taking time | Watch chat's stderr progress messages and the monitor's model-residency panel. |
 | Native libraries or Metal are unavailable | Run `alloyd --check-native` and check the Xcode and Metal toolchain used for installation. |
 | Tool policy changes are not applied | Stop and restart the daemon with the intended `--tools-config` path. |
@@ -133,6 +127,6 @@ brew update
 brew upgrade Metallurgy-io/alloy/alloy
 ```
 
-Stop the old foreground daemon, then run `alloy start` again. Settings, models,
+Stop the old foreground daemon, then run `alloy` again. Settings, models,
 sessions and cache data are kept outside Homebrew's Cellar. A compatible
 running daemon is reused until you stop it.

@@ -111,7 +111,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       }
     }
     while (artifact === null) {
-      if (!interactive) throw new Error("No verified model is configured. Run alloy start in a terminal for guided setup, alloy setup --artifact PATH, or alloy setup --download.");
+      if (!interactive) throw new Error("No verified model is configured. Run alloy in a terminal for guided setup, alloy setup --artifact PATH, or alloy setup --download.");
       const answer = (await ask()).trim();
       signal.throwIfAborted();
       if (/^(cancel|quit|q)$/i.test(answer)) throw new SetupCancelledError();

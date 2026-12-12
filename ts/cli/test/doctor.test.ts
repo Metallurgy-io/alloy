@@ -36,7 +36,7 @@ test("missing configuration recommends guided start without inspecting weights o
     }));
     assert.equal(report.configuration.status, "missing");
     assert.equal(report.model.status, "not_configured");
-    assert.equal(report.next_command, "alloy start");
+    assert.equal(report.next_command, "alloy");
     assert.match(report.next_step, /guided setup/);
     assert.equal(report.launch.kind, "binary");
     assert.equal(fs.existsSync(marker), false, "doctor must not execute the discovered binary");
@@ -57,7 +57,7 @@ test("source availability is a launch plan, not proof of a successful native bui
   assert.equal(report.readiness, "start_required");
   assert.equal(report.model.status, "preflight_passed");
   assert.equal(report.model.hashes_verified, false);
-  assert.equal(report.next_command, "alloy start");
+  assert.equal(report.next_command, "alloy");
   const text = renderDoctorReport(report);
   assert.match(text, /source checkout \/work\/alloy/);
   assert.match(text, /first start will build alloyd/);
@@ -166,7 +166,7 @@ test("monitor refreshes setup advice at a bounded interval and picks up settings
   const advice = new MonitorReadiness(defaultSettings("/tmp/monitor-home"), {
     reloadSettings: () => { reads++; return saved; },
   }, async (directory, options) => { inspections++; assert.equal(options?.verifyHashes, false); return validModel(directory); });
-  assert.equal((await advice.refresh("connect ECONNREFUSED", { now: 0 })).nextStep, "Next: alloy start (guided setup)");
+  assert.equal((await advice.refresh("connect ECONNREFUSED", { now: 0 })).nextStep, "Next: alloy (guided setup)");
   assert.equal(inspections, 0);
   saved = { ...configured(), socket: "/tmp/newly-configured.sock" };
   assert.match((await advice.refresh("connect ECONNREFUSED", { now: 100 })).nextStep, /guided setup/);
@@ -175,7 +175,7 @@ test("monitor refreshes setup advice at a bounded interval and picks up settings
   assert.equal(reads, 2);
   assert.equal(inspections, 1);
   assert.equal(refreshed.settings.socket, saved.socket);
-  assert.equal(refreshed.nextStep, "Next: alloy start");
+  assert.equal(refreshed.nextStep, "Next: alloy");
 });
 
 test("monitor keeps explicit socket overrides and can recover from a malformed settings file", async () => {
@@ -189,7 +189,7 @@ test("monitor keeps explicit socket overrides and can recover from a malformed s
   malformed = false;
   const refreshed = await advice.refresh("ECONNREFUSED", { now: MONITOR_READINESS_REFRESH_MS });
   assert.equal(refreshed.settings.socket, "/tmp/explicit.sock");
-  assert.equal(refreshed.nextStep, "Next: alloy start --socket '/tmp/explicit.sock'");
+  assert.equal(refreshed.nextStep, "Next: alloy --socket '/tmp/explicit.sock'");
 });
 
 test("monitor reports invalid models and incompatible metrics while retaining transport-specific advice", async () => {
@@ -222,8 +222,8 @@ test("actionable monitor hints fit normal, short and narrow layouts alongside th
     alloy: { status: "unavailable", sample_age_ms: null, metrics: null, error: "connect ECONNREFUSED /tmp/alloyd.sock" },
   };
   for (const [columns, rows] of [[90, 17], [59, 23], [80, 9], [80, 23], [120, 23]] as const) {
-    const text = renderMonitorSnapshot(sample, { columns, rows, nextStep: "Next: alloy start (guided setup)" });
-    assert.match(text, /Next: alloy start \(guided setup\)/);
+    const text = renderMonitorSnapshot(sample, { columns, rows, nextStep: "Next: alloy (guided setup)" });
+    assert.match(text, /Next: alloy \(guided setup\)/);
     assert.match(text, /ECONNREFUSED/);
     assert.match(text, /q quit/);
     assert.ok(text.split("\n").length <= rows);
@@ -246,8 +246,8 @@ test("setup advice cannot hide emergency cancellation or cached-source freshness
     } },
   };
   for (const rows of [9, 23]) {
-    const text = renderMonitorSnapshot(sample, { columns: 80, rows, nextStep: "Next: alloy start" });
-    for (const label of ["EMERGENCY", "PAUSED", "cleanup pending", "5.1s old", "Next: alloy start", "ECONNREFUSED", "q quit"]) {
+    const text = renderMonitorSnapshot(sample, { columns: 80, rows, nextStep: "Next: alloy" });
+    for (const label of ["EMERGENCY", "PAUSED", "cleanup pending", "5.1s old", "Next: alloy", "ECONNREFUSED", "q quit"]) {
       assert.ok(text.includes(label), `${rows} rows: ${label}`);
     }
     assert.ok(text.split("\n").length <= rows);

@@ -22,13 +22,13 @@ export const SUPERVISOR_PYTHON = (() => {
 })();
 
 
-export function spawnOwned(command, args, { cwd, env }) {
+export function spawnOwned(command, args, { cwd, env, keepInputOpen = false }) {
   if (!SUPERVISOR_PYTHON) throw new Error("Python 3 with waitid(WNOWAIT) is required for safe process supervision");
   const targetEnv = Object.fromEntries(Object.entries(env ?? process.env)
     .filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
   const child = spawn(SUPERVISOR_PYTHON, ["-I", "-S", SCRIPT, command, ...args], {
     cwd, env: withoutLoaderInjection(targetEnv), detached: true,
-    stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+    stdio: [keepInputOpen ? "pipe" : "ignore", "pipe", "pipe", "pipe", "pipe"],
   });
   // The complete target environment is delivered privately after Python has
   // started with loader injection disabled; it is never put in argv or logs.

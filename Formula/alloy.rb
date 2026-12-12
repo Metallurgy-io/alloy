@@ -2,9 +2,9 @@
 class Alloy < Formula
   desc "Apple Silicon agent harness with unified CPU/Metal inference"
   homepage "https://github.com/Metallurgy-io/alloy"
-  url "https://github.com/Metallurgy-io/alloy.git", revision: "31e7a69e8550769ccb905fbea26d56615ee12d52"
+  url "https://github.com/Metallurgy-io/alloy.git", revision: "4ba08c0286e7a00cc4424a27309cb84c2faff451"
   version "0.1.0"
-  revision 1
+  revision 2
   license "Apache-2.0"
 
   depends_on "cmake" => :build
@@ -69,13 +69,13 @@ class Alloy < Formula
     node_root = prepare_toolchains
     system node_root/"bin/node", "scripts/homebrew/package.mjs",
            "--prefix", prefix, "--opt-prefix", opt_prefix,
-           "--node-runtime", node_root, "--source-commit", "31e7a69e8550769ccb905fbea26d56615ee12d52", "--offline"
+           "--node-runtime", node_root, "--source-commit", "4ba08c0286e7a00cc4424a27309cb84c2faff451", "--offline"
   end
 
   def caveats
     <<~EOS
-      Start Alloy with: alloy start
-      Then use alloy chat or alloy monitor in another terminal.
+      Start Alloy with: alloy
+      Chat opens in this terminal. Press Ctrl+D to exit.
       The first start needs a local model or an explicit download choice.
 
       This development preview is built from a pinned source commit.
@@ -84,7 +84,7 @@ class Alloy < Formula
       Settings, sessions, and model/cache data stay outside the Cellar.
 
       After an upgrade, stop the old foreground daemon with Ctrl+C, then
-      run alloy start again. A compatible running daemon is otherwise reused.
+      run alloy again. A compatible running daemon is otherwise reused.
     EOS
   end
 

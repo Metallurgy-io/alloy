@@ -60,7 +60,7 @@ test("start expands quoted-tilde socket and executable overrides before any laun
   const expectedSocket = path.join(os.homedir(), ".alloy/path-precheck.sock");
   const events: string[] = [];
   let selected: AlloySettings | undefined;
-  const code = await runCli(["node", "alloy", "start", "--socket", socket, "--alloyd-bin", executable], {
+  const code = await runCli(["node", "alloy", "--socket", socket, "--alloyd-bin", executable], {
     loadSettings: () => defaultSettings(),
     probeDaemon: async (candidate) => {
       events.push("probe");
@@ -152,7 +152,7 @@ test("disconnected monitor reloads normalized paths and retains a normalized exp
     assert.equal(refreshed.settings.socket, resolveSettingsPath(explicit ? override : saved.socket));
     assert.equal(refreshed.settings.alloyd_bin, resolveSettingsPath(saved.alloyd_bin));
     assert.deepEqual(inspected, [resolveSettingsPath("~/models/starter"), resolveSettingsPath("~/models/reconfigured")]);
-    if (explicit) assert.equal(refreshed.nextStep, `Next: alloy start --socket '${resolveSettingsPath(override)}'`);
+    if (explicit) assert.equal(refreshed.nextStep, `Next: alloy --socket '${resolveSettingsPath(override)}'`);
     assert.equal(saved.socket, "~/.alloy/reconfigured.sock", "normalization must not rewrite the loaded object");
   }
 });

@@ -124,7 +124,7 @@ export async function ensureDaemon(settings: AlloySettings): Promise<void> {
   const probe = await probeDaemon(settings.socket);
   if (probe.status === "ready") return;
   const next = probe.can_start
-    ? settings.artifact ? "Run alloy start in another terminal, then retry." : "Run alloy start to choose a model and start the daemon."
+    ? settings.artifact ? "Run alloy to open a session." : "Run alloy to choose a model and start the daemon."
     : "Run alloy doctor to inspect the listener and configuration before restarting it.";
   throw new Error(`Alloy is not API-ready at ${settings.socket}: ${probe.error}. ${next}`);
 }
@@ -270,6 +270,7 @@ function launchOwned(command: string, args: string[], options: {
 export type StartDaemonOptions = DaemonLaunchOptions & {
   toolsConfig?: string;
   signal?: AbortSignal;
+  onReady?: (signal: AbortSignal) => Promise<number>;
   readinessTimeoutMs?: number;
   buildTimeoutMs?: number;
   probeTimeoutMs?: number;
@@ -316,8 +317,8 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
   };
   try {
     if (signal.aborted) return requestedExit;
-    if (await probeExisting() === "ready") return 0;
-    if (!settings.artifact) throw new Error("No model is configured. Run alloy setup, then alloy start.");
+    if (await probeExisting() === "ready") return await options.onReady?.(signal) ?? 0;
+    if (!settings.artifact) throw new Error("No model is configured. Run alloy setup, then alloy.");
     const plan = await resolveDaemonLaunch(settings, {
       env, ...(options.sourceRoot === undefined ? {} : { sourceRoot: options.sourceRoot }),
     });
@@ -362,7 +363,7 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
     }
     // A daemon may have started while this checkout was building. Reuse it
     // rather than starting a second process or replacing its socket.
-    if (await probeExisting() === "ready") return 0;
+    if (await probeExisting() === "ready") return await options.onReady?.(signal) ?? 0;
     if (signal.aborted) throw abortReason(signal);
     const args = ["--artifact", settings.artifact, "--profile", settings.profile, "--socket", settings.socket, "--db", settings.db,
       "--corpus-models", settings.corpus_models ?? STARTER_CORPUS_PATH];
@@ -397,16 +398,27 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
       })]);
     } finally { readinessAbort.abort(); }
     if (daemon.isDone()) throw new Error("alloyd exited as its readiness check completed");
+    if (options.onReady) {
+      const session = new AbortController();
+      const ended = daemon.done.then(() => session.abort());
+      const code = await options.onReady(AbortSignal.any([signal, session.signal]));
+      if (signal.aborted) return requestedExit;
+      if (daemon.isDone()) {
+        await ended;
+        throw new Error("alloyd exited during chat");
+      }
+      return code;
+    }
     log(`READY — Alloy API 1 at ${settings.socket} (PID ${daemon.child.pid}).\nKeep this terminal open. Use alloy monitor or alloy chat in another terminal; Ctrl+C stops this daemon.`);
     const result = await waitFor(daemon.done, signal);
     if (result.error || exitCode(result) !== 0) log(`alloyd exited: ${result.error?.message ?? `exit ${exitCode(result)}`}`);
     return exitCode(result);
   } catch (error) {
     if (signal.aborted) {
-      if (requestedExit === 1 && !outputFailed) log(`alloy start: ${message(error)}`);
+      if (requestedExit === 1 && !outputFailed) log(`alloy: ${message(error)}`);
       return requestedExit;
     }
-    if (!outputFailed) log(`alloy start: ${message(error)}`);
+    if (!outputFailed) log(`alloy: ${message(error)}`);
     return error instanceof ProcessFailure ? error.code : 1;
   } finally {
     try {
