@@ -145,7 +145,10 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
   if (args.command === "launch") {
     modelFor(settings.profile, settings.corpus_models);
     const current = await dependencies.probeDaemon(settings.socket);
-    if (current.status === "ready" && args.hub) throw new Error("Exit the running chat before switching Hub models.");
+    const active = current.daemon_status?.loaded_profile;
+    if (current.status === "ready" && (args.hub || (active && active !== settings.profile))) {
+      throw new Error("Exit the running chat before switching models.");
+    }
     if (current.status !== "ready") {
       if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
       const launch = await dependencies.resolveDaemonLaunch(settings);

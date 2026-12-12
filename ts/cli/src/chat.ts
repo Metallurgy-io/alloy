@@ -274,7 +274,8 @@ export async function runChat(
       if (ended) return Promise.resolve(null);
       return new Promise((resolve) => { waiter = resolve; terminal.setPrompt(display?.prompt ?? "> ");
         if (display) { display.editor.muted = false; errorOutput.write("\n"); }
-        terminal.prompt(true); });
+        terminal.prompt(true);
+        if (display && process.env.TERM === "dumb" && terminal.line) errorOutput.write(escapeTerminalControls(terminal.line)); });
     };
     while (true) {
       const line = await nextLine();

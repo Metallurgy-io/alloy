@@ -279,6 +279,9 @@ export async function inspectModel(directory: string, options: InspectModelOptio
     for await (const entry of dir) {
       checkAbort(options.signal);
       if (++entries > MAX_ENTRIES) throw new Error("Model directory has too many entries; select the flat artifact directory.");
+      if (definition.profile.startsWith("hf-qwen3-") && !entry.name.startsWith(".") && entry.name !== "README.md" && !pins.has(entry.name)) {
+        throw new Error("Unexpected Hub file " + entry.name);
+      }
       present.add(entry.name);
       if (entry.name.startsWith(".") || entry.name === "README.md" || entry.isDirectory()) continue;
       const resolved = await fs.realpath(path.join(root, entry.name));
@@ -296,6 +299,9 @@ export async function inspectModel(directory: string, options: InspectModelOptio
       checkAbort(options.signal);
       const opened = await component(root, pin.path);
       await opened.file.close();
+      if (definition.profile.startsWith("hf-qwen3-") && pin.path === "tokenizer.json" && opened.size > 16 * MiB) {
+        throw new Error("Hub tokenizer exceeds the native 16 MiB limit.");
+      }
     }
     report({ phase: "inspect", completedFiles: 0, totalFiles: definition.files.length, bytes: 0 }, true);
     const config = await jsonComponent(root, "config.json", pins.get("config.json")!, options.signal);
@@ -503,13 +509,22 @@ export async function downloadModel(destination?: string, options: DownloadModel
       // exFAT cannot publish aliases. Reserve the name exclusively and copy
       // without replacing any files. Publish config last and verify the copy.
       await fs.mkdir(selected, { mode: 0o700 });
-      for (const pin of [...definition.files].sort((a, b) => Number(a.path === "config.json") - Number(b.path === "config.json"))) {
-        checkAbort(controller.signal);
-        await fs.copyFile(path.join(storage, pin.path), path.join(selected, pin.path), constants.COPYFILE_EXCL);
+      const copied: string[] = [];
+      try {
+        for (const pin of [...definition.files].sort((a, b) => Number(a.path === "config.json") - Number(b.path === "config.json"))) {
+          checkAbort(controller.signal);
+          await fs.copyFile(path.join(storage, pin.path), path.join(selected, pin.path), constants.COPYFILE_EXCL);
+          copied.push(pin.path);
+        }
+        const copy = await inspectModel(selected, { definition, signal: controller.signal, verifyHashes: true, onProgress: report });
+        if (!copy.verified) throw new Error(`Incomplete model copy at ${selected}: ${copy.errors.join(" ")}`);
+        return copy;
+      } catch (failure) {
+        // Leave unrelated files intact if another writer entered the directory.
+        for (const name of copied) await fs.unlink(path.join(selected, name)).catch(() => {});
+        await fs.rmdir(selected).catch(() => {});
+        throw failure;
       }
-      const copy = await inspectModel(selected, { definition, signal: controller.signal, verifyHashes: true, onProgress: report });
-      if (!copy.verified) throw new Error(`Incomplete model copy at ${selected}: ${copy.errors.join(" ")}`);
-      return copy;
     }
     published = true;
     return { ok: true, path: selected, errors: [], verified: true };

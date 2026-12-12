@@ -297,6 +297,7 @@ fn run_daemon(args: Vec<String>) -> Result<(), String> {
         booted.memory_reserved,
     )
     .map_err(|error| error.message)?
+    .with_loaded_profile(profile.clone())
     .with_metrics_source(metrics);
     if let Some(path) = tools_config {
         let artifacts = service

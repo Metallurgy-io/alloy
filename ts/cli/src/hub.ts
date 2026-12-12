@@ -73,7 +73,7 @@ export async function resolveHub(source: string, signal: AbortSignal, transport:
         qwen4 = config.model_type === "qwen4_moe" && config.architectures?.[0] === "Qwen4MoeForConditionalGeneration";
         if (!qwen4 && (config.model_type !== "qwen3" || config.architectures?.[0] !== "Qwen3ForCausalLM"
             || quant?.bits !== 4 || quant.group_size !== 64 || (quant.mode ?? "affine") !== "affine"
-            || !Number.isSafeInteger(config.hidden_size) || config.hidden_size > 4096 || !Number.isSafeInteger(config.num_hidden_layers) || config.num_hidden_layers > 36)) {
+            || !Number.isSafeInteger(config.hidden_size) || config.hidden_size < 1 || config.hidden_size > 4096 || !Number.isSafeInteger(config.num_hidden_layers) || config.num_hidden_layers < 1 || config.num_hidden_layers > 36)) {
           throw new Error("Choose a dense Qwen3 MLX 4-bit, group-64 checkpoint up to 8B. Other architectures need their native profile.");
         }
         configChecked = true;
