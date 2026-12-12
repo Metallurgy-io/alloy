@@ -139,6 +139,23 @@ impl ModelLoadLimits {
         max_resident_bytes: u64,
         max_load_peak_bytes: u64,
     ) -> Result<Self, EngineError> {
+        let limits = Self::streamed(max_source_bytes, max_resident_bytes, max_load_peak_bytes)?;
+        if max_load_peak_bytes < max_source_bytes {
+            return Err(EngineError::invalid_request(
+                "max_load_peak_bytes",
+                "must cover the source representation",
+            ));
+        }
+        Ok(limits)
+    }
+
+    /// A streaming loader reads the full source cumulatively, but keeps only
+    /// a bounded window in memory. The peak must still cover resident buffers.
+    pub(crate) fn streamed(
+        max_source_bytes: u64,
+        max_resident_bytes: u64,
+        max_load_peak_bytes: u64,
+    ) -> Result<Self, EngineError> {
         let source = NonZeroU64::new(max_source_bytes)
             .ok_or_else(|| EngineError::invalid_request("max_source_bytes", "must be positive"))?;
         let resident = NonZeroU64::new(max_resident_bytes).ok_or_else(|| {
@@ -147,10 +164,10 @@ impl ModelLoadLimits {
         let peak = NonZeroU64::new(max_load_peak_bytes).ok_or_else(|| {
             EngineError::invalid_request("max_load_peak_bytes", "must be positive")
         })?;
-        if peak.get() < source.get() || peak.get() < resident.get() {
+        if peak.get() < resident.get() {
             return Err(EngineError::invalid_request(
                 "max_load_peak_bytes",
-                "must cover each representation limit",
+                "must cover the resident representation",
             ));
         }
         Ok(Self {

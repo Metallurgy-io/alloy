@@ -20,6 +20,15 @@ fn empty_native_state(retention: RetentionPolicy) -> NativeState {
 }
 
 #[test]
+fn streamed_load_preserves_source_limit_and_reserves_peak() {
+    assert!(ModelLoadLimits::new(500, 200, 300).is_err());
+    assert!(ModelLoadLimits::streamed(500, 301, 300).is_err());
+    let limits = ModelLoadLimits::streamed(500, 200, 300).unwrap();
+    assert_eq!(limits.max_source_bytes(), 500);
+    assert_eq!(limits.cold_load_charge(40), 300);
+}
+
+#[test]
 fn cold_load_charge_preserves_peak_and_residency() {
     let limits = ModelLoadLimits::new(100, 200, 300).unwrap();
     let phased = limits.with_scratch_released_before_cache();
