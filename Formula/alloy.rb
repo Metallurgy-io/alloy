@@ -2,7 +2,7 @@
 class Alloy < Formula
   desc "Apple Silicon agent harness with unified CPU/Metal inference"
   homepage "https://github.com/Metallurgy-io/alloy"
-  url "https://github.com/Metallurgy-io/alloy.git", revision: "59a4377aee1f49ee831171a4063bc91603b4654e"
+  url "https://github.com/Metallurgy-io/alloy.git", revision: "7046cb0b1dfbff38f3c08782cf13caf294445bdc"
   version "0.1.0"
   revision 5
   license "Apache-2.0"
@@ -69,7 +69,7 @@ class Alloy < Formula
     node_root = prepare_toolchains
     system node_root/"bin/node", "scripts/homebrew/package.mjs",
            "--prefix", prefix, "--opt-prefix", opt_prefix,
-           "--node-runtime", node_root, "--source-commit", "59a4377aee1f49ee831171a4063bc91603b4654e", "--offline"
+           "--node-runtime", node_root, "--source-commit", "7046cb0b1dfbff38f3c08782cf13caf294445bdc", "--offline"
   end
 
   def caveats
