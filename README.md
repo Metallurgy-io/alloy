@@ -46,7 +46,7 @@ Requires Apple Silicon, macOS 14+, Homebrew, and Xcode 15+ with Metal tools.
 The first installation builds from source.
 
 ```bash
-brew tap Metallurgy-io/alloy
+brew tap --custom-remote metallurgy-io/alloy https://github.com/Metallurgy-io/alloy.git
 brew trust --formula metallurgy-io/alloy/alloy
 brew install Metallurgy-io/alloy/alloy
 ```

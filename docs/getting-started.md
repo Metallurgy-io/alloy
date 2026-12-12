@@ -10,7 +10,7 @@ You need an Apple Silicon Mac, macOS 14 or newer, Homebrew, and Xcode 15 or
 newer with the command-line and Metal compiler tools.
 
 ```bash
-brew tap Metallurgy-io/alloy
+brew tap --custom-remote metallurgy-io/alloy https://github.com/Metallurgy-io/alloy.git
 brew trust --formula metallurgy-io/alloy/alloy
 brew install Metallurgy-io/alloy/alloy
 alloy --version
