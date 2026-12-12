@@ -131,12 +131,12 @@ test("migrate implicit Qwen once, verify the new selection, and reuse it without
   assert.deepEqual(loadSettings(root), first);
 });
 
-test("preparing a gated model uses its pins and preserves the active profile", async (t) => {
+test("local text chat uses the selected native family pins and persists the profile", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-prepare-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const current = { ...defaultSettings(root), artifact: "/old/qwen" };
   saveSettings(current, root);
-  const answers = ["smollm3-3b-4bit", "prepare", "download"];
+  const answers = ["smollm3-3b-4bit", "download"];
   const verified = await runSetup({}, root, {
     ...options(), interactive: true, choose: true, ask: async () => answers.shift() ?? "cancel",
     install: async (_destination, flags) => {
@@ -145,7 +145,7 @@ test("preparing a gated model uses its pins and preserves the active profile", a
     },
   });
   assert.equal(verified.profile, "smollm3-3b-4bit");
-  assert.deepEqual(loadSettings(root), current);
+  assert.deepEqual(loadSettings(root), verified);
 });
 
 test("a downloaded Hub profile reopens offline after manifest key reordering", async (t) => {

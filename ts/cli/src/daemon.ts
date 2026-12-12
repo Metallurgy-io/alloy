@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Writable } from "node:stream";
 import type { AlloySettings } from "./settings.js";
 import { RpcClient, type RpcConnectionOptions } from "./rpc-client.js";
-import { STARTER_CORPUS_PATH } from "./model.js";
+import { requiresPackage, STARTER_CORPUS_PATH } from "./model.js";
 
 export type DaemonStatus = {
   loaded_profile?: string;
@@ -371,6 +371,7 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
     const args = ["--artifact", settings.artifact, "--profile", settings.profile, "--socket", settings.socket, "--db", settings.db,
       "--corpus-models", settings.corpus_models ?? STARTER_CORPUS_PATH];
     if (options.toolsConfig !== undefined) args.push("--tools-config", path.resolve(options.toolsConfig));
+    else if (requiresPackage(settings.profile)) args.push("--text-chat");
     log(`Starting ${command}\nModel: ${settings.artifact}\nSocket: ${settings.socket}`);
     const daemonEnv = process.platform === "darwin"
       ? { ...env, ALLOY_CLI_OWNER_PID: String(process.pid) }

@@ -32,16 +32,22 @@ alloy
 ```
 
 The first interactive launch asks you to choose a model. Run `alloy setup`
-to switch later. Press **H** to search Hugging Face or enter a public
-`owner/model@revision`. Press **A** to see the rest of the native profiles.
-Files-only entries can be verified or downloaded without changing the active
-chat model. The picker compares known weight sizes with half of the current
+to switch later. Use the arrow keys and Enter to choose a model, or type to
+filter. **Tab** cycles through All models, Installed and Hugging Face. **Ctrl F**
+opens Hugging Face directly. Search by name or paste `owner/model@revision`.
+In a plain terminal, use **H** for Hub search or **A** for the full list.
+
+All models shows both installed weights and models available for download.
+Text chat runs the native model without agent tools. Tool-enabled sessions
+still require the regular agent checks. A distribution with a build-pinned
+qualification catalog also enforces that catalog for text chat.
+The picker compares known weight sizes with half of the current
 host’s memory, leaving the rest for the runtime and other applications. This
 is a planning estimate. The daemon still checks actual memory at launch.
 
 Discovery checks the configured directory, its siblings, the model library
 under your home directory and `ALLOY_MODELS_ROOT`. It does not scan disks.
-You can choose Inkling from the catalog or search for Qwen4 with **H**.
+Look for Inkling in All models or search Hugging Face for Qwen4.
 The Qwen4 text decoder is experimental. Setup can prepare the files but
 will keep your current chat selection.
 
@@ -73,7 +79,8 @@ Noninteractive commands do not wait for a setup prompt.
 
 ## Start a conversation
 
-Run `alloy` and type at the `You  ›` prompt. Ctrl+D exits chat and stops a daemon
+Run `alloy` and type in the composer. Use Page Up and Page Down to scroll,
+`/help` for shortcuts, or `/clear` to clear the view. Ctrl+D exits chat and stops a daemon
 started by this session. A compatible existing daemon is reused and stays running.
 
 To send one message and exit:

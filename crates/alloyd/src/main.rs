@@ -106,6 +106,7 @@ fn run_daemon(args: Vec<String>) -> Result<(), String> {
     let mut db = None;
     let mut artifact = None;
     let mut corpus_models = None;
+    let mut text_chat = false;
     let mut profile = "qwen3-4b-4bit".to_owned();
     let mut max_output_tokens = 512usize;
     let mut memory_guard_tier = MemoryGuardTier::Balanced;
@@ -142,6 +143,7 @@ fn run_daemon(args: Vec<String>) -> Result<(), String> {
                 index += 1;
                 corpus_models = Some(require_value(&args, index, "--corpus-models")?);
             }
+            "--text-chat" => text_chat = true,
             "--profile" => {
                 index += 1;
                 profile = require_value(&args, index, "--profile")?;
@@ -265,7 +267,12 @@ fn run_daemon(args: Vec<String>) -> Result<(), String> {
     });
     let mut tiered_kv = TieredKvConfig::new(Some(cache_directory), hot_cache_limit);
     tiered_kv.hot_cache_only = hot_cache_only;
-    let booted = boot_native(BootRequest {
+    let boot = if text_chat {
+        alloyd::boot::boot_text_chat
+    } else {
+        boot_native
+    };
+    let booted = boot(BootRequest {
         artifact_dir: PathBuf::from(artifact),
         profile_id: profile.clone(),
         corpus_models_json: corpus_models.map(PathBuf::from),
@@ -451,7 +458,8 @@ USAGE:
 
 OPTIONS:
   --artifact PATH              Required local Qwen3-4B-4bit mlx-community artifact directory
-  --profile NAME               qwen3-4b-4bit (default), llama-3.1-8b-4bit or llama-3.1-8b-8bit
+  --profile NAME               Native model profile
+  --text-chat                  Local inference without agent tools
   --corpus-models PATH         Optional bench/corpus/models.json for sha256 verification
   --socket PATH                UDS path (default: ~/.alloy/alloyd.sock)
   --db PATH                    SQLite session store (default: ~/.alloy/sessions.sqlite)

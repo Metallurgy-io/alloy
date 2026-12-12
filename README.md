@@ -58,7 +58,7 @@ alloy
 ```
 
 Choose an existing model or explicitly download one on first use. Chat opens
-at the `You  ›` prompt in the same terminal. Ctrl+D exits and stops the daemon
+in the composer in the same terminal. Ctrl+D exits and stops the daemon
 this session started. An existing daemon stays running.
 
 Run `alloy monitor` in another terminal to view system and model activity.

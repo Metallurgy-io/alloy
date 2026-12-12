@@ -120,6 +120,22 @@ pub fn boot_native(request: BootRequest) -> Result<BootedEngine, RpcError> {
     boot_qwen3_with_context_limit(request, None)
 }
 
+/// Local, text-only inference. Keep distribution trust, digest checks and
+/// admission intact. Never attach tools or report agent qualification here.
+pub fn boot_text_chat(request: BootRequest) -> Result<BootedEngine, RpcError> {
+    if request.tools_enabled {
+        return Err(RpcError::invalid_params(
+            "Local text chat cannot enable tools",
+        ));
+    }
+    request.validate_profile()?;
+    if option_env!("ALLOY_M3_RELEASE_CATALOG_SHA256").is_some() {
+        return boot_native(request);
+    }
+    let (backend, profile) = prepare_native_profile(&request, None)?;
+    finish_native_boot(request, backend, profile)
+}
+
 /// Boot with an optional smaller validated context limit for constrained profiles.
 pub fn boot_qwen3_with_context_limit(
     request: BootRequest,
@@ -1061,6 +1077,22 @@ mod qualification_boot_tests {
     #[test]
     fn unqualified_smollm_cannot_boot_production_or_override_context() {
         assert_unqualified_production_refused("smollm3-3b-4bit");
+    }
+
+    #[test]
+    fn text_chat_rejects_tools_before_opening_weights() {
+        let request = BootRequest {
+            artifact_dir: PathBuf::from("/nonexistent/not-loaded"),
+            profile_id: "inkling-2-mini".into(),
+            corpus_models_json: None,
+            memory_guard: MemoryGuardConfig::balanced(),
+            admission_budget_override_bytes: None,
+            prefer_metal: true,
+            tools_enabled: true,
+            tiered_kv: TieredKvConfig::new(None, engine::tiered_kv::HotCacheLimit::Bytes(0)),
+        };
+        let error = boot_text_chat(request).err().expect("tools must be refused");
+        assert!(error.message.contains("cannot enable tools"));
     }
 
     fn assert_unqualified_production_refused(profile: &str) {
