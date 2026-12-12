@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { browseHub, codingBudget, resolveHub, sizeLabel } from "./hub.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -245,9 +246,9 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       const folder = path.join(alloyHome(home), "manifests");
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
       const file = path.join(folder, definition.profile + ".json");
-      const json = JSON.stringify({ profiles: [{ id: definition.profile, artifact: definition }] });
-      if (!fs.existsSync(file)) fs.writeFileSync(file, json, { flag: "wx", mode: 0o600 });
-      if (fs.readFileSync(file, "utf8") !== json) throw new Error("Existing Hub pins disagree with the selected revision.");
+      const pins = { profiles: [{ id: definition.profile, artifact: definition }] };
+      if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(pins), { flag: "wx", mode: 0o600 });
+      if (!isDeepStrictEqual(JSON.parse(fs.readFileSync(file, "utf8")), pins)) throw new Error("Existing Hub pins disagree with the selected revision.");
       selected.corpus_models = file;
     }
     const settings = validateSettings({ ...selected, artifact });

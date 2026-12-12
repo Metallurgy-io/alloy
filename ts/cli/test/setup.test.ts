@@ -147,3 +147,17 @@ test("preparing a gated model uses its pins and preserves the active profile", a
   assert.equal(verified.profile, "smollm3-3b-4bit");
   assert.deepEqual(loadSettings(root), current);
 });
+
+test("a downloaded Hub profile reopens offline after manifest key reordering", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-hub-restore-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const { STARTER_MODEL } = await import("../src/model.js");
+  const profile = "hf-qwen3-" + STARTER_MODEL.revision;
+  const folder = path.join(path.dirname(settingsPath(home)), "manifests");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, profile + ".json");
+  const artifact = { profile, revision: STARTER_MODEL.revision, repository: STARTER_MODEL.repository, files: STARTER_MODEL.files, sha256: STARTER_MODEL.sha256 };
+  fs.writeFileSync(file, JSON.stringify({ profiles: [{ id: profile, artifact }] }, null, 2));
+  saveSettings({ ...defaultSettings(home), profile, corpus_models: file, artifact: "/hub/model" }, home);
+  assert.equal((await runSetup({}, home, options())).profile, profile);
+});
