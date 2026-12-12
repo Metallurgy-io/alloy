@@ -62,3 +62,10 @@ test("sidebar stays aligned alongside library shortcuts", () => {
       ?.indexOf("Chat available"),
   );
 });
+
+import { cells, fit, clip } from "../src/ui.js";
+test("terminal cell clipping preserves combined accents, emoji and double-width text", () => {
+  assert.equal(cells("e\u0301界👩‍💻"), 5);
+  assert.equal(fit("界界界", 4), "界… ");
+  assert.equal(clip("ab👩‍💻", 2, true), "👩‍💻");
+});

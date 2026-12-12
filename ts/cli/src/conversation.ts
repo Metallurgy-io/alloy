@@ -2,6 +2,9 @@ import type { Interface, Key } from "node:readline";
 import { basename } from "node:path";
 import {
   brand,
+  cells,
+  clip,
+  graphemes,
   clean,
   fit,
   key,
@@ -17,9 +20,10 @@ function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   for (let line of text.split("\n")) {
     line = clean(line);
-    while (line.length > width) {
-      const space = line.lastIndexOf(" ", width);
-      const cut = space > width / 2 ? space : width;
+    while (cells(line) > width) {
+      const boundary = clip(line, width).length;
+      const space = line.lastIndexOf(" ", boundary);
+      const cut = space > boundary / 2 ? space : boundary;
       lines.push(line.slice(0, cut));
       line = line.slice(cut + (cut === space ? 1 : 0));
     }
@@ -265,18 +269,18 @@ export class Conversation {
     const draft = this.line.line || "";
     const cursor = this.line.cursor || 0;
     const width = w - 7;
-    const start = Math.max(0, cursor - width + 1);
-    const before = clean(draft.slice(start, cursor));
+    const before = clip(clean(draft.slice(0, cursor)), width, true);
     const after = clean(draft.slice(cursor));
+    const caret = graphemes(after)[0] || " ";
     const placeholder = this.started ? "Draft the next message…" : "Ask Alloy…";
     row(
       p("▎ ›  ", "gold", "panel", true) +
         p(before, "text", "panel") +
-        p(after[0] || " ", "ink", "gold") +
+        p(caret, "ink", "gold") +
         p(
           fit(
-            draft ? after.slice(1) : " " + placeholder,
-            w - 6 - before.length,
+            draft ? after.slice(caret.length) : " " + placeholder,
+            w - 5 - cells(before) - cells(caret),
           ),
           draft ? "text" : "muted",
           "panel",

@@ -42,13 +42,41 @@ export function paint(
 export function clean(s: string): string {
   return escapeTerminalControls(s).replaceAll("\n", " ");
 }
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+export function graphemes(value: string): string[] {
+  return /^[ -~]*$/.test(value)
+    ? value.split("")
+    : Array.from(segments.segment(value), (s) => s.segment);
+}
+function span(cluster: string): number {
+  if (/^[\p{Mark}\p{Cf}]+$/u.test(cluster)) return 0;
+  return /[\p{Emoji_Presentation}\uFE0F\u1100-\u115f\u2329\u232a\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u.test(
+    cluster,
+  )
+    ? 2
+    : 1;
+}
+export function cells(value: string): number {
+  if (/^[ -~]*$/.test(value)) return value.length;
+  return graphemes(value).reduce((n, g) => n + span(g), 0);
+}
+export function clip(value: string, n: number, tail = false): string {
+  const units = graphemes(value);
+  if (tail) units.reverse();
+  let used = 0,
+    count = 0;
+  for (const g of units) {
+    used += span(g);
+    if (used > n) break;
+    count++;
+  }
+  const result = units.slice(0, count);
+  return (tail ? result.reverse() : result).join("");
+}
 export function fit(s: string, n: number): string {
-  const size = Math.max(0, n);
-  return s.length <= size
-    ? s.padEnd(size)
-    : size
-      ? s.slice(0, size - 1) + "…"
-      : "";
+  if (n <= 0) return "";
+  const value = cells(s) <= n ? s : clip(s, n - 1) + "…";
+  return value + " ".repeat(n - cells(value));
 }
 export function plain(s: string): string {
   return stripVTControlCharacters(s);
@@ -91,7 +119,7 @@ export class Surface {
     for (let i = 0; i < rows; i++) {
       const line = visible[i] ?? "";
       if (this.previous[i] === line) continue;
-      const n = plain(line).length;
+      const n = cells(plain(line));
       out +=
         "\x1b[" +
         (i + 1) +
