@@ -111,3 +111,30 @@ test("saved frozen chat preflights locally and delegates weight hashing to daemo
     assert.equal(repairs, valid ? 0 : 1);
   }
 });
+
+test("interactive saved chat repairs a failed daemon digest once before retrying", async () => {
+  const terminals = [process.stdin, process.stdout, process.stderr];
+  const original = terminals.map((stream) => Object.getOwnPropertyDescriptor(stream, "isTTY"));
+  try {
+    for (const stream of terminals) Object.defineProperty(stream, "isTTY", { value: true, configurable: true });
+    const saved = { ...defaultSettings(), model_selected: true, profile: "inkling-2-mini", artifact: "/models/ink" };
+    const launches: string[] = [];
+    const code = await runCli(["node", "alloy"], {
+      ...dependencies(), loadSettings: () => saved,
+      inspectModel: async (path) => ({ path, ok: true, errors: [], verified: false }),
+      runSetup: async () => ({ ...saved, artifact: "/repaired/ink" }),
+      startDaemon: async (settings, options) => {
+        launches.push(settings.artifact);
+        if (launches.length === 1) { options?.onInvalidWeights?.(); return 1; }
+        return 0;
+      },
+    });
+    assert.deepEqual(launches, ["/models/ink", "/repaired/ink"]);
+    assert.equal(code, 0);
+  } finally {
+    terminals.forEach((stream, i) => {
+      if (original[i]) Object.defineProperty(stream, "isTTY", original[i]!);
+      else Reflect.deleteProperty(stream, "isTTY");
+    });
+  }
+});

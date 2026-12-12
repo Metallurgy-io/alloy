@@ -159,6 +159,7 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
     if (current.status === "ready" && (args.hub || (active && active !== settings.profile))) {
       throw new Error("Exit the running chat before switching models.");
     }
+    let reuse = false;
     if (current.status !== "ready") {
       if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
       const launch = await dependencies.resolveDaemonLaunch(settings);
@@ -167,7 +168,7 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
       // weights before listening. Keep preflight and guided repair here.
       // Legacy Qwen3 4B can use external pins, so retain its full CLI check.
       const overrides = setupOverrides(args);
-      const reuse = settings.model_selected && settings.artifact &&
+      reuse = !!settings.model_selected && !!settings.artifact &&
         settings.profile !== "qwen3-4b-4bit" && !args.download && !args.hub &&
         !Object.keys(overrides).length &&
         (await dependencies.inspectModel(settings.artifact, { definition })).ok;
@@ -175,13 +176,22 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
         settings = await dependencies.runSetup(overrides, undefined, { ...(args.hub && { hub: args.hub }), download: args.download, compact, ...(args.message !== undefined && { interactive: false }) });
       }
     }
-    const display = compact
-      ? new LaunchDisplay() : undefined;
-    return dependencies.startDaemon(settings, {
-      ...(display && { log: display.log, output: display.diagnostics, errorOutput: display.diagnostics }),
-      ...(args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig }),
-      onReady: (signal) => dependencies.runChat(settings, args, { signal }),
-    });
+    let invalidWeights = false;
+    const launchChat = () => {
+      const display = compact ? new LaunchDisplay() : undefined;
+      return dependencies.startDaemon(settings, {
+        ...(display && { log: display.log, output: display.diagnostics, errorOutput: display.diagnostics }),
+        ...(args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig }),
+        onInvalidWeights: () => { invalidWeights = true; },
+        onReady: (signal) => dependencies.runChat(settings, args, { signal }),
+      });
+    };
+    const code = await launchChat();
+    if (!reuse || !invalidWeights || !compact || code === 130 || code === 143) return code;
+    // The native hash check rejected a structurally valid saved artifact.
+    // Offer full repair once, after the failed daemon has released its socket.
+    settings = await dependencies.runSetup({}, undefined, { compact });
+    return launchChat();
   }
   try {
     await dependencies.ensureDaemon(settings);

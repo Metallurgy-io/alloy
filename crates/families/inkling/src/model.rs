@@ -2266,7 +2266,7 @@ impl Bank {
             let mut inverse = vec![0; ids.len()];
             let sorted;
             let grouped;
-            let (ids, input) = if ids.len() > 8 {
+            let (ids, input) = if ids.len() > crate::config::STREAMED_ROUTES {
                 order.sort_unstable_by_key(|&i| ids[i as usize]);
                 for (position, &row) in order.iter().enumerate() {
                     inverse[row as usize] = position as u32;
@@ -2280,7 +2280,7 @@ impl Bank {
             };
             let mut results = Vec::new();
             let width = i32::try_from(input.shape()[1])?;
-            for (offset, chunk) in ids.chunks(8).enumerate() {
+            for (offset, chunk) in ids.chunks(crate::config::STREAMED_ROUTES).enumerate() {
                 let read = |suffix: &str, dtype: DType| -> Result<Array> {
                     let name = format!("{prefix}_{suffix}");
                     let mut cp = file.borrow_mut();
@@ -2293,7 +2293,7 @@ impl Bank {
                 };
                 let weight = read("weight", DType::Uint32)?;
                 let scales = read("weight_scale", DType::Uint8)?;
-                let start = i32::try_from(offset * 8)?;
+                let start = i32::try_from(offset * crate::config::STREAMED_ROUTES)?;
                 let x = indexing::slice(
                     input,
                     &[start, 0],
@@ -2323,7 +2323,7 @@ impl Bank {
                 results.push(y);
             }
             let output = indexing::concatenate(&results, 0, s)?;
-            if ids.len() > 8 {
+            if ids.len() > crate::config::STREAMED_ROUTES {
                 let rows = indexing::Indices::from_u32_slice(&inverse, ids.len())?;
                 return Ok(indexing::take(&output, &rows, Some(0), s)?);
             }

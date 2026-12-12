@@ -84,7 +84,7 @@ impl BackendConfig {
     }
     pub(crate) fn chunk_limit(&self, configured: usize, capacity: usize) -> usize {
         match self {
-            Self::Inkling(_) => configured.min(2),
+            Self::Inkling(_) => configured.min(32).min(capacity),
             Self::Transformer(c)
                 if c.family == inference_infra::decoder::config::DecoderFamily::Qwen3Moe =>
             {
@@ -128,7 +128,7 @@ impl BackendConfig {
     ) -> Result<u64, EngineError> {
         match self {
             Self::Inkling(c) => c
-                .sequence_workspace_payload_plan(capacity, chunk)
+                .streamed_workspace_payload_plan(capacity, chunk)
                 .map(|plan| plan.total_bytes)
                 .map_err(|e| execution_error("plan Inkling sequence workspace", e.to_string())),
             Self::Transformer(c) => workspace_bound(c, capacity, chunk, token_bytes),

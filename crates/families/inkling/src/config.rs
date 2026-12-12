@@ -488,6 +488,25 @@ impl Config {
         capacity: usize,
         tokens: usize,
     ) -> crate::Result<SequenceWorkspacePayloadPlan> {
+        self.sequence_plan(capacity, tokens, false)
+    }
+
+    /// Workspace for the streamed loader. It evaluates at most one batch of
+    /// routed weight matrices at a time, retaining all token activations.
+    pub fn streamed_workspace_payload_plan(
+        &self,
+        capacity: usize,
+        tokens: usize,
+    ) -> crate::Result<SequenceWorkspacePayloadPlan> {
+        self.sequence_plan(capacity, tokens, true)
+    }
+
+    fn sequence_plan(
+        &self,
+        capacity: usize,
+        tokens: usize,
+        streamed: bool,
+    ) -> crate::Result<SequenceWorkspacePayloadPlan> {
         let one = self.workspace_payload_plan(capacity)?;
         if tokens == 0 || tokens > capacity {
             return Err("invalid decoder sequence capacity".into());
@@ -520,15 +539,39 @@ impl Config {
         // so MLX's topological evaluator reclaims dead layer intermediates before
         // the next application's buffers are allocated (1x application peak, not 48x).
         let router_intermediates = bytes(c.n_routed_experts, 16 * size_of::<f32>())?;
-        let routed_expert_bytes = per_token(
-            one.routed_expert_bytes
-                .checked_add(router_intermediates)
-                .ok_or("sequence router payload overflow")?,
-        )?;
-        let activation_elements = mul(
-            mul(tokens, c.num_experts_per_tok)?,
-            add(c.hidden_size, c.intermediate_size)?,
-        )?;
+        // Only the weight decode buffers and quantizer tables have a
+        // bounded lifetime. Outputs, routing, permutations and activations
+        // remain proportional to the entire prompt chunk.
+        let routes = mul(tokens, c.num_experts_per_tok)?;
+        let active = if streamed {
+            routes.min(STREAMED_ROUTES)
+        } else {
+            routes
+        };
+        let weights = bytes(mul(mul(c.hidden_size, c.intermediate_size)?, 3)?, 14)?;
+        let retained = one
+            .routed_expert_bytes
+            .checked_sub(
+                weights
+                    .checked_mul(u64::try_from(c.num_experts_per_tok)?)
+                    .ok_or("expert matrix overflow")?,
+            )
+            .and_then(|n| n.checked_add(router_intermediates))
+            .ok_or("sequence router payload overflow")?;
+        let reorder = if streamed {
+            bytes(
+                mul(routes, add(c.hidden_size, mul(c.intermediate_size, 2)?)?)?,
+                16,
+            )?
+        } else {
+            0
+        };
+        let routed_expert_bytes = weights
+            .checked_mul(u64::try_from(active)?)
+            .and_then(|n| n.checked_add(reorder))
+            .and_then(|n| n.checked_add(per_token(retained).ok()?))
+            .ok_or("sequence routed expert workspace overflow")?;
+        let activation_elements = mul(active, add(c.hidden_size, c.intermediate_size)?)?;
         // ops/quantization.rs::nearest explicitly broadcasts subtract and abs
         // against an E4M3 table (<=256 entries). Allow four F32 table-sized
         // arrays per activation scalar for the active application: 4*256*4=4096 bytes.
@@ -612,3 +655,6 @@ impl Config {
             .collect()
     }
 }
+
+/// Maximum expert rows materialized before a synchronous projection.
+pub(crate) const STREAMED_ROUTES: usize = 8;

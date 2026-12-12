@@ -49,6 +49,10 @@ impl MlxBackend {
         );
         control.check_cancelled()?;
         let model = Rc::new(loaded.map_err(|e| execution_error("load Inkling", e.to_string()))?);
+        // Unlike dense loaders, the streamed loader retains its file.
+        // Recheck the startup watch after the read, before publishing it.
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        self.verify_artifact(request.artifact(), control)?;
         let bytes = model
             .weight_buffer_bytes()
             .map_err(|e| execution_error("measure Inkling weights", e.to_string()))?;
