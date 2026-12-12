@@ -51,7 +51,7 @@ def header(shard):
 
 
 tensors = {}
-for i in [1, 3]:
+for i in range(1, 8):
     tensors.update(header(i))
 
 

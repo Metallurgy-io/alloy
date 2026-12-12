@@ -39,3 +39,25 @@ fn released_layer_zero() {
         assert!(output.iter().all(|v| v.is_finite()) && error < 1e-4);
     }
 }
+
+/// A sparse shape and cache traversal only. Unfetched embedding and logit
+/// weights are zero, so this cannot establish generation quality.
+#[test]
+#[ignore = "requires sparse model headers from qwen4_sample.py"]
+fn sparse_text_traversal() {
+    let root = std::path::PathBuf::from(std::env::var_os("ALLOY_QWEN4_SAMPLE").unwrap());
+    let files: Vec<_> = (1..=7)
+        .map(|i| root.join(format!("shard{i}.safetensors")))
+        .collect();
+    let paths: Vec<_> = files.iter().map(|p| p.as_path()).collect();
+    let store = Store::open(&paths).unwrap();
+    let mut decoder = Decoder::new(store, 2).unwrap();
+    let device = Device::new(DeviceType::Gpu, 0).unwrap();
+    let stream = Stream::get_default(&device).unwrap();
+    for id in [248044, 151] {
+        let logits = decoder.step(id, &stream).unwrap();
+        assert_eq!(logits.len(), 248320);
+        assert!(logits.iter().all(|&v| v == 0.));
+    }
+    assert!(decoder.step(151, &stream).is_err());
+}
