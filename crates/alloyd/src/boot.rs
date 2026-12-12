@@ -67,29 +67,40 @@ pub struct BootRequest {
     pub tiered_kv: TieredKvConfig,
 }
 
+fn hub_qwen(profile: &str) -> bool {
+    profile.strip_prefix("hf-qwen3-").is_some_and(|revision| {
+        revision.len() == 40
+            && revision
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    })
+}
+
 impl BootRequest {
     /// Validate Phase-1 profile naming.
     pub fn validate_profile(&self) -> Result<(), RpcError> {
-        if !matches!(
-            self.profile_id.as_str(),
-            "qwen3-4b-4bit"
-                | "qwen3-14b-4bit"
-                | "qwen3-coder-30b-a3b-instruct-4bit"
-                | "llama-3.1-8b-4bit"
-                | "llama-3.1-8b-8bit"
-                | "ministral-3-3b-instruct-2512-4bit"
-                | "ministral-3-3b-instruct-2512-8bit"
-                | "smollm3-3b-4bit"
-                | "phi4-mini-instruct-4bit"
-                | "gemma-3-4b-4bit"
-                | "gemma-4-e4b-it-4bit"
-                | "gemma-3-12b-4bit"
-                | "ornith-1.5-9b-4bit"
-                | "qwen3.5-0.8b-4bit"
-                | "qwen3.5-9b-4bit"
-                | "qwen3.8-27b-4bit"
-                | "inkling-2-mini"
-        ) {
+        if !hub_qwen(&self.profile_id)
+            && !matches!(
+                self.profile_id.as_str(),
+                "qwen3-4b-4bit"
+                    | "qwen3-14b-4bit"
+                    | "qwen3-coder-30b-a3b-instruct-4bit"
+                    | "llama-3.1-8b-4bit"
+                    | "llama-3.1-8b-8bit"
+                    | "ministral-3-3b-instruct-2512-4bit"
+                    | "ministral-3-3b-instruct-2512-8bit"
+                    | "smollm3-3b-4bit"
+                    | "phi4-mini-instruct-4bit"
+                    | "gemma-3-4b-4bit"
+                    | "gemma-4-e4b-it-4bit"
+                    | "gemma-3-12b-4bit"
+                    | "ornith-1.5-9b-4bit"
+                    | "qwen3.5-0.8b-4bit"
+                    | "qwen3.5-9b-4bit"
+                    | "qwen3.8-27b-4bit"
+                    | "inkling-2-mini"
+            )
+        {
             return Err(RpcError::invalid_params(format!(
                 "unsupported native profile {}",
                 self.profile_id
@@ -107,6 +118,22 @@ pub fn boot_qwen3(request: BootRequest) -> Result<BootedEngine, RpcError> {
 /// Boot the explicitly requested native profile through the shared pipeline.
 pub fn boot_native(request: BootRequest) -> Result<BootedEngine, RpcError> {
     boot_qwen3_with_context_limit(request, None)
+}
+
+/// Local, text-only inference. Keep distribution trust, digest checks and
+/// admission intact. Never attach tools or report agent qualification here.
+pub fn boot_text_chat(request: BootRequest) -> Result<BootedEngine, RpcError> {
+    if request.tools_enabled {
+        return Err(RpcError::invalid_params(
+            "Local text chat cannot enable tools",
+        ));
+    }
+    request.validate_profile()?;
+    if option_env!("ALLOY_M3_RELEASE_CATALOG_SHA256").is_some() {
+        return boot_native(request);
+    }
+    let (backend, profile) = prepare_native_profile(&request, None)?;
+    finish_native_boot(request, backend, profile)
 }
 
 /// Boot with an optional smaller validated context limit for constrained profiles.
@@ -290,6 +317,23 @@ fn prepare_native_profile(
         .map_err(|error| RpcError::internal(format!("read config.json: {error}")))?;
     let config: Value = serde_json::from_slice(&config_bytes)
         .map_err(|error| RpcError::internal(format!("parse config.json: {error}")))?;
+    let quant = config
+        .get("quantization")
+        .filter(|q| !q.is_null())
+        .unwrap_or(&config["quantization_config"]);
+    if hub_qwen(&request.profile_id)
+        && (config["model_type"] != "qwen3"
+            || config["architectures"][0] != "Qwen3ForCausalLM"
+            || quant["bits"] != 4
+            || quant["group_size"] != 64
+            || quant.get("mode").is_some_and(|mode| mode != "affine")
+            || !matches!(config["hidden_size"].as_u64(), Some(1..=4096))
+            || !matches!(config["num_hidden_layers"].as_u64(), Some(1..=36)))
+    {
+        return Err(RpcError::invalid_params(
+            "Hub profile requires dense Qwen3 MLX affine 4-bit/group-64 through 8B",
+        ));
+    }
     let context_limit = if inkling {
         inkling::config::Config::from_json(&config_bytes)
             .map_err(|error| RpcError::invalid_params(format!("Inkling configuration: {error}")))?
@@ -348,7 +392,7 @@ fn prepare_native_profile(
         prefill_chunk_tokens: NonZeroUsize::new(if coder {
             // Short requests retain their 32-token limit in the backend plan.
             128
-        } else if hybrid || gemma || inkling {
+        } else if hybrid || gemma || inkling || request.profile_id == "qwen3-14b-4bit" {
             32
         } else if request.tools_enabled || llama || smollm || phi || ministral {
             64
@@ -587,7 +631,8 @@ fn is_gemma_profile(profile: &str) -> bool {
 }
 
 fn is_frozen_profile(profile: &str) -> bool {
-    profile == "inkling-2-mini"
+    hub_qwen(profile)
+        || profile == "inkling-2-mini"
         || profile.starts_with("llama-")
         || matches!(
             profile,
@@ -726,6 +771,16 @@ fn load_expected_hashes(
         if profile.get("id").and_then(Value::as_str) != Some(profile_id) {
             continue;
         }
+        if hub_qwen(profile_id)
+            && profile
+                .pointer("/artifact/revision")
+                .and_then(Value::as_str)
+                != profile_id.strip_prefix("hf-qwen3-")
+        {
+            return Err(RpcError::invalid_params(
+                "Hub revision does not match profile",
+            ));
+        }
         let mut map = BTreeMap::new();
         let files = profile
             .pointer("/artifact/files")
@@ -744,6 +799,11 @@ fn load_expected_hashes(
                 .file_name()
                 .and_then(|value| value.to_str())
                 .unwrap_or(name);
+            if hub_qwen(profile_id) && (name != leaf || map.contains_key(name)) {
+                return Err(RpcError::invalid_params(
+                    "Hub pins must be unique leaf filenames",
+                ));
+            }
             map.insert(leaf.to_owned(), hash.to_owned());
         }
         return Ok(map);
@@ -945,6 +1005,20 @@ mod qualification_boot_tests {
     }
 
     #[test]
+    fn hub_profiles_require_an_exact_revision_and_complete_pins() {
+        let id = format!("hf-qwen3-{}", "a".repeat(40));
+        assert!(hub_qwen(&id));
+        assert!(!hub_qwen("hf-qwen3-main"));
+        assert!(is_frozen_profile(&id));
+        let dir = tempfile::tempdir().unwrap();
+        let pins = dir.path().join("pins.json");
+        let manifest = serde_json::json!({"profiles":[{"id":id,"artifact":{"revision":"b".repeat(40),"files":[]}}]});
+        std::fs::write(&pins, manifest.to_string()).unwrap();
+        assert!(load_expected_hashes(Some(&pins), &id).is_err());
+        assert!(pin_artifact_files(dir.path(), None, &id).is_err());
+    }
+
+    #[test]
     fn unqualified_qwen14b_cannot_boot_production() {
         assert_unqualified_production_refused("qwen3-14b-4bit");
     }
@@ -1003,6 +1077,24 @@ mod qualification_boot_tests {
     #[test]
     fn unqualified_smollm_cannot_boot_production_or_override_context() {
         assert_unqualified_production_refused("smollm3-3b-4bit");
+    }
+
+    #[test]
+    fn text_chat_rejects_tools_before_opening_weights() {
+        let request = BootRequest {
+            artifact_dir: PathBuf::from("/nonexistent/not-loaded"),
+            profile_id: "inkling-2-mini".into(),
+            corpus_models_json: None,
+            memory_guard: MemoryGuardConfig::balanced(),
+            admission_budget_override_bytes: None,
+            prefer_metal: true,
+            tools_enabled: true,
+            tiered_kv: TieredKvConfig::new(None, engine::tiered_kv::HotCacheLimit::Bytes(0)),
+        };
+        let error = boot_text_chat(request)
+            .err()
+            .expect("tools must be refused");
+        assert!(error.message.contains("cannot enable tools"));
     }
 
     fn assert_unqualified_production_refused(profile: &str) {

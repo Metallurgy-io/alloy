@@ -1,8 +1,5 @@
 //! `alloyd` binary entrypoint.
 
-#[cfg(target_os = "macos")]
-#[path = "../../../native/macos/daemon_owner.rs"]
-mod daemon_owner;
 mod native_check;
 mod rpc_transport_config;
 
@@ -61,17 +58,55 @@ fn run() -> Result<(), String> {
         return Err("--version and --check-native must each be used alone".to_owned());
     }
     #[cfg(target_os = "macos")]
-    if let Some(owner) = env::var_os("ALLOY_CLI_OWNER_PID") {
-        let pid = owner
-            .to_str()
-            .and_then(|value| value.parse().ok())
-            .ok_or("invalid Alloy CLI owner PID")?;
-        daemon_owner::monitor(pid).map_err(|error| format!("monitor Alloy client: {error}"))?;
+    {
+        macos_run(args)
     }
+    #[cfg(not(target_os = "macos"))]
+    {
+        run_daemon(args)
+    }
+}
+
+// Keep Rust runtime initialization and the cross-platform diagnostics in main.
+// Objective-C owns the macOS lifecycle and calls this callback synchronously.
+#[cfg(target_os = "macos")]
+fn macos_run(args: Vec<String>) -> Result<(), String> {
+    struct Context {
+        args: Vec<String>,
+        result: Result<(), String>,
+    }
+    unsafe extern "C" {
+        fn alloy_macos_run(
+            callback: extern "C" fn(*mut std::ffi::c_void),
+            context: *mut std::ffi::c_void,
+        ) -> i32;
+    }
+    extern "C" fn daemon(ctx: *mut std::ffi::c_void) {
+        // SAFETY: the host invokes this once synchronously with the original pointer.
+        let ctx = unsafe { &mut *ctx.cast::<Context>() };
+        ctx.result = run_daemon(std::mem::take(&mut ctx.args));
+    }
+    let mut ctx = Context {
+        args,
+        result: Err("macOS host did not start daemon".into()),
+    };
+    // SAFETY: the host borrows this context for the duration of the call only.
+    let error = unsafe { alloy_macos_run(daemon, std::ptr::from_mut(&mut ctx).cast()) };
+    if error != 0 {
+        return Err(format!(
+            "monitor Alloy client: {}",
+            std::io::Error::from_raw_os_error(error)
+        ));
+    }
+    ctx.result
+}
+
+fn run_daemon(args: Vec<String>) -> Result<(), String> {
     let mut socket = None;
     let mut db = None;
     let mut artifact = None;
     let mut corpus_models = None;
+    let mut text_chat = false;
     let mut profile = "qwen3-4b-4bit".to_owned();
     let mut max_output_tokens = 512usize;
     let mut memory_guard_tier = MemoryGuardTier::Balanced;
@@ -108,6 +143,7 @@ fn run() -> Result<(), String> {
                 index += 1;
                 corpus_models = Some(require_value(&args, index, "--corpus-models")?);
             }
+            "--text-chat" => text_chat = true,
             "--profile" => {
                 index += 1;
                 profile = require_value(&args, index, "--profile")?;
@@ -231,7 +267,12 @@ fn run() -> Result<(), String> {
     });
     let mut tiered_kv = TieredKvConfig::new(Some(cache_directory), hot_cache_limit);
     tiered_kv.hot_cache_only = hot_cache_only;
-    let booted = boot_native(BootRequest {
+    let boot = if text_chat {
+        alloyd::boot::boot_text_chat
+    } else {
+        boot_native
+    };
+    let booted = boot(BootRequest {
         artifact_dir: PathBuf::from(artifact),
         profile_id: profile.clone(),
         corpus_models_json: corpus_models.map(PathBuf::from),
@@ -263,6 +304,7 @@ fn run() -> Result<(), String> {
         booted.memory_reserved,
     )
     .map_err(|error| error.message)?
+    .with_loaded_profile(profile.clone())
     .with_metrics_source(metrics);
     if let Some(path) = tools_config {
         let artifacts = service
@@ -416,7 +458,8 @@ USAGE:
 
 OPTIONS:
   --artifact PATH              Required local Qwen3-4B-4bit mlx-community artifact directory
-  --profile NAME               qwen3-4b-4bit (default), llama-3.1-8b-4bit or llama-3.1-8b-8bit
+  --profile NAME               Native model profile
+  --text-chat                  Local inference without agent tools
   --corpus-models PATH         Optional bench/corpus/models.json for sha256 verification
   --socket PATH                UDS path (default: ~/.alloy/alloyd.sock)
   --db PATH                    SQLite session store (default: ~/.alloy/sessions.sqlite)

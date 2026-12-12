@@ -1,5 +1,5 @@
 import { probeDaemon, resolveDaemonLaunch, type DaemonLaunchPlan, type DaemonProbe } from "./daemon.js";
-import { inspectModel, STARTER_MODEL, type ModelInspection } from "./model.js";
+import { inspectModel, STARTER_MODEL, modelFor, type ModelInspection } from "./model.js";
 import { defaultSettings, loadSettings, normalizeSettingsPaths, type AlloySettings } from "./settings.js";
 
 export type DoctorOptions = { json?: boolean; configurationError?: string };
@@ -27,10 +27,11 @@ const errorText = (error: unknown): string => error instanceof Error ? error.mes
 const supportedProfileCommand = `alloy setup --profile ${STARTER_MODEL.profile}`;
 
 function unsupportedProfile(settings: AlloySettings): string | null {
-  return settings.profile === STARTER_MODEL.profile ? null : `Unsupported profile ${settings.profile}; supported profile is ${STARTER_MODEL.profile}`;
+  try { modelFor(settings.profile, settings.corpus_models); return null; }
+  catch (error) { return errorText(error); }
 }
 
-function preflight(path: string, inspect: typeof inspectModel, parent?: AbortSignal): Promise<ModelInspection> {
+function preflight(settings: AlloySettings, inspect: typeof inspectModel, parent?: AbortSignal): Promise<ModelInspection> {
   const deadline = new AbortController();
   const signal = parent ? AbortSignal.any([parent, deadline.signal]) : deadline.signal;
   return new Promise((resolve, reject) => {
@@ -46,7 +47,7 @@ function preflight(path: string, inspect: typeof inspectModel, parent?: AbortSig
     const timer = setTimeout(() => { deadline.abort(new Error("model preflight timed out")); }, 1500);
     signal.addEventListener("abort", onAbort, { once: true });
     if (signal.aborted) { onAbort(); return; }
-    Promise.resolve().then(() => inspect(path, { verifyHashes: false, signal }))
+    Promise.resolve().then(() => inspect(settings.artifact, { definition: modelFor(settings.profile, settings.corpus_models), verifyHashes: false, signal }))
       .then((model) => { finish(model); }, (error: unknown) => { finish(undefined, error); });
   });
 }
@@ -63,7 +64,7 @@ export async function collectDoctorReport(
   const configurationError = options.configurationError ?? profileError;
   const [model, daemon, launch] = await Promise.all([
     configured && !configurationError
-      ? preflight(settings.artifact, checks.inspectModel).catch((error: unknown): ModelInspection => ({ ok: false, path: settings.artifact, errors: [errorText(error)], verified: false }))
+      ? preflight(settings, checks.inspectModel).catch((error: unknown): ModelInspection => ({ ok: false, path: settings.artifact, errors: [errorText(error)], verified: false }))
       : Promise.resolve<ModelInspection>({ ok: false, path: settings.artifact, errors: [], verified: false }),
     checks.probeDaemon(settings.socket, { timeoutMs: 1500 }),
     checks.resolveDaemonLaunch(settings),
@@ -209,7 +210,7 @@ export class MonitorReadiness {
       this.#modelError = null;
       if (!this.#configurationError && !unsupportedProfile(this.#settings) && this.#settings.artifact.trim()) {
         try {
-          const model = await preflight(this.#settings.artifact, this.inspect, options.signal);
+          const model = await preflight(this.#settings, this.inspect, options.signal);
           if (!model.ok) this.#modelError = model.errors[0] ?? "model preflight failed";
         } catch (error) {
           if (options.signal?.aborted) throw error;

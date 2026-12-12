@@ -85,7 +85,13 @@ test("bundled native corpus and exported starter identity exactly match the froz
   const original = corpus.profiles.find((profile: { id: string }) => profile.id === "qwen3-4b-4bit");
   const bundled = JSON.parse(await fs.readFile(STARTER_CORPUS_PATH, "utf8"));
   assert.equal(bundled.schema_version, 1);
-  assert.equal(bundled.profiles.length, 1);
+  const script = new URL("../../scripts/model-catalog.mjs", import.meta.url);
+  const { catalog } = await import(script.href);
+  assert.deepEqual(bundled, catalog());
+  assert.equal(bundled.profiles.length, 17);
+  assert.deepEqual(bundled.profiles.slice(0, 3), corpus.profiles
+    .filter(({id}: {id: string}) => ["qwen3-4b-4bit", "llama-3.1-8b-4bit", "llama-3.1-8b-8bit"].includes(id))
+    .map(({id, family, artifact}: Record<string, unknown>) => ({id, family, artifact})));
   assert.equal(bundled.profiles[0].id, original.id);
   assert.equal(bundled.profiles[0].family, original.family);
   assert.deepEqual(bundled.profiles[0].artifact, original.artifact);
@@ -347,4 +353,13 @@ test("decoded responses use streamed pinned hashes instead of comparing compress
     return new Response(new Uint8Array(files.get(name)!), { headers: { "Content-Encoding": "gzip", "Content-Length": "1" } });
   } });
   assert.equal(result.verified, true);
+});
+
+test("discovery follows an arbitrary saved library and repository names without a machine path", async t => {
+  const home = await temporaryHome(t);
+  const library = path.join(home, "my external drive", "checkpoints");
+  const candidate = path.join(library, STARTER_MODEL.repository.replace("/", "-"));
+  await fs.mkdir(candidate, { recursive: true });
+  assert.deepEqual(await discoverModels({ home, env: {} }), []);
+  assert.deepEqual((await discoverModels({ home, env: {}, library })).map(m => m.path), [candidate]);
 });

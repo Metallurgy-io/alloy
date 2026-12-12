@@ -44,6 +44,7 @@ pub struct DaemonService<E: Engine> {
     max_output_tokens: usize,
     /// One slot per session_id; rejects overlapping sends on the same session.
     inflight: Mutex<HashMap<String, InflightSlot>>,
+    loaded_profile: Option<String>,
     models_resident: u64,
     memory_reserved: u64,
     metrics: Option<Arc<dyn MetricsSource>>,
@@ -72,10 +73,17 @@ impl<E: Engine> DaemonService<E> {
             inflight: Mutex::new(HashMap::new()),
             models_resident,
             memory_reserved,
+            loaded_profile: None,
             metrics: None,
             notification_limits: None,
             tools: None,
         })
+    }
+
+    /// Limit new sessions to the profile actually booted by the native host.
+    pub fn with_loaded_profile(mut self, profile: String) -> Self {
+        self.loaded_profile = Some(profile);
+        self
     }
 
     /// Bind an immutable scoped catalogue and policy before publishing the service.
@@ -173,6 +181,13 @@ impl<E: Engine> DaemonService<E> {
             .ok_or_else(|| RpcError::invalid_params("profile string required"))?;
         if profile.is_empty() {
             return Err(RpcError::invalid_params("profile must be non-empty"));
+        }
+        if let Some(active) = &self.loaded_profile
+            && active != profile
+        {
+            return Err(RpcError::invalid_params(format!(
+                "Daemon is running {active}. Exit that chat before switching to {profile}."
+            )));
         }
         let n = self.next_session.fetch_add(1, Ordering::Relaxed);
         let session_id = format!("sess-{n}");
@@ -601,6 +616,7 @@ impl<E: Engine> DaemonService<E> {
         let sessions_active = store.count_active_sessions().map_err(map_harness)?;
         Ok(json!({
             "api_version": API_VERSION,
+            "loaded_profile": self.loaded_profile,
             "models_resident": self.models_resident,
             "memory_reserved": self.memory_reserved,
             "sessions_active": sessions_active,

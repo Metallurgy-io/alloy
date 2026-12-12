@@ -8,9 +8,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Writable } from "node:stream";
 import type { AlloySettings } from "./settings.js";
 import { RpcClient, type RpcConnectionOptions } from "./rpc-client.js";
-import { STARTER_CORPUS_PATH } from "./model.js";
+import { requiresPackage, STARTER_CORPUS_PATH } from "./model.js";
 
 export type DaemonStatus = {
+  loaded_profile?: string;
   api_version: 1;
   models_resident: number;
   memory_reserved: number;
@@ -71,7 +72,7 @@ function parseStatus(value: unknown): DaemonStatus {
   for (const key of ["models_resident", "memory_reserved", "sessions_active"] as const) {
     if (!Number.isSafeInteger(data[key]) || (data[key] as number) < 0) throw new Error(`daemon.status returned invalid ${key}`);
   }
-  return { api_version: 1, models_resident: data.models_resident as number, memory_reserved: data.memory_reserved as number, sessions_active: data.sessions_active as number };
+  return { api_version: 1, ...(typeof data.loaded_profile === "string" && { loaded_profile: data.loaded_profile }), models_resident: data.models_resident as number, memory_reserved: data.memory_reserved as number, sessions_active: data.sessions_active as number };
 }
 
 /** Read-only API readiness; a reachable socket alone is not sufficient. */
@@ -308,6 +309,8 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
     const result = await probe(settings.socket, { timeoutMs: probeTimeoutMs, signal });
     if (signal.aborted) throw abortReason(signal);
     if (result.status === "ready") {
+      const active = result.daemon_status?.loaded_profile;
+      if (active && active !== settings.profile) throw new Error("Exit the running chat before switching models.");
       if (options.toolsConfig !== undefined) throw new Error("An existing daemon cannot apply --tools-config. Stop its owning foreground process, then start it with this configuration.");
       log(`Already running: API 1 is ready at ${settings.socket}. Existing daemon configuration was not changed.`);
       return "ready";
@@ -368,6 +371,7 @@ export async function startDaemon(settings: AlloySettings, options: StartDaemonO
     const args = ["--artifact", settings.artifact, "--profile", settings.profile, "--socket", settings.socket, "--db", settings.db,
       "--corpus-models", settings.corpus_models ?? STARTER_CORPUS_PATH];
     if (options.toolsConfig !== undefined) args.push("--tools-config", path.resolve(options.toolsConfig));
+    else if (requiresPackage(settings.profile)) args.push("--text-chat");
     log(`Starting ${command}\nModel: ${settings.artifact}\nSocket: ${settings.socket}`);
     const daemonEnv = process.platform === "darwin"
       ? { ...env, ALLOY_CLI_OWNER_PID: String(process.pid) }

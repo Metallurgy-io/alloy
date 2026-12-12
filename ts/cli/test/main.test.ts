@@ -83,3 +83,11 @@ test("monitor and doctor preserve read-only behavior even with invalid settings"
     assert.equal(invoked, true);
   }
 });
+
+test("a running daemon cannot silently substitute its loaded model", async () => {
+  await assert.rejects(runCli(["node","alloy","--profile","llama-3.1-8b-4bit"], {
+    ...dependencies(),
+    probeDaemon: async () => ({ status: "ready", error: null, can_start: false,
+      daemon_status: { api_version: 1, models_resident: 1, memory_reserved: 0, sessions_active: 1, loaded_profile: "qwen3-4b-4bit" } }),
+  }), /before switching models/);
+});

@@ -367,9 +367,7 @@ export async function main({ packageOnly = false } = {}) {
     await execute(brew, ["test", formula], {
       env: { ...env, HOMEBREW_TEMP: fs.realpathSync("/tmp") }, log, timeoutMs: 180_000,
     });
-    const modelRoot = process.env.ALLOY_MODELS_ROOT ||
-      (process.platform === "darwin" && fs.existsSync("/Volumes/defdisk/alloy-omlx-models")
-        ? "/Volumes/defdisk/alloy-omlx-models" : path.join(os.homedir(), "alloy-omlx-models"));
+    const modelRoot = process.env.ALLOY_MODELS_ROOT || path.join(os.homedir(), "alloy-omlx-models");
     const artifact = process.env.ALLOY_QWEN3_ARTIFACT || path.join(modelRoot, "alloy-qwen3-4b-4bit");
     const smokeArgs = [path.join(ROOT, "scripts/homebrew/smoke.mjs"), "--prefix", result.prefix, "--expected-commit", commit, "--output", path.join(output, "installed"), "--qualification", packageOnly ? "package" : "physical"];
     if (!packageOnly) smokeArgs.push("--artifact", artifact);

@@ -70,10 +70,11 @@ test("only an explicit download choice installs a model; failed installs preserv
   const testHome = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-setup-install-"));
   t.after(() => fs.rmSync(testHome, { recursive: true, force: true }));
   let installed = 0;
-  const result = await runSetup({}, testHome, { ...options(), interactive: true, ask: async () => "download",
+  const result = await runSetup({}, testHome, { ...options(), interactive: true, ask: async (prompt) => prompt.includes("Model number") ? "2" : "download",
     install: async (_destination, flags) => {
       installed++;
       assert.equal(flags?.home, testHome);
+      assert.equal(flags?.definition?.profile, "llama-3.1-8b-4bit");
       return { ok: true, path: path.join(testHome, "models/verified"), errors: [], verified: true };
     },
   });
@@ -99,4 +100,75 @@ test("cancelled verification preserves configuration and releases signal handler
   }), SetupCancelledError);
   assert.equal(fs.existsSync(settingsPath(testHome)), false);
   assert.deepEqual([process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")], before);
+});
+
+test("migrate implicit Qwen once, verify the new selection, and reuse it without prompting", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-picker-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  saveSettings({ ...defaultSettings(root), artifact: "/old/qwen" }, root);
+  const selected = "llama-3.1-8b-8bit";
+  const seen: string[] = [];
+  let questions = 0;
+  const opts: SetupOptions = {
+    ...options(), interactive: true, ask: async () => { questions++; return selected; },
+    discover: async flags => {
+      seen.push(flags!.definition!.profile);
+      return flags?.definition?.profile === selected ? [{ path: "/local/llama", ok: true, verified: false, errors: [] }] : [];
+    },
+    inspect: async (directory, flags) => {
+      assert.equal(directory, "/local/llama");
+      assert.equal(flags?.definition?.profile, selected);
+      assert.equal(flags?.verifyHashes, true);
+      return { path: directory, ok: true, verified: true, errors: [] };
+    },
+  };
+  const first = await runSetup({}, root, opts);
+  assert.equal(first.profile, selected);
+  assert.equal(new Set(seen).size, 17);
+  assert.deepEqual(await runSetup({}, root, opts), first);
+  assert.equal(questions, 1);
+  await assert.rejects(runSetup({}, root, { ...opts, choose: true, ask: async () => "q" }), SetupCancelledError);
+  assert.deepEqual(loadSettings(root), first);
+});
+
+test("local text chat uses the selected native family pins and persists the profile", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-prepare-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const current = { ...defaultSettings(root), artifact: "/old/qwen" };
+  saveSettings(current, root);
+  const answers = ["smollm3-3b-4bit", "download"];
+  const verified = await runSetup({}, root, {
+    ...options(), interactive: true, choose: true, ask: async () => answers.shift() ?? "cancel",
+    install: async (_destination, flags) => {
+      assert.equal(flags?.definition?.repository, "mlx-community/SmolLM3-3B-4bit");
+      return { path: "/new/smollm", ok: true, verified: true, errors: [] };
+    },
+  });
+  assert.equal(verified.profile, "smollm3-3b-4bit");
+  assert.deepEqual(loadSettings(root), verified);
+});
+
+test("a downloaded Hub profile reopens offline after manifest key reordering", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-hub-restore-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const { STARTER_MODEL } = await import("../src/model.js");
+  const profile = "hf-qwen3-" + STARTER_MODEL.revision;
+  const folder = path.join(path.dirname(settingsPath(home)), "manifests");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, profile + ".json");
+  const artifact = { profile, revision: STARTER_MODEL.revision, repository: STARTER_MODEL.repository, files: STARTER_MODEL.files, sha256: STARTER_MODEL.sha256 };
+  fs.writeFileSync(file, JSON.stringify({ profiles: [{ id: profile, artifact }] }, null, 2));
+  saveSettings({ ...defaultSettings(home), profile, corpus_models: file, artifact: "/hub/model" }, home);
+  assert.equal((await runSetup({}, home, options())).profile, profile);
+  await runSetup({ profile: STARTER_MODEL.profile, artifact: "/hub/other" }, home, options());
+  let prompts = 0;
+  const restored = await runSetup({}, home, {
+    ...options(), interactive: true, choose: true,
+    ask: async () => { assert.equal(++prompts, 1); return profile; },
+    discover: async (flags) => flags?.definition?.profile === profile
+      ? [{ ok: true, path: "/hub/model", errors: [], verified: false }] : [],
+  });
+  assert.equal(restored.profile, profile);
+  assert.equal(restored.artifact, "/hub/model");
+  assert.equal(restored.corpus_models, file);
 });

@@ -31,7 +31,30 @@ Run guided setup and start the daemon:
 alloy
 ```
 
-Guided setup uses the pinned `mlx-community/Qwen3-4B-4bit` model. When prompted,
+The first interactive launch asks you to choose a model. Run `alloy setup`
+to switch later. Use the arrow keys and Enter to choose a model, or type to
+filter. **Tab** cycles through All models, Installed and Hugging Face. **Ctrl F**
+opens Hugging Face directly. Search by name or paste `owner/model@revision`.
+In a plain terminal, use **H** for Hub search or **A** for the full list.
+
+All models shows both installed weights and models available for download.
+Text chat runs the native model without agent tools. Tool-enabled sessions
+still require the regular agent checks. A distribution with a build-pinned
+qualification catalog also enforces that catalog for text chat.
+The picker compares known weight sizes with half of the current
+host’s memory, leaving the rest for the runtime and other applications. This
+is a planning estimate. The daemon still checks actual memory at launch.
+
+Discovery checks the configured directory, its siblings, the model library
+under your home directory and `ALLOY_MODELS_ROOT`. It does not scan disks.
+Look for Inkling in All models or search Hugging Face for Qwen4.
+The Qwen4 text decoder is experimental. Setup can prepare the files but
+will keep your current chat selection.
+
+For a dense MLX Qwen3 checkpoint, use
+`alloy setup --hf mlx-community/Qwen3-8B-4bit --download`. Alloy resolves the
+revision once, pins runtime files and reuses the installed copy offline.
+Set `ALLOY_MODELS_ROOT` to choose the model volume. When prompted,
 enter an existing model directory, choose `download`, or choose `cancel`.
 Alloy checks the model's files and hashes before saving its settings.
 
@@ -56,7 +79,8 @@ Noninteractive commands do not wait for a setup prompt.
 
 ## Start a conversation
 
-Run `alloy` and type at the `>` prompt. Ctrl+D exits chat and stops a daemon
+Run `alloy` and type in the composer. Use Page Up and Page Down to scroll,
+`/help` for shortcuts, or `/clear` to clear the view. Ctrl+D exits chat and stops a daemon
 started by this session. A compatible existing daemon is reused and stays running.
 
 To send one message and exit:
@@ -112,7 +136,7 @@ or changing settings. Add `--json` for structured output.
 
 | Problem | What to check |
 | --- | --- |
-| Setup asks for a model | Choose a complete Qwen3-4B-4bit directory or explicitly choose download. |
+| Setup asks for a model | Choose a matching local directory or explicitly choose download. |
 | Chat cannot connect | Run `alloy doctor` to check the configured socket and model. |
 | The first response is taking time | Watch chat's stderr progress messages and the monitor's model-residency panel. |
 | Native libraries or Metal are unavailable | Run `alloyd --check-native` and check the Xcode and Metal toolchain used for installation. |

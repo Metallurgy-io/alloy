@@ -424,14 +424,11 @@ impl MlxBackend {
                     .map_err(|e| {
                         execution_error("validate Inkling tensor inventory", e.to_string())
                     })?;
-                    inkling_load_peak = Some(sum(&[
-                        inventory.loading_payload_allowance,
-                        limits.loader_headroom_bytes,
-                    ])?);
-                    (
-                        inventory.resident_payload_allowance,
-                        inventory.resident_payload_allowance,
-                    )
+                    let (resident, loading) = inventory
+                        .streamed_allowances()
+                        .map_err(|e| execution_error("plan Inkling streaming", e.to_string()))?;
+                    inkling_load_peak = Some(sum(&[loading, limits.loader_headroom_bytes])?);
+                    (resident, resident)
                 }
                 BackendConfig::Gemma4(c) => {
                     let p = c
@@ -1365,8 +1362,11 @@ impl RuntimeBackend for MlxBackend {
                 .chunk_limit(self.limits.prefill_chunk_tokens.get(), capacity);
             let prefill_chunk_tokens =
                 NonZeroUsize::new(chunk_tokens).expect("nonzero configured chunk");
-            let mut load_limits =
-                ModelLoadLimits::new(data.source_bytes, data.resident_bound, load_peak)?;
+            let mut load_limits = if data.inkling_load_peak.is_some() {
+                ModelLoadLimits::streamed(data.source_bytes, data.resident_bound, load_peak)?
+            } else {
+                ModelLoadLimits::new(data.source_bytes, data.resident_bound, load_peak)?
+            };
             if matches!(&data.config, BackendConfig::Transformer(config)
                 if config.kv_update_mode(capacity) == inference_infra::kv_cache::KvUpdateMode::Layerwise)
             {

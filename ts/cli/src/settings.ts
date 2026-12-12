@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 export type AlloySettings = {
   version: 1;
   profile: string;
+  model_selected?: boolean;
   socket: string;
   db: string;
   artifact: string;
@@ -78,6 +79,7 @@ export function loadSettings(home = os.homedir(), env: NodeJS.ProcessEnv = proce
 export function validateSettings(value: unknown): AlloySettings {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("expected a settings object");
   const raw = value as Record<string, unknown>;
+  if (raw.model_selected !== undefined && typeof raw.model_selected !== "boolean") throw new Error("Invalid model selection flag");
   if (raw.version !== 1) throw new Error(`unsupported settings version: ${String(raw.version)}`);
   for (const key of ["profile", "socket", "db", "artifact", "alloyd_bin"] as const) {
     if (typeof raw[key] !== "string" || /[\u0000-\u001f\u007f]/.test(raw[key])) throw new Error(`${key} must be a string without control characters`);

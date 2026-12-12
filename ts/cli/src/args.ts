@@ -2,6 +2,7 @@ export type CliArgs = {
   command: "chat" | "monitor" | "setup" | "launch" | "doctor";
   forceSetup: boolean;
   profile?: string;
+  hub?: string;
   socket?: string;
   db?: string;
   artifact?: string;
@@ -65,6 +66,9 @@ export function parseArgv(argv: string[]): CliArgs {
         break;
       case "--setup":
         out.forceSetup = true;
+        break;
+      case "--hf":
+        out.hub = need();
         break;
       case "--profile":
         out.profile = need();
@@ -138,6 +142,9 @@ export function parseArgv(argv: string[]): CliArgs {
   if (out.forceSetup) {
     if (command !== "launch" && command !== "chat" && command !== "setup") throw new Error("--setup is a standalone command; use alloy setup");
     out.command = "setup";
+  }
+  if (out.hub !== undefined && (!out.hub.trim() || !["setup", "launch"].includes(out.command) || out.profile || out.corpusModels)) {
+    throw new Error("--hf requires owner/model[@revision] with setup or launch and cannot override --profile or --corpus-models");
   }
   if (out.download && out.command !== "setup" && out.command !== "launch") {
     throw new Error("--download is only valid with alloy setup or alloy");
