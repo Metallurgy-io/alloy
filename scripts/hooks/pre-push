@@ -16,9 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 # The worktree is selected above. Do not leak a linked checkout's GIT_DIR
 # into fixture repositories created by the test suites below.
-while IFS= read -r variable; do
-  unset "$variable"
-done < <(git rev-parse --local-env-vars)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 cargo fmt --all -- --check
 python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
