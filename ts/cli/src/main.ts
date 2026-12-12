@@ -146,6 +146,15 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
     modelFor(settings.profile, settings.corpus_models);
     const current = await dependencies.probeDaemon(settings.socket);
     const active = current.daemon_status?.loaded_profile;
+    const firstRun = compact && !settings.model_selected && !args.resume && !args.profile
+      && !args.artifact && !args.download && !args.hub && !args.socket;
+    if (current.status === "ready" && firstRun) {
+      const selected = await dependencies.runSetup(setupOverrides(args), undefined, { compact });
+      if (selected.profile !== (active ?? settings.profile)) {
+        throw new Error("Model saved. Exit the other Alloy chat and reopen Alloy to load your selection.");
+      }
+      settings = selected;
+    }
     if (current.status === "ready" && (args.hub || (active && active !== settings.profile))) {
       throw new Error("Exit the running chat before switching models.");
     }

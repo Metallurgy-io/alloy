@@ -35,8 +35,15 @@ The first interactive launch asks you to choose a model. Run `alloy setup`
 to switch later. Press **H** to search Hugging Face or enter a public
 `owner/model@revision`. Press **A** to see the rest of the native profiles.
 Files-only entries can be verified or downloaded without changing the active
-chat model. The memory estimate leaves one third of unified memory for apps
-and another 4 GiB for runtime overhead. Actual memory admission still applies.
+chat model. The picker compares known weight sizes with half of the current
+host’s memory, leaving the rest for the runtime and other applications. This
+is a planning estimate. The daemon still checks actual memory at launch.
+
+Discovery checks the configured directory, its siblings, the model library
+under your home directory and `ALLOY_MODELS_ROOT`. It does not scan disks.
+You can choose Inkling from the catalog or search for Qwen4 with **H**.
+The Qwen4 text decoder is experimental. Setup can prepare the files but
+will keep your current chat selection.
 
 For a dense MLX Qwen3 checkpoint, use
 `alloy setup --hf mlx-community/Qwen3-8B-4bit --download`. Alloy resolves the
@@ -66,7 +73,7 @@ Noninteractive commands do not wait for a setup prompt.
 
 ## Start a conversation
 
-Run `alloy` and type at the `>` prompt. Ctrl+D exits chat and stops a daemon
+Run `alloy` and type at the `You  ›` prompt. Ctrl+D exits chat and stops a daemon
 started by this session. A compatible existing daemon is reused and stays running.
 
 To send one message and exit:
