@@ -1091,7 +1091,9 @@ mod qualification_boot_tests {
             tools_enabled: true,
             tiered_kv: TieredKvConfig::new(None, engine::tiered_kv::HotCacheLimit::Bytes(0)),
         };
-        let error = boot_text_chat(request).err().expect("tools must be refused");
+        let error = boot_text_chat(request)
+            .err()
+            .expect("tools must be refused");
         assert!(error.message.contains("cannot enable tools"));
     }
 
