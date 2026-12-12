@@ -14,6 +14,12 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 cd "$(git rev-parse --show-toplevel)"
 
+# The worktree is selected above. Do not leak a linked checkout's GIT_DIR
+# into fixture repositories created by the test suites below.
+while IFS= read -r variable; do
+  unset "$variable"
+done < <(git rev-parse --local-env-vars)
+
 cargo fmt --all -- --check
 python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'
 ruby scripts/tests/ci_partition_test.rb
