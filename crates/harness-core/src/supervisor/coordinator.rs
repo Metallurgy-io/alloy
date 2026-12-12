@@ -465,19 +465,27 @@ fn block_on<T>(future: impl Future<Output = T>) -> HarnessResult<T> {
 }
 
 fn block_on_until<T>(future: impl Future<Output = T>, deadline: Instant) -> HarnessResult<T> {
+    block_on_until_with_clock(future, deadline, Instant::now)
+}
+
+fn block_on_until_with_clock<T>(
+    future: impl Future<Output = T>,
+    deadline: Instant,
+    now: impl Fn() -> Instant,
+) -> HarnessResult<T> {
     let mut future = Box::pin(future);
     let (sender, receiver) = std::sync::mpsc::channel();
     let waker = Waker::from(Arc::new(Notify(sender)));
     let mut context = TaskContext::from_waker(&waker);
 
     loop {
-        if Instant::now() >= deadline {
+        if now() >= deadline {
             return Err(HarnessError::Engine(
                 "timed out waiting for engine future".into(),
             ));
         }
         let polled = future.as_mut().poll(&mut context);
-        if Instant::now() >= deadline {
+        if now() >= deadline {
             return Err(HarnessError::Engine(
                 "timed out waiting for engine future".into(),
             ));
@@ -485,7 +493,7 @@ fn block_on_until<T>(future: impl Future<Output = T>, deadline: Instant) -> Harn
         match polled {
             Poll::Ready(value) => return Ok(value),
             Poll::Pending => {
-                let remaining = deadline.saturating_duration_since(Instant::now());
+                let remaining = deadline.saturating_duration_since(now());
                 if remaining.is_zero() {
                     return Err(HarnessError::Engine(
                         "timed out waiting for engine future".into(),
@@ -552,17 +560,24 @@ mod prefill_deadline_tests {
     use super::*;
     #[test]
     fn first_token_wait_does_not_renew_deadline_on_wake() {
-        let deadline = Instant::now() + Duration::from_millis(5);
+        let start = Instant::now();
+        let now = std::cell::Cell::new(start);
+        let deadline = start + Duration::from_millis(5);
         let mut polls = 0;
-        let result: HarnessResult<()> = block_on_until(
+        let result: HarnessResult<()> = block_on_until_with_clock(
             poll_fn(|cx| {
                 polls += 1;
+                now.set(now.get() + Duration::from_millis(2));
+                if polls == 3 {
+                    return Poll::Ready(());
+                }
                 cx.waker().wake_by_ref();
                 Poll::Pending
             }),
             deadline,
+            || now.get(),
         );
-        assert!(polls > 1);
+        assert_eq!(polls, 3);
         assert!(result.unwrap_err().to_string().contains("timed out"));
     }
     #[test]

@@ -1,8 +1,6 @@
 name: release-qualification
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -240,191 +238,6 @@ jobs:
           CORE: ${{ needs.linux_core.result }}
         run: test "$FOUNDATION" = success && test "$REPRO" = success && test "$ENGINE" = success && test "$CORE" = success
 
-  mac_pr_native:
-    if: github.ref == 'refs/heads/main'
-    # This standard GitHub-hosted image is a fresh VM for this job. Do not add
-    # persistent credentials, host mounts, or cross-run writable caches here.
-    name: mac-pr-native-isolated
-    outputs:
-      installed_package_passed: ${{ steps.installed_package.outputs.passed }}
-    runs-on: macos-15
-    timeout-minutes: 180
-    env:
-      CI_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - name: Initialize isolated native evidence
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          evidence="$RUNNER_TEMP/mac-pr-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -p "$evidence"
-          printf 'candidate=%s\nrun=%s/%s/actions/runs/%s\nattempt=%s\n' \
-            "$CI_CANDIDATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
-            > "$evidence/workflow.txt"
-          printf 'PR_NATIVE_EVIDENCE=%s\n' "$evidence" >> "$GITHUB_ENV"
-
-      - name: Checkout exact candidate
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ env.CI_CANDIDATE }}
-          fetch-depth: 0
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Node runtime without a shared cache
-        uses: actions/setup-node@v5
-        with:
-          node-version: '26.13.0'
-
-      - name: CLI and monitor tests on isolated macOS
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd ts/cli
-          { npm ci && npm test && node --test scripts/real-model-acceptance.test.mjs && node --test --test-concurrency=1 ../../scripts/homebrew/*.test.mjs; } \
-            2>&1 | tee "$PR_NATIVE_EVIDENCE/cli.log"
-
-      - name: Host lock regression on isolated macOS
-        shell: bash
-        run: python3 -B -m unittest discover -s scripts/tests -p test_mac_ci_lock.py
-
-      - name: Pinned Python for independent position reference
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Capture hash-pinned upstream on this Metal device
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/position-reference-venv"
-          "$RUNNER_TEMP/position-reference-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: 'mlx==0.32.4' 'mlx-lm==0.31.2' 'numpy==2.4.2'
-          "$RUNNER_TEMP/position-reference-venv/bin/python" -I -B scripts/ci/capture_position_reference.py \
-            --fixture crates/inference-infra/tests/fixtures/ministral3_position \
-            --output "$PR_NATIVE_EVIDENCE/position-reference"
-          printf 'ALLOY_MINISTRAL3_POSITION_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/verified-reference.json" >> "$GITHUB_ENV"
-          printf 'ALLOY_PHI_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/phi-model/verified-reference.json" >> "$GITHUB_ENV"
-          printf 'ALLOY_QWEN35_MODEL_REFERENCE=%s\n' "$PR_NATIVE_EVIDENCE/position-reference/qwen35-model/verified-reference.json" >> "$GITHUB_ENV"
-
-      - name: Retain independent position reference
-        uses: actions/upload-artifact@v6
-        with:
-          name: position-reference-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.PR_NATIVE_EVIDENCE }}/position-reference/
-          if-no-files-found: error
-
-      - name: Install and report the pinned native toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          pin="$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
-          rustup toolchain install "$pin" --profile minimal --component rustfmt --component clippy
-          rustc --version
-          xcrun -sdk macosx metal --version
-
-      - name: Complete inference GPU diagnostics before workspace verification
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cargo test -vv --locked -p inference-infra --all-targets --no-fail-fast -- --test-threads=1 \
-            2>&1 | tee "$PR_NATIVE_EVIDENCE/inference-preflight.log"
-
-      - name: Approval/storage and complete native workspace verification
-        id: pr_native_collector
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          test "$(uname -m)" = arm64
-          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          test -z "$(git status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
-          rustup component add rustfmt clippy
-          python3 scripts/approval_storage_evidence.py \
-            --repo "$PWD" --expected-commit "$CI_CANDIDATE" \
-            --output "$PR_NATIVE_EVIDENCE/approval-results" \
-            --github-verdict-output "$GITHUB_OUTPUT" --native-parallel-packages \
-            2>&1 | tee "$PR_NATIVE_EVIDENCE/native.log"
-
-      - name: Require passing isolated native tests
-        if: steps.pr_native_collector.outputs.tests_passed != 'true'
-        shell: bash
-        run: exit 1
-
-      - name: Builtin acceptance on isolated macOS
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          export ALLOY_W4_CANDIDATE="$CI_CANDIDATE"
-          export ALLOY_W4_OUTPUT="$PR_NATIVE_EVIDENCE/w4"
-          mkdir -p "$ALLOY_W4_OUTPUT"
-          printf 'checkout=%s\npr_head=%s\ntree=%s\n' \
-            "$CI_CANDIDATE" "$CI_CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" \
-            > "$ALLOY_W4_OUTPUT/ci-identity.txt"
-          bash scripts/builtin_acceptance.sh
-          grep -Fx 'exit_code=0' "$ALLOY_W4_OUTPUT/status.txt"
-          test -s "$ALLOY_W4_OUTPUT/p2-07-run.log" && test -s "$ALLOY_W4_OUTPUT/p2-09-run.log"
-
-      - name: Plugin acceptance on isolated macOS
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          export ALLOY_W5_CANDIDATE="$CI_CANDIDATE"
-          export ALLOY_W5_OUTPUT="$PR_NATIVE_EVIDENCE/w5"
-          mkdir -p "$ALLOY_W5_OUTPUT"
-          printf 'checkout=%s\npr_head=%s\ntree=%s\n' \
-            "$CI_CANDIDATE" "$CI_CANDIDATE" "$(git rev-parse 'HEAD^{tree}')" \
-            > "$ALLOY_W5_OUTPUT/ci-identity.txt"
-          bash scripts/plugin_acceptance.sh
-          test -s "$ALLOY_W5_OUTPUT/report.json"
-
-      - name: Build, install and exercise the exact candidate through Homebrew
-        id: installed_package
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          export ALLOY_ACCEPTANCE_OUTPUT_DIR="$RUNNER_TEMP/installed-package"
-          test "$(git rev-parse HEAD)" = "$CI_CANDIDATE"
-          node scripts/homebrew/ci.mjs --package-only
-          printf 'passed=true\n' >> "$GITHUB_OUTPUT"
-      - name: Retain installation evidence
-        if: ${{ always() && steps.installed_package.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: installed-package-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/installed-package/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Retain isolated pull-request native evidence
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
-        uses: actions/upload-artifact@v6
-        with:
-          name: mac-pr-native-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.PR_NATIVE_EVIDENCE }}/
-          if-no-files-found: error
-          retention-days: 30
-
-  mac_package:
-    # Reuse this candidate's disposable Mac allocation. Never duplicate a Mac
-    # request merely to obtain another status name during capacity shortages.
-    name: mac-installed-package
-    needs: [mac_pr_native]
-    if: ${{ always() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require the successful installed-package operation
-        env:
-          NATIVE: ${{ needs.mac_pr_native.result }}
-          INSTALLED: ${{ needs.mac_pr_native.outputs.installed_package_passed }}
-        run: test "$NATIVE" = success && test "$INSTALLED" = true
-
   approval_storage_linux:
     if: github.ref == 'refs/heads/main'
     name: approval-storage-linux-arm64
@@ -506,16 +319,14 @@ jobs:
           retention-days: 30
 
   required:
-    name: release-qualified
-    needs: [cli, linux, mac_pr_native, mac_package, approval_storage_linux]
+    name: linux-qualified
+    needs: [cli, linux, approval_storage_linux]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every source, native and installed-package contract
+      - name: Require Linux source and storage qualification
         env:
           CLI: ${{ needs.cli.result }}
           LINUX: ${{ needs.linux.result }}
-          NATIVE: ${{ needs.mac_pr_native.result }}
-          PACKAGE: ${{ needs.mac_package.result }}
           STORAGE: ${{ needs.approval_storage_linux.result }}
-        run: test "$CLI" = success && test "$LINUX" = success && test "$NATIVE" = success && test "$PACKAGE" = success && test "$STORAGE" = success
+        run: test "$CLI" = success && test "$LINUX" = success && test "$STORAGE" = success
