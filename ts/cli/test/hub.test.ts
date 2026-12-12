@@ -34,6 +34,8 @@ test("search filters incompatible repositories and terminal controls", async () 
   const results = await searchHub("Qwen", signal, async () => Response.json(
     ["test/Qwen-4bit","test/Embedding-4bit","test/\x1b[2J4bit"].map(id => ({id,tags:["mlx","qwen3","safetensors"]}))));
   assert.deepEqual(results, ["test/Qwen-4bit"]);
-  assert.equal(codingBudget(36 * 1024 ** 3).weights, 20 * 1024 ** 3);
+  for (const gib of [8, 16, 36, 64, 128]) {
+    assert.equal(codingBudget(gib * 1024 ** 3).weights, gib / 2 * 1024 ** 3);
+  }
   assert.throws(() => parseArgv(["node","alloy","--hf","x/y","--profile","other"]), /cannot override/);
 });

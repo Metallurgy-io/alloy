@@ -97,9 +97,7 @@ const GiB = 1024 ** 3;
 
 /** Planning allowance only. Runtime admission uses the daemon's live guard. */
 export function codingBudget(memory: number) {
-  const apps = Math.max(8 * GiB, Math.ceil(memory / 3 / GiB) * GiB);
-  const runtime = 4 * GiB;
-  return { apps, runtime, weights: Math.max(0, memory - apps - runtime) };
+  return { weights: Math.floor(memory / 2) };
 }
 
 export function sizeLabel(bytes: number): string {

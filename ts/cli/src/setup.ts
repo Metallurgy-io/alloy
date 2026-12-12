@@ -66,6 +66,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
   const restore = !options.hub && !(options.choose && interactive && !partial.profile && !partial.artifact && !options.download);
   let definition = restore ? modelFor(base.profile, base.corpus_models) : MODELS[0]!;
   let hubBytes = 0;
+  const library = existing?.artifact ? path.dirname(resolveSettingsPath(existing.artifact, home)) : undefined;
   const budget = codingBudget(os.totalmem());
   const selected = normalizeSettingsPaths(base, home);
   if (selected.corpus_models !== null && !fs.statSync(selected.corpus_models, { throwIfNoEntry: false })?.isFile()) {
@@ -141,25 +142,28 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
     const packaged = choose || requiresPackage(definition.profile) ? await packagedProfiles(selected) : undefined;
     const needsBuild = (id: string): boolean => packaged ? !packaged.has(id) : requiresPackage(id);
     if (choose) {
-      report("\n  " + accent("◆ ALLOY") + "    Choose a model    ·    " + sizeLabel(os.totalmem()) + " unified memory");
-      report(`  Planning estimate   ${sizeLabel(budget.apps)} for apps   ·   ${sizeLabel(budget.runtime)} runtime   ·   ${sizeLabel(budget.weights)} for weights\n`);
+      report("\n  " + accent("◆ ALLOY") + "    Choose a model    ·    " + sizeLabel(os.totalmem()) + " system memory");
+      report(`  Planning estimate   ${sizeLabel(budget.weights)} for weights   ·   remainder for apps and runtime\n`);
       report("  " + accent("H") + "   Search Hugging Face or enter owner/model@revision");
-      report("  " + accent("8B") + "  Qwen3 8B 4-bit   ·   coding candidate via Hugging Face");
-      report("  " + accent("Q4") + "  Qwen4 35B A3B   ·   files only, native loader unavailable\n");
-      const extra: string[] = [];
-      for (const [i, model] of MODELS.entries()) {
+      const rows: { row: string; priority: number; model: typeof definition }[] = [];
+      for (const model of MODELS) {
         const current = existing?.profile === model.profile;
-        const found = await discover({ home, definition: model, configured: current && existing ? existing.artifact : "", signal });
+        const found = await discover({ home, library, definition: model, configured: current && existing ? existing.artifact : "", signal });
         const source = found.some(item => item.ok) ? "local" : "fetch";
         const label = needsBuild(model.profile) ? "  ·  files only" : "";
         const weight = model.files.reduce((sum, file) => sum + (file.path.endsWith(".safetensors") ? file.bytes ?? 0 : 0), 0);
         const size = weight ? "  " + sizeLabel(weight) : "";
-        const number = String(i + 1).padStart(2);
         const narrow = (process.stderr.columns || 80) < 58;
-        const row = `  ${accent(number)}  ${narrow ? model.profile : model.profile.padEnd(34)} ${source}${size}${label}${current ? " · saved" : ""}`;
-        if (!needsBuild(model.profile) || current || ["inkling-2-mini", "qwen3-coder-30b-a3b-instruct-4bit","qwen3.5-9b-4bit"].includes(model.profile)) report(row);
-        else extra.push(row);
+        const row = `${narrow ? model.profile : model.profile.padEnd(34)} ${source}${size}${label}${current ? " · saved" : ""}`;
+        const priority = (current ? -16 : 0) + (needsBuild(model.profile) ? 8 : 0)
+          + (weight > budget.weights ? 4 : 0) + (source === "local" ? 0 : 1);
+        rows.push({ model, row: row + (weight > budget.weights ? " · over estimate" : ""), priority });
       }
+      rows.sort((a,b) => a.priority - b.priority);
+      const visible = Math.max(3, (process.stderr.rows || 20) - 12);
+      const labels = rows.map(({ row }, i) => `  ${accent(String(i + 1).padStart(2))}  ${row}`);
+      labels.slice(0, visible).forEach(report);
+      const extra = labels.slice(visible);
       if (extra.length) report("\n   " + accent("A") + `  Show ${extra.length} more profiles`);
       if (existing?.profile.startsWith("hf-")) report("   S  Keep saved Hub model");
       report("\n  Files only · chat needs a qualified daemon build.\n  Fetch · enter a path or explicitly request a download.");
@@ -171,10 +175,8 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
           definition = modelFor(existing.profile, existing.corpus_models);
           break;
         }
-        if (/^(h|8b|q4)$/i.test(answer) || answer.includes("/")) {
-          const query = /^h$/i.test(answer) ? await ask("  Search or owner/model@revision  › ")
-            : /^8b$/i.test(answer) ? "mlx-community/Qwen3-8B-4bit"
-            : /^q4$/i.test(answer) ? "mlx-community/Qwen4-35B-A3B-4bit-text" : answer;
+        if (/^h$/i.test(answer) || answer.includes("/")) {
+          const query = /^h$/i.test(answer) ? await ask("  Search or owner/model@revision  › ") : answer;
           try {
             const hub = await browseHub(query, ask, report, signal);
             if (!hub) continue;
@@ -192,8 +194,9 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
             continue;
           }
         }
-        const choice = MODELS.find((model, i) => answer === String(i + 1) || answer === model.profile);
+        const choice = rows.find(({ model }, i) => answer === String(i + 1) || answer === model.profile)?.model;
         if (choice) {
+          report("  Selected  " + choice.profile);
           if (needsBuild(choice.profile)) {
             const action = await ask(`  ${choice.profile} cannot chat on this build. Type prepare to verify or fetch files, or Enter to go back  › `);
             if (/^(q|quit|cancel)$/i.test(action.trim())) throw new SetupCancelledError();
@@ -221,7 +224,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       if (artifact === null && partial.artifact) throw new Error("The supplied --artifact is not a verified starter model. Choose a complete local artifact or run alloy setup --download.");
     }
     if (artifact === null && !partial.artifact) {
-      const candidates = await discover({ home, definition, signal, configured: selected.artifact });
+      const candidates = await discover({ home, library, definition, signal, configured: selected.artifact });
       for (const candidate of candidates) {
         signal.throwIfAborted();
         if (!candidate.ok || attempted.has(candidate.path)) continue;

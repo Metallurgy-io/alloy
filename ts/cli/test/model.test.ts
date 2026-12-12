@@ -354,3 +354,12 @@ test("decoded responses use streamed pinned hashes instead of comparing compress
   } });
   assert.equal(result.verified, true);
 });
+
+test("discovery follows an arbitrary saved library and repository names without a machine path", async t => {
+  const home = await temporaryHome(t);
+  const library = path.join(home, "my external drive", "checkpoints");
+  const candidate = path.join(library, STARTER_MODEL.repository.replace("/", "-"));
+  await fs.mkdir(candidate, { recursive: true });
+  assert.deepEqual(await discoverModels({ home, env: {} }), []);
+  assert.deepEqual((await discoverModels({ home, env: {}, library })).map(m => m.path), [candidate]);
+});

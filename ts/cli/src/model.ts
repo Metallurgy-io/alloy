@@ -353,24 +353,21 @@ export async function inspectModel(directory: string, options: InspectModelOptio
 }
 
 /** Known locations only. Explicit configured/environment paths retain errors. */
-export async function discoverModels(options: { definition?: PinnedModel; signal?: AbortSignal; home?: string; configured?: string; env?: NodeJS.ProcessEnv } = {}): Promise<ModelInspection[]> {
+export async function discoverModels(options: { definition?: PinnedModel; signal?: AbortSignal; home?: string; configured?: string; library?: string | undefined; env?: NodeJS.ProcessEnv } = {}): Promise<ModelInspection[]> {
   const home = options.home ?? os.homedir();
   const definition = options.definition ?? STARTER_MODEL;
   const env = options.env ?? process.env;
-  const externalRoot = process.platform === "darwin" && home === os.homedir()
-    ? "/Volumes/defdisk/alloy-omlx-models" : undefined;
-  const alias = definition.profile === "inkling-2-mini" ? "thinkingmachines-Inkling-2-Mini"
-    : definition.profile === "qwen3.5-0.8b-4bit" ? "alloy-qwen3.5-0.8b-4bit-text" : undefined;
+  // Look beside a previous selection without scanning arbitrary volumes.
+  const roots = [env.ALLOY_MODELS_ROOT, options.library, path.join(home, "alloy-omlx-models")];
+  const names = [`alloy-${definition.profile}`, definition.profile, definition.repository.replace("/", "-"),
+    definition.repository.split("/")[1]!, `alloy-${definition.profile}-text`];
   const candidates = [
     { value: options.configured, explicit: true },
     { value: definition === STARTER_MODEL ? env.ALLOY_QWEN3_ARTIFACT : undefined, explicit: true },
-    { value: env.ALLOY_MODELS_ROOT && path.join(env.ALLOY_MODELS_ROOT, `alloy-${definition.profile}`), explicit: true },
     { value: path.join(home, ".alloy", "models", definition.profile), explicit: false },
-    { value: alias && env.ALLOY_MODELS_ROOT && path.join(env.ALLOY_MODELS_ROOT, alias), explicit: false },
-    { value: alias && externalRoot && path.join(externalRoot, alias), explicit: false },
-    { value: alias && path.join(home, "alloy-omlx-models", alias), explicit: false },
-    { value: externalRoot && path.join(externalRoot, `alloy-${definition.profile}`), explicit: false },
-    { value: path.join(home, "alloy-omlx-models", `alloy-${definition.profile}`), explicit: false },
+    ...roots.flatMap(root => root ? names.map((name, i) => ({
+      value: path.join(root, name), explicit: root === env.ALLOY_MODELS_ROOT && i === 0,
+    })) : []),
   ];
   const seen = new Set<string>();
   const found: ModelInspection[] = [];
