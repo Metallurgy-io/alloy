@@ -20,7 +20,7 @@ fn released_layer_zero() {
     for kind in [DeviceType::Cpu, DeviceType::Gpu] {
         let device = Device::new(kind, 0).unwrap();
         let stream = Stream::get_default(&device).unwrap();
-        let mut weights = Store::open(&[&root.join("layer.safetensors")]).unwrap();
+        let mut weights = Store::open(&[&root.join("shard1.safetensors")]).unwrap();
         let x = Array::from_f32_slice(
             &floats(&std::fs::read(root.join("input")).unwrap()),
             &[1, 2048],
