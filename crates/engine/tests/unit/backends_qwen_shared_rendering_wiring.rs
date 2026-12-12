@@ -1446,3 +1446,37 @@ fn mlx_planning_counts_native_weights_and_kv_update_overlap() {
         );
     }
 }
+
+#[test]
+fn hub_instruct_uses_non_thinking_tool_history_only_for_matching_pin() {
+    let family = BackendFamily::Qwen3;
+    for id in ["qwen3-4b-4bit", "hf-qwen3-other"] {
+        assert_eq!(
+            artifact_template(family, id, true),
+            family_template(family, true)
+        );
+    }
+    assert_eq!(
+        artifact_template(family, QWEN3_INSTRUCT, false),
+        family_template(family, false)
+    );
+    let template = artifact_template(family, QWEN3_INSTRUCT, true);
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    let history = serde_json::json!({
+        "tools_json": "[]",
+        "messages": [
+            {"kind":"message","role":"user","content":"Read the file"},
+            {"kind":"call","call_json":"{}"},
+            {"kind":"result","content":"{\"content\":\"\"}"}
+        ]
+    });
+    let text = env.render_str(template, history).unwrap();
+    assert!(text.ends_with(concat!(
+        "<|im_start|>user\nRead the file<|im_end|>\n",
+        "<|im_start|>assistant\n<tool_call>\n{}\n</tool_call><|im_end|>\n",
+        "<|im_start|>user\n<tool_response>\n{\"content\":\"\"}\n</tool_response><|im_end|>\n",
+        "<|im_start|>assistant\n"
+    )));
+    assert!(!text.contains("<think>"));
+}

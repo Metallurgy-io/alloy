@@ -852,7 +852,7 @@ impl MlxBackend {
             "contract": 1, "source": candidate, "family": resolved.family().family(),
             "device": match self.execution { Qwen3Execution::MlxCpu => "mlx_cpu", Qwen3Execution::MlxMetal => "mlx_metal" },
             "parsing": self.tool_call_parsing,
-            "template_sha256": hex(digest(family_template(self.family, true).as_bytes())),
+            "template_sha256": hex(digest(artifact_template(self.family, data.specification.id.as_str(), true).as_bytes())),
             "eos": data.eos, "allocation": allocation,
             "limits": [limits.max_output_bytes, limits.max_call_bytes, limits.max_calls],
         });
@@ -1155,7 +1155,10 @@ impl RuntimeBackend for MlxBackend {
         let data = self.data(artifact)?;
         if rendered.artifact_id() != artifact.id()
             || rendered.tokenizer_id() != data.tokenizer.identity()
-            || rendered.template_hash() != &digest(family_template(self.family, true).as_bytes())
+            || rendered.template_hash()
+                != &digest(
+                    artifact_template(self.family, data.specification.id.as_str(), true).as_bytes(),
+                )
         {
             return Err(EngineError::invalid_request(
                 "projection",
@@ -1252,12 +1255,13 @@ impl RuntimeBackend for MlxBackend {
                 additional_bytes,
             );
         }
-        rendering::qwen3_projected_tool_token_upper_bound(
+        rendering::qwen3_projected_results(
             &data.tokenizer,
             rendered,
             projection.result_count,
             projection.additional_rendered_bytes,
             projection.additional_ascii_escape_bytes,
+            self.family == BackendFamily::Qwen3 && data.specification.id.as_str() == QWEN3_INSTRUCT,
         )
     }
     fn cache_manifest_digest(
@@ -1285,7 +1289,8 @@ impl RuntimeBackend for MlxBackend {
                     "enable tool-call parsing before rendering tool context",
                 ));
             }
-            let template = family_template(self.family, tool_mode);
+            let template =
+                artifact_template(self.family, data.specification.id.as_str(), tool_mode);
             let template_hash = if tool_mode {
                 digest(template.as_bytes())
             } else {
@@ -2164,6 +2169,19 @@ mod shared_rendering_wiring_tests;
 #[cfg(test)]
 #[path = "../../../tests/unit/backends_qwen_dense_weight_planning_regressions.rs"]
 mod dense_weight_planning_regressions;
+
+// Qwen3-4B-Instruct-2507 is trained without the Qwen3 thinking prefill.
+// Select compiled templates by immutable Hub revision, never by a mutable
+// repository name or by evaluating a downloaded template.
+const QWEN3_INSTRUCT: &str = "hf-qwen3-50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b";
+
+fn artifact_template(family: BackendFamily, id: &str, tools: bool) -> &'static str {
+    if family == BackendFamily::Qwen3 && id == QWEN3_INSTRUCT && tools {
+        include_str!("instruct_tools.jinja")
+    } else {
+        family_template(family, tools)
+    }
+}
 
 /// Select the pinned chat template for `family` and `tools` mode.
 pub fn family_template(family: BackendFamily, tools: bool) -> &'static str {

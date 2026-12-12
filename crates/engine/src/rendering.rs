@@ -383,8 +383,32 @@ pub fn qwen3_projected_tool_token_upper_bound(
     additional_bytes: usize,
     ascii_escape_bytes: usize,
 ) -> Result<usize, EngineError> {
+    qwen3_projected_results(
+        tokenizer,
+        rendered,
+        result_count,
+        additional_bytes,
+        ascii_escape_bytes,
+        false,
+    )
+}
+
+// Instruct uses the user role for results. Keep the expected role tied to
+// the selected template rather than searching for either in arbitrary text.
+pub(crate) fn qwen3_projected_results(
+    tokenizer: &PinnedTokenizer,
+    rendered: &RenderedContext,
+    result_count: usize,
+    additional_bytes: usize,
+    ascii_escape_bytes: usize,
+    instruct: bool,
+) -> Result<usize, EngineError> {
     const START: &str = "<|im_start|>";
-    const RESULT: &str = "<|im_start|>tool\n<tool_response>";
+    let prefix = if instruct {
+        "<|im_start|>user\n<tool_response>\n"
+    } else {
+        "<|im_start|>tool\n<tool_response>"
+    };
     if result_count == 0 {
         return Err(EngineError::invalid_request(
             "projection",
@@ -394,10 +418,10 @@ pub fn qwen3_projected_tool_token_upper_bound(
     let text = rendered.text();
     let mut segment_bytes = 0usize;
     let mut count = 0usize;
-    for (start, _) in text.rmatch_indices(RESULT).take(result_count) {
-        let next = text[start + RESULT.len()..]
+    for (start, _) in text.rmatch_indices(prefix).take(result_count) {
+        let next = text[start + prefix.len()..]
             .find(START)
-            .map(|offset| start + RESULT.len() + offset)
+            .map(|offset| start + prefix.len() + offset)
             .ok_or_else(|| {
                 EngineError::invalid_request(
                     "projection",
