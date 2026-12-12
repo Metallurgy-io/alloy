@@ -38,7 +38,7 @@ test("setup saves the same normalized paths used by prechecks with an injected h
   t.after(() => fs.rmSync(testHome, { recursive: true, force: true }));
   const supplied = { ...shorthandSettings(), corpus_models: "~/pins.json" };
   fs.writeFileSync(path.join(testHome, "pins.json"), "{}");
-  const expected = normalizeSettingsPaths(supplied, testHome);
+  const expected = { ...normalizeSettingsPaths(supplied, testHome), model_selected: true };
   const configured = await runSetup(supplied, testHome, {
     interactive: false, report: () => {},
     inspect: async (directory, flags) => {

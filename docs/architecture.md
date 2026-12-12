@@ -21,9 +21,9 @@ not provide a multi-model registry or live model switching.
 
 | Path | Profiles | Source of the claim |
 | --- | --- | --- |
-| Guided `alloy start` | Pinned Qwen3-4B-4bit | [CLI default profile](../ts/cli/src/settings.ts) and [artifact selection](../ts/cli/src/model.ts) |
+| Guided `alloy` | Qwen3 and Llama profiles, revision-pinned dense Qwen3 MLX 4-bit from Hugging Face | [CLI default profile](../ts/cli/src/settings.ts) and [artifact selection](../ts/cli/src/model.ts) |
 | Direct native daemon | Qwen3-4B-4bit; Llama 3.1 8B in pinned 4-bit and 8-bit profiles | [Production boot gate](../crates/alloyd/src/boot.rs) |
-| Native implementation, qualification required for production | Qwen3-14B/Coder, SmolLM3, Phi, Ministral, Gemma 3/4, Qwen3.5 and Ornith | [Registered profiles and boot gate](../crates/alloyd/src/boot.rs), [native loader](../crates/engine/src/backends/qwen/loading.rs) and [qualification catalog check](../crates/alloyd/src/qualification.rs) |
+| Native implementation, qualification required for production | Qwen3-14B/Coder, SmolLM3, Phi, Ministral, Gemma 3/4, Qwen3.5, Inkling and Ornith | [Registered profiles and boot gate](../crates/alloyd/src/boot.rs), [native loader](../crates/engine/src/backends/qwen/loading.rs) and [qualification catalog check](../crates/alloyd/src/qualification.rs) |
 
 The gated profiles have native implementations, but production startup
 requires a packaged qualification catalog matching the source, model,

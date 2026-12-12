@@ -321,3 +321,38 @@ test("interactive requests remain serialized and an engine error closes readline
   assert.equal(input.isRaw, false);
   assert.equal(closed, 1);
 });
+
+test("interactive streaming keeps typeahead off the answer and restores the draft", async () => {
+  const input = Object.assign(new PassThrough(), { isTTY: true, setRawMode() { return this; } });
+  const screen = terminalCapture();
+  const turn = new PendingTurn();
+  const client = { call: async () => ({ session_id: SESSION }), callStreaming: turn.callStreaming, close() {} };
+  const result = runChat(defaultSettings(), parseArgv(["node", "alloy"]), {
+    input, output: screen.stream, errorOutput: screen.stream, connect: async () => client,
+  });
+  await nextTurn();
+  input.write("who are you\rdraft");
+  await nextTurn();
+  turn.emit("text_delta", { text: "Answer" });
+  assert.doesNotMatch(screen.text(), /draft/);
+  turn.resolve(final("Answer"));
+  await nextTurn();
+  assert.match(screen.text(), /Answer[\s\S]+You[\s\S]+draft/);
+  assert.doesNotMatch(screen.text(), /Waiting for the first response/);
+  input.write("\x15/exit\r");
+  assert.equal(await result, 0);
+  assert.equal(screen.stream.listenerCount("resize"), 0);
+  input.destroy();
+});
+
+test("daemon telemetry cannot write into chat, startup failures retain diagnostics", async () => {
+  const { LaunchDisplay } = await import("../src/terminal.js");
+  const screen = capture();
+  const display = new LaunchDisplay(screen.stream);
+  display.log("Already running: local");
+  display.diagnostics.write("alloy telemetry: HTTPS flush failed (counts dropped)\n");
+  assert.equal(screen.text(), "");
+  display.diagnostics.write("Engine could not load weights\n");
+  display.log("alloy: exited during chat");
+  assert.match(screen.text(), /could not load weights/);
+});

@@ -1,3 +1,4 @@
+import { LaunchDisplay } from "./terminal.js";
 import { parseArgv, type CliArgs } from "./args.js";
 import {
   defaultSettings,
@@ -10,22 +11,29 @@ import { ensureDaemon, probeDaemon, resolveDaemonLaunch, startDaemon } from "./d
 import { runChat } from "./chat.js";
 import { runMonitor } from "./monitor.js";
 import { runDoctor } from "./doctor.js";
-import { STARTER_MODEL } from "./model.js";
+import { MODELS, modelFor } from "./model.js";
 import { cliVersion } from "./version.js";
 
 function printHelp(): void {
   console.log(`Get started:
   alloy                         guided setup and interactive chat in this terminal
   alloy setup                   configure a verified local model, then exit
-  alloy setup --download        download and verify the pinned starter model
-  alloy setup --artifact PATH   configure an existing Qwen3-4B-4bit directory
+  alloy setup --download        fetch the saved model (default Qwen3 4B)
+  alloy setup --artifact PATH   configure an existing model directory
   alloy doctor [--json]          read-only configuration and startup readiness
   alloy --setup                 alias for alloy setup
 
 Setup/start options:
+  --hf OWNER/MODEL[@REV]        resolve Hugging Face weights, add --download to fetch
+  --profile NAME                select a pinned model by name
+
+Models:
+${MODELS.map(model => "  " + model.profile).join("\n")}
+
+Daemon options:
   --tools-config PATH           explicit tool/policy/plugin configuration for alloy
   --artifact PATH               existing model, or destination with --download
-  --download                    explicitly download the pinned starter model
+  --download                    explicitly download the selected model
   --socket PATH --db PATH       override saved daemon paths
   --alloyd-bin PATH             use a specific daemon executable
   --corpus-models PATH          use an explicit corpus pin file
@@ -110,9 +118,10 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
     return 0;
   }
 
+  const compact = Boolean(args.message === undefined && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
   if (args.command === "setup") {
-    await dependencies.runSetup(setupOverrides(args), undefined, { download: args.download });
-    console.error("Setup complete. Next: alloy");
+    await dependencies.runSetup(setupOverrides(args), undefined, { ...(args.hub && { hub: args.hub }), download: args.download, choose: true, compact });
+    console.error("Setup complete. Run alloy for chat.");
     return 0;
   }
 
@@ -134,15 +143,19 @@ export async function runCli(argv: string[], overrides: Partial<CliDependencies>
   }
   if (configurationError !== undefined) throw new Error(configurationError);
   if (args.command === "launch") {
-    if (settings.profile !== STARTER_MODEL.profile) throw new Error(`Unsupported profile ${settings.profile}. Run alloy setup --profile ${STARTER_MODEL.profile}.`);
+    modelFor(settings.profile, settings.corpus_models);
     const current = await dependencies.probeDaemon(settings.socket);
+    if (current.status === "ready" && args.hub) throw new Error("Exit the running chat before switching Hub models.");
     if (current.status !== "ready") {
       if (!current.can_start) throw new Error(`${current.error ?? "The selected socket is unavailable"}. Run alloy doctor before starting another daemon.`);
       const launch = await dependencies.resolveDaemonLaunch(settings);
       if (launch.kind === "unavailable") throw new Error(`${launch.error}. Run alloy doctor to check startup prerequisites.`);
-      settings = await dependencies.runSetup(setupOverrides(args), undefined, { download: args.download });
+      settings = await dependencies.runSetup(setupOverrides(args), undefined, { ...(args.hub && { hub: args.hub }), download: args.download, compact, ...(args.message !== undefined && { interactive: false }) });
     }
+    const display = compact
+      ? new LaunchDisplay() : undefined;
     return dependencies.startDaemon(settings, {
+      ...(display && { log: display.log, output: display.diagnostics, errorOutput: display.diagnostics }),
       ...(args.toolsConfig === undefined ? {} : { toolsConfig: args.toolsConfig }),
       onReady: (signal) => dependencies.runChat(settings, args, { signal }),
     });

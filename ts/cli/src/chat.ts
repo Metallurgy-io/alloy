@@ -1,3 +1,5 @@
+import { modelFor } from "./model.js";
+import { ChatDisplay } from "./terminal.js";
 import readline from "node:readline";
 import { askApproval, formatToolEvent } from "./approval.js";
 import type { Readable, Writable } from "node:stream";
@@ -16,6 +18,7 @@ export interface ChatRpcClient {
 }
 
 export type ChatTurnOptions = {
+  display?: ChatDisplay;
   control?: Pick<ChatRpcClient, "call">;
   approval?: (body: Record<string, unknown>, signal: AbortSignal) => Promise<boolean | null>;
   output?: Writable;
@@ -63,8 +66,8 @@ export async function sendChatTurn(
   let decisions = Promise.resolve();
   const prompts = new AbortController();
   const seenApprovals = new Set<string>();
-  const report = (text: string): void => { errorOutput.write(`${text}\n`); };
-  const stopWaiting = (): void => { waiting = false; clearTimeout(timer); timer = undefined; };
+  const report = (text: string): void => { options.display?.interrupt(); errorOutput.write(`${text}\n`); };
+  const stopWaiting = (): void => { options.display?.stop(); waiting = false; clearTimeout(timer); timer = undefined; };
   const notice = (): void => {
     if (!waiting || settled) return;
     report("Waiting for the first response…");
@@ -73,8 +76,7 @@ export async function sendChatTurn(
   try {
     if (typeof sessionId !== "string" || !sessionId) throw new Error("Cannot send a turn without a valid session_id");
     if (![firstMs, repeatMs].every((value) => Number.isSafeInteger(value) && value > 0)) throw new Error("Waiting notice intervals must be positive milliseconds");
-    timer = setTimeout(notice, firstMs);
-    timer.unref();
+    if (!options.display) { timer = setTimeout(notice, firstMs); timer.unref(); }
     const result = await client.callStreaming("session.send", { session_id: sessionId, content }, (event) => {
       // A connection may carry unrelated session notifications. They must not
       // print text, stop this turn's notice, or change its terminal outcome.
@@ -125,6 +127,7 @@ export async function sendChatTurn(
       if (text !== null && text.length > 0) {
         stopWaiting();
         streamed += text;
+        options.display?.answer();
         output.write(assistantText(text));
       }
     });
@@ -134,7 +137,8 @@ export async function sendChatTurn(
     if (failed || controlFailure) return 3;
     const finalText = finalAssistantText(result, sessionId);
     if (streamed.length === 0) {
-      report("Received the final response without streamed text.");
+      if (options.display) options.display.answer();
+      else report("Received the final response without streamed text.");
       output.write(assistantText(finalText));
     } else if (streamed !== finalText) {
       throw new Error("session.send final assistant_text does not match the streamed response");
@@ -179,6 +183,10 @@ export async function runChat(
     client.close();
   };
   options.signal?.addEventListener("abort", cancel, { once: true });
+  const input = options.input ?? process.stdin;
+  const display = args.message === undefined && (input as NodeJS.ReadStream).isTTY
+    && errorOutputIsTerminal && ((options.output ?? process.stdout) as NodeJS.WriteStream).isTTY
+    ? new ChatDisplay(errorOutput) : undefined;
   let askingApproval = false;
   let sending = false;
   try {
@@ -189,7 +197,7 @@ export async function runChat(
         session_id: args.resume,
       })) as ResumeResult;
       sessionId = resumed.session_id;
-      report(
+      if (!display) report(
         `resumed ${sessionId} (events=${resumed.event_count ?? "?"})`,
       );
     } else {
@@ -197,17 +205,16 @@ export async function runChat(
         profile: settings.profile,
       })) as CreateResult;
       sessionId = created.session_id;
-      report(`session ${sessionId} profile=${settings.profile}`);
+      if (!display) report(`session ${sessionId} profile=${settings.profile}`);
     }
 
     if (options.signal?.aborted) return 1;
-    const input = options.input ?? process.stdin;
+    display?.open(settings.profile.startsWith("hf-") ? modelFor(settings.profile, settings.corpus_models).repository : settings.profile, sessionId, Boolean(args.resume));
     const interactive = (input as Readable & { isTTY?: boolean }).isTTY === true || typeof (input as Readable & { setRawMode?: unknown }).setRawMode === "function";
     if (interactive) {
-      rl = readline.createInterface({ input, output: errorOutput, terminal: true });
+      rl = readline.createInterface({ input, output: display?.editor ?? errorOutput, terminal: true });
       rl.on("SIGINT", () => {
         if (askingApproval) return;
-        if (sending) void control?.call("session.pause", { session_id: sessionId }).catch((error: unknown) => report(String(error)));
         rl?.close();
       });
       rl.on("close", () => {
@@ -216,18 +223,26 @@ export async function runChat(
     }
     const sendOnce = async (content: string): Promise<number> => {
       try {
-      control ??= await (options.connect ?? RpcClient.connect)(settings.socket);
-      sending = true;
-      return await sendChatTurn(client, sessionId, content, { ...options, control,
-        approval: options.approval ?? (interactive && rl && errorOutputIsTerminal ? async (_body, signal) => {
-          askingApproval = true;
-          try { return await askApproval(rl!, signal, report, true); }
-          finally { askingApproval = false; }
-        } : async () => null),
-      });
+        display?.begin();
+        control ??= await (options.connect ?? RpcClient.connect)(settings.socket);
+        sending = true;
+        return await sendChatTurn(client, sessionId, content, { ...options, control, ...(display && { display }),
+          approval: options.approval ?? (interactive && rl && errorOutputIsTerminal ? async (_body, signal) => {
+            askingApproval = true;
+            if (display) {
+              // A partially typed draft cannot supply an approval.
+              rl!.write(null, { ctrl: true, name: "a" });
+              rl!.write(null, { ctrl: true, name: "k" });
+              rl!.setPrompt("");
+              display.editor.muted = false;
+            }
+            try { return await askApproval(rl!, signal, report, true); }
+            finally { askingApproval = false; if (display) display.editor.muted = true; }
+          } : async () => null),
+        });
       } catch (error) {
         report(error instanceof Error ? error.message : String(error)); return 2;
-      } finally { sending = false; }
+      } finally { display?.stop(); sending = false; }
     };
 
     if (args.message !== undefined) {
@@ -245,24 +260,37 @@ export async function runChat(
     let waiter: ((value: string | null) => void) | undefined;
     terminal.on("line", (line: string) => {
       if (askingApproval) return;
+      if (display) display.editor.muted = true;
       if (waiter) { const done = waiter; waiter = undefined; done(line); }
       else queued.push(line);
     });
     terminal.once("close", () => { ended = true; waiter?.(null); waiter = undefined; });
     const nextLine = (): Promise<string | null> => {
-      if (queued.length) return Promise.resolve(queued.shift()!);
+      if (queued.length) {
+        const line = queued.shift()!;
+        if (display) errorOutput.write(display.prompt + escapeTerminalControls(line) + "\n");
+        return Promise.resolve(line);
+      }
       if (ended) return Promise.resolve(null);
-      return new Promise((resolve) => { waiter = resolve; terminal.setPrompt("> "); terminal.prompt(); });
+      return new Promise((resolve) => { waiter = resolve; terminal.setPrompt(display?.prompt ?? "> ");
+        if (display) { display.editor.muted = false; errorOutput.write("\n"); }
+        terminal.prompt(true); });
     };
     while (true) {
       const line = await nextLine();
       if (line === null) return 0;
       const content = line.trim();
       if (!content) continue;
+      if (display && ["/exit", "/quit"].includes(content)) return 0;
+      if (display && content === "/help") {
+        report("  /exit   Close chat\n  ↑ ↓     Browse messages\n  Run alloy setup after exiting to switch models.");
+        continue;
+      }
       const code = await sendOnce(content);
       if (code !== 0) return code;
     }
   } finally {
+    display?.close();
     options.signal?.removeEventListener("abort", cancel);
     rl?.close();
     if (control !== client) control?.close();

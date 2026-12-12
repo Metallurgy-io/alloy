@@ -67,29 +67,40 @@ pub struct BootRequest {
     pub tiered_kv: TieredKvConfig,
 }
 
+fn hub_qwen(profile: &str) -> bool {
+    profile.strip_prefix("hf-qwen3-").is_some_and(|revision| {
+        revision.len() == 40
+            && revision
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    })
+}
+
 impl BootRequest {
     /// Validate Phase-1 profile naming.
     pub fn validate_profile(&self) -> Result<(), RpcError> {
-        if !matches!(
-            self.profile_id.as_str(),
-            "qwen3-4b-4bit"
-                | "qwen3-14b-4bit"
-                | "qwen3-coder-30b-a3b-instruct-4bit"
-                | "llama-3.1-8b-4bit"
-                | "llama-3.1-8b-8bit"
-                | "ministral-3-3b-instruct-2512-4bit"
-                | "ministral-3-3b-instruct-2512-8bit"
-                | "smollm3-3b-4bit"
-                | "phi4-mini-instruct-4bit"
-                | "gemma-3-4b-4bit"
-                | "gemma-4-e4b-it-4bit"
-                | "gemma-3-12b-4bit"
-                | "ornith-1.5-9b-4bit"
-                | "qwen3.5-0.8b-4bit"
-                | "qwen3.5-9b-4bit"
-                | "qwen3.8-27b-4bit"
-                | "inkling-2-mini"
-        ) {
+        if !hub_qwen(&self.profile_id)
+            && !matches!(
+                self.profile_id.as_str(),
+                "qwen3-4b-4bit"
+                    | "qwen3-14b-4bit"
+                    | "qwen3-coder-30b-a3b-instruct-4bit"
+                    | "llama-3.1-8b-4bit"
+                    | "llama-3.1-8b-8bit"
+                    | "ministral-3-3b-instruct-2512-4bit"
+                    | "ministral-3-3b-instruct-2512-8bit"
+                    | "smollm3-3b-4bit"
+                    | "phi4-mini-instruct-4bit"
+                    | "gemma-3-4b-4bit"
+                    | "gemma-4-e4b-it-4bit"
+                    | "gemma-3-12b-4bit"
+                    | "ornith-1.5-9b-4bit"
+                    | "qwen3.5-0.8b-4bit"
+                    | "qwen3.5-9b-4bit"
+                    | "qwen3.8-27b-4bit"
+                    | "inkling-2-mini"
+            )
+        {
             return Err(RpcError::invalid_params(format!(
                 "unsupported native profile {}",
                 self.profile_id
@@ -290,6 +301,18 @@ fn prepare_native_profile(
         .map_err(|error| RpcError::internal(format!("read config.json: {error}")))?;
     let config: Value = serde_json::from_slice(&config_bytes)
         .map_err(|error| RpcError::internal(format!("parse config.json: {error}")))?;
+    if hub_qwen(&request.profile_id)
+        && (config["model_type"] != "qwen3"
+            || config["architectures"][0] != "Qwen3ForCausalLM"
+            || config["quantization"]["bits"] != 4
+            || config["quantization"]["group_size"] != 64
+            || !matches!(config["hidden_size"].as_u64(), Some(1..=4096))
+            || !matches!(config["num_hidden_layers"].as_u64(), Some(1..=36)))
+    {
+        return Err(RpcError::invalid_params(
+            "Hub profile requires dense Qwen3 MLX affine 4-bit/group-64 through 8B",
+        ));
+    }
     let context_limit = if inkling {
         inkling::config::Config::from_json(&config_bytes)
             .map_err(|error| RpcError::invalid_params(format!("Inkling configuration: {error}")))?
@@ -587,7 +610,8 @@ fn is_gemma_profile(profile: &str) -> bool {
 }
 
 fn is_frozen_profile(profile: &str) -> bool {
-    profile == "inkling-2-mini"
+    hub_qwen(profile)
+        || profile == "inkling-2-mini"
         || profile.starts_with("llama-")
         || matches!(
             profile,
@@ -726,6 +750,16 @@ fn load_expected_hashes(
         if profile.get("id").and_then(Value::as_str) != Some(profile_id) {
             continue;
         }
+        if hub_qwen(profile_id)
+            && profile
+                .pointer("/artifact/revision")
+                .and_then(Value::as_str)
+                != profile_id.strip_prefix("hf-qwen3-")
+        {
+            return Err(RpcError::invalid_params(
+                "Hub revision does not match profile",
+            ));
+        }
         let mut map = BTreeMap::new();
         let files = profile
             .pointer("/artifact/files")
@@ -744,6 +778,11 @@ fn load_expected_hashes(
                 .file_name()
                 .and_then(|value| value.to_str())
                 .unwrap_or(name);
+            if hub_qwen(profile_id) && (name != leaf || map.contains_key(name)) {
+                return Err(RpcError::invalid_params(
+                    "Hub pins must be unique leaf filenames",
+                ));
+            }
             map.insert(leaf.to_owned(), hash.to_owned());
         }
         return Ok(map);
@@ -942,6 +981,20 @@ mod qualification_boot_tests {
         ] {
             assert_unqualified_production_refused(profile);
         }
+    }
+
+    #[test]
+    fn hub_profiles_require_an_exact_revision_and_complete_pins() {
+        let id = format!("hf-qwen3-{}", "a".repeat(40));
+        assert!(hub_qwen(&id));
+        assert!(!hub_qwen("hf-qwen3-main"));
+        assert!(is_frozen_profile(&id));
+        let dir = tempfile::tempdir().unwrap();
+        let pins = dir.path().join("pins.json");
+        let manifest = serde_json::json!({"profiles":[{"id":id,"artifact":{"revision":"b".repeat(40),"files":[]}}]});
+        std::fs::write(&pins, manifest.to_string()).unwrap();
+        assert!(load_expected_hashes(Some(&pins), &id).is_err());
+        assert!(pin_artifact_files(dir.path(), None, &id).is_err());
     }
 
     #[test]

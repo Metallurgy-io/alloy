@@ -31,7 +31,17 @@ Run guided setup and start the daemon:
 alloy
 ```
 
-Guided setup uses the pinned `mlx-community/Qwen3-4B-4bit` model. When prompted,
+The first interactive launch asks you to choose a model. Run `alloy setup`
+to switch later. Press **H** to search Hugging Face or enter a public
+`owner/model@revision`. Press **A** to see the rest of the native profiles.
+Files-only entries can be verified or downloaded without changing the active
+chat model. The memory estimate leaves one third of unified memory for apps
+and another 4 GiB for runtime overhead. Actual memory admission still applies.
+
+For a dense MLX Qwen3 checkpoint, use
+`alloy setup --hf mlx-community/Qwen3-8B-4bit --download`. Alloy resolves the
+revision once, pins runtime files and reuses the installed copy offline.
+Set `ALLOY_MODELS_ROOT` to choose the model volume. When prompted,
 enter an existing model directory, choose `download`, or choose `cancel`.
 Alloy checks the model's files and hashes before saving its settings.
 
@@ -112,7 +122,7 @@ or changing settings. Add `--json` for structured output.
 
 | Problem | What to check |
 | --- | --- |
-| Setup asks for a model | Choose a complete Qwen3-4B-4bit directory or explicitly choose download. |
+| Setup asks for a model | Choose a matching local directory or explicitly choose download. |
 | Chat cannot connect | Run `alloy doctor` to check the configured socket and model. |
 | The first response is taking time | Watch chat's stderr progress messages and the monitor's model-residency panel. |
 | Native libraries or Metal are unavailable | Run `alloyd --check-native` and check the Xcode and Metal toolchain used for installation. |

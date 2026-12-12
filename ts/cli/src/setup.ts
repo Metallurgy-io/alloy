@@ -1,12 +1,19 @@
+import { browseHub, codingBudget, resolveHub, sizeLabel } from "./hub.js";
 import fs from "node:fs";
+import path from "node:path";
+import { resolveDaemonLaunch } from "./daemon.js";
 import os from "node:os";
 import readline from "node:readline/promises";
-import { defaultSettings, loadSettings, normalizeSettingsPaths, resolveSettingsPath, saveSettings, settingsPath, validateSettings, type AlloySettings } from "./settings.js";
-import { STARTER_MODEL, discoverModels, downloadModel, inspectModel } from "./model.js";
+import { alloyHome, defaultSettings, loadSettings, normalizeSettingsPaths, resolveSettingsPath, saveSettings, settingsPath, validateSettings, type AlloySettings } from "./settings.js";
+import { accent, StatusLine } from "./terminal.js";
+import { MODELS, requiresPackage, modelFor, discoverModels, downloadModel, inspectModel } from "./model.js";
 
 export type SetupPartial = Partial<Pick<AlloySettings, "profile" | "socket" | "db" | "artifact" | "alloyd_bin" | "corpus_models">>;
 export type SetupOptions = {
   download?: boolean;
+  choose?: boolean;
+  hub?: string;
+  compact?: boolean;
   interactive?: boolean;
   signal?: AbortSignal;
   report?: (message: string) => void;
@@ -20,9 +27,23 @@ export class SetupCancelledError extends Error {
   constructor(readonly exitCode = 130) { super("Setup cancelled; existing settings were not changed."); this.name = "SetupCancelledError"; }
 }
 
-/** Configure the pinned starter model without launching chat or the daemon. */
+// Catalog presence is advisory. Only alloyd can validate the build, host and model.
+async function packagedProfiles(settings: AlloySettings): Promise<Set<string> | undefined> {
+  const plan = await resolveDaemonLaunch(settings);
+  if (plan.kind !== "binary") return undefined;
+  try {
+    const file = path.join(path.dirname(fs.realpathSync(plan.command)), "qualification", "catalog.json");
+    if (fs.statSync(file).size > 1024 * 1024) return new Set();
+    const catalog = JSON.parse(fs.readFileSync(file, "utf8"));
+    return new Set(Object.keys(catalog.profiles));
+  } catch { return undefined; }
+}
+
+/** Configure a pinned model without launching chat or the daemon. */
 export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), options: SetupOptions = {}): Promise<AlloySettings> {
-  const report = options.report ?? ((message: string) => { console.error(message); });
+  const status = options.compact ? new StatusLine(process.stderr) : undefined;
+  const write = options.report ?? ((message: string) => { console.error(message); });
+  const report = (message: string): void => { status?.clear(); write(message); };
   const inspect = options.inspect ?? inspectModel;
   const discover = options.discover ?? discoverModels;
   const install = options.install ?? downloadModel;
@@ -41,7 +62,10 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
     report("Setup will save a repaired configuration only after the selected model passes verification.");
   }
   const base = validateSettings({ ...(existing ?? defaultSettings(home)), ...partial });
-  if (base.profile !== STARTER_MODEL.profile) throw new Error(`Supported starter profile: ${STARTER_MODEL.profile}; received ${base.profile}. Run alloy setup --profile ${STARTER_MODEL.profile}.`);
+  const restore = !options.hub && !(options.choose && interactive && !partial.profile && !partial.artifact && !options.download);
+  let definition = restore ? modelFor(base.profile, base.corpus_models) : MODELS[0]!;
+  let hubBytes = 0;
+  const budget = codingBudget(os.totalmem());
   const selected = normalizeSettingsPaths(base, home);
   if (selected.corpus_models !== null && !fs.statSync(selected.corpus_models, { throwIfNoEntry: false })?.isFile()) {
     if (partial.corpus_models) throw new Error(`Corpus pin file is missing: ${selected.corpus_models}. Supply a readable --corpus-models PATH.`);
@@ -54,33 +78,48 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
   process.on("SIGTERM", terminate);
   let lastProgress = "";
   let lastProgressAt = 0;
+  const displayName = (): string => definition.profile.startsWith("hf-") ? definition.repository : definition.profile;
   const progress: NonNullable<NonNullable<Parameters<typeof inspectModel>[1]>["onProgress"]> = (event) => {
     const key = `${event.phase}:${event.file ?? ""}`;
     if (key === lastProgress && Date.now() - lastProgressAt < 1000) return;
     lastProgress = key;
     lastProgressAt = Date.now();
+    if (status) {
+      const amount = event.bytes ? ` · ${Math.round(event.bytes / 1024 ** 2)} MiB` : "";
+      status.show(`  ${event.phase === "download" ? "Downloading" : "Verifying"}  ${displayName()}  ${event.completedFiles}/${event.totalFiles}${amount}`);
+      return;
+    }
     report(`[model] ${event.phase}${event.file ? ` ${event.file}` : ""}${event.bytes ? ` · ${(event.bytes / 1024 ** 2).toFixed(0)} MiB` : ""}`);
   };
   const check = async (candidate: string): Promise<string | null> => {
     signal.throwIfAborted();
-    report(`Verifying pinned model: ${candidate}`);
-    const result = await inspect(candidate, { verifyHashes: true, signal, onProgress: progress });
+    if (!status) report(`Verifying pinned model: ${candidate}`);
+    const result = await inspect(candidate, { verifyHashes: true, signal, definition, onProgress: progress });
     signal.throwIfAborted();
     if (result.ok && result.verified) return result.path;
     report(`Model is not ready: ${result.errors.slice(0, 3).join("; ") || "pinned runtime files were not verified"}`);
     return null;
   };
   const download = async (): Promise<string> => {
-    report(`Downloading ${STARTER_MODEL.repository} at ${STARTER_MODEL.revision}. Model weights require a multi-GB download.`);
-    const destination = partial.artifact ? resolveSettingsPath(partial.artifact, home) : undefined;
-    const result = await install(destination, { home, signal, onProgress: progress });
+    report(`Downloading ${definition.repository} at ${definition.revision}. Model weights may require several GB.`);
+    const root = process.env.ALLOY_MODELS_ROOT;
+    const destination = partial.artifact ? resolveSettingsPath(partial.artifact, home)
+      : root ? path.resolve(root, "alloy-" + definition.profile) : undefined;
+    if (hubBytes) {
+      let parent = path.dirname(destination ?? path.join(home, ".alloy", "models", definition.profile));
+      while (!fs.existsSync(parent) && parent !== path.dirname(parent)) parent = path.dirname(parent);
+      const disk = fs.statfsSync(parent);
+      const required = hubBytes + 1024 ** 3;
+      if (disk.bavail * disk.bsize < required) throw new Error(`Insufficient disk space. Set ALLOY_MODELS_ROOT to a volume with at least ${sizeLabel(required)} free.`);
+    }
+    const result = await install(destination, { home, signal, definition, onProgress: progress });
     signal.throwIfAborted();
     if (!result.ok || !result.verified) throw new Error(`Model installation did not complete: ${result.errors.join("; ")}`);
     return result.path;
   };
-  const ask = async (): Promise<string> => {
+  const ask = async (prompt: string): Promise<string> => {
     signal.throwIfAborted();
-    const prompt = "Model directory, 'download' for the pinned Qwen3-4B model, or 'cancel': ";
+    status?.clear();
     if (options.ask) return options.ask(prompt);
     if (!input) {
       input = readline.createInterface({ input: process.stdin, output: process.stderr, terminal: true });
@@ -91,7 +130,87 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
   };
   try {
     signal.throwIfAborted();
-    report(`Alloy setup · ${STARTER_MODEL.profile}`);
+    if (options.hub) {
+      const hub = await resolveHub(options.hub, signal);
+      definition = hub.definition;
+      hubBytes = hub.bytes;
+    }
+    const choose = !options.hub && interactive && !partial.profile && !partial.artifact && !options.download
+      && (options.choose || !existing?.model_selected);
+    const packaged = choose || requiresPackage(definition.profile) ? await packagedProfiles(selected) : undefined;
+    const needsBuild = (id: string): boolean => packaged ? !packaged.has(id) : requiresPackage(id);
+    if (choose) {
+      report("\n  " + accent("◆ ALLOY") + "    Choose a model    ·    " + sizeLabel(os.totalmem()) + " unified memory");
+      report(`  Planning estimate   ${sizeLabel(budget.apps)} for apps   ·   ${sizeLabel(budget.runtime)} runtime   ·   ${sizeLabel(budget.weights)} for weights\n`);
+      report("  " + accent("H") + "   Search Hugging Face or enter owner/model@revision");
+      report("  " + accent("8B") + "  Qwen3 8B 4-bit   ·   coding candidate via Hugging Face");
+      report("  " + accent("Q4") + "  Qwen4 35B A3B   ·   files only, native loader unavailable\n");
+      const extra: string[] = [];
+      for (const [i, model] of MODELS.entries()) {
+        const current = existing?.profile === model.profile;
+        const found = await discover({ home, definition: model, configured: current && existing ? existing.artifact : "", signal });
+        const source = found.some(item => item.ok) ? "local" : "fetch";
+        const label = needsBuild(model.profile) ? "  ·  files only" : "";
+        const weight = model.files.reduce((sum, file) => sum + (file.path.endsWith(".safetensors") ? file.bytes ?? 0 : 0), 0);
+        const size = weight ? "  " + sizeLabel(weight) : "";
+        const number = String(i + 1).padStart(2);
+        const narrow = (process.stderr.columns || 80) < 58;
+        const row = `  ${accent(number)}  ${narrow ? model.profile : model.profile.padEnd(34)} ${source}${size}${label}${current ? " · saved" : ""}`;
+        if (!needsBuild(model.profile) || current || ["inkling-2-mini", "qwen3-coder-30b-a3b-instruct-4bit","qwen3.5-9b-4bit"].includes(model.profile)) report(row);
+        else extra.push(row);
+      }
+      if (extra.length) report("\n   " + accent("A") + `  Show ${extra.length} more profiles`);
+      if (existing?.profile.startsWith("hf-")) report("   S  Keep saved Hub model");
+      report("\n  Files only · chat needs a qualified daemon build.\n  Fetch · enter a path or explicitly request a download.");
+      while (true) {
+        const answer = (await ask("\n  Model number or name · q to cancel  › ")).trim();
+        if (/^(q|quit|cancel)$/i.test(answer)) throw new SetupCancelledError();
+        if (answer.toLowerCase() === "a") { extra.forEach(report); continue; }
+        if (answer.toLowerCase() === "s" && existing?.profile.startsWith("hf-")) {
+          definition = modelFor(existing.profile, existing.corpus_models);
+          break;
+        }
+        if (/^(h|8b|q4)$/i.test(answer) || answer.includes("/")) {
+          const query = /^h$/i.test(answer) ? await ask("  Search or owner/model@revision  › ")
+            : /^8b$/i.test(answer) ? "mlx-community/Qwen3-8B-4bit"
+            : /^q4$/i.test(answer) ? "mlx-community/Qwen4-35B-A3B-4bit-text" : answer;
+          try {
+            const hub = await browseHub(query, ask, report, signal);
+            if (!hub) continue;
+            if (hub.bytes > budget.weights) report("  Exceeds the estimated weight budget with room for apps.");
+            if (needsBuild(hub.definition.profile)) {
+              const reason = hub.definition.profile.startsWith("hf-qwen4-") ? "Qwen4 needs a native loader" : "Chat requires a qualified package";
+              if ((await ask(`  ${reason}. Type prepare for files only or Enter to go back  › `)).trim() !== "prepare") continue;
+            }
+            definition = hub.definition;
+            hubBytes = hub.bytes;
+            break;
+          } catch (error) {
+            signal.throwIfAborted();
+            report(error instanceof Error ? error.message : String(error));
+            continue;
+          }
+        }
+        const choice = MODELS.find((model, i) => answer === String(i + 1) || answer === model.profile);
+        if (choice) {
+          if (needsBuild(choice.profile)) {
+            const action = await ask(`  ${choice.profile} cannot chat on this build. Type prepare to verify or fetch files, or Enter to go back  › `);
+            if (/^(q|quit|cancel)$/i.test(action.trim())) throw new SetupCancelledError();
+            if (action.trim() !== "prepare") continue;
+          }
+          definition = choice;
+          break;
+        }
+        report("  Choose one of the listed models.");
+      }
+    }
+    if (existing && existing.profile !== definition.profile) {
+      if (!partial.artifact) selected.artifact = "";
+      if (!partial.corpus_models) selected.corpus_models = null;
+    }
+    selected.profile = definition.profile;
+    if (choose || partial.profile || options.hub) selected.model_selected = true;
+    if (!status) report(`Alloy setup · ${definition.profile}`);
     let artifact: string | null = null;
     const attempted = new Set<string>();
     if (options.download) artifact = await download();
@@ -101,7 +220,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       if (artifact === null && partial.artifact) throw new Error("The supplied --artifact is not a verified starter model. Choose a complete local artifact or run alloy setup --download.");
     }
     if (artifact === null && !partial.artifact) {
-      const candidates = await discover({ home, configured: selected.artifact });
+      const candidates = await discover({ home, definition, signal, configured: selected.artifact });
       for (const candidate of candidates) {
         signal.throwIfAborted();
         if (!candidate.ok || attempted.has(candidate.path)) continue;
@@ -112,7 +231,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
     }
     while (artifact === null) {
       if (!interactive) throw new Error("No verified model is configured. Run alloy in a terminal for guided setup, alloy setup --artifact PATH, or alloy setup --download.");
-      const answer = (await ask()).trim();
+      const answer = (await ask(`  Directory, download or cancel  › `)).trim();
       signal.throwIfAborted();
       if (/^(cancel|quit|q)$/i.test(answer)) throw new SetupCancelledError();
       if (/^(download|d)$/i.test(answer)) artifact = await download();
@@ -122,19 +241,34 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
         artifact = await check(candidate);
       } else report("Choose an existing model directory or type download; no download starts automatically.");
     }
+    if (definition.profile.startsWith("hf-qwen3-")) {
+      const folder = path.join(alloyHome(home), "manifests");
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      const file = path.join(folder, definition.profile + ".json");
+      const json = JSON.stringify({ profiles: [{ id: definition.profile, artifact: definition }] });
+      if (!fs.existsSync(file)) fs.writeFileSync(file, json, { flag: "wx", mode: 0o600 });
+      if (fs.readFileSync(file, "utf8") !== json) throw new Error("Existing Hub pins disagree with the selected revision.");
+      selected.corpus_models = file;
+    }
     const settings = validateSettings({ ...selected, artifact });
     signal.throwIfAborted();
+    if (needsBuild(definition.profile)) {
+      report(`Verified ${definition.repository} at ${artifact}. Files only. Saved settings unchanged.`);
+      if (!options.choose) throw new Error("Run alloy setup to select a chat model.");
+      return settings;
+    }
     if (JSON.stringify(settings) !== JSON.stringify(existing)) {
       saveSettings(settings, home);
       saved = true;
-      report(`Saved configuration: ${settingsPath(home)}`);
-    } else report(`Configuration ready: ${settingsPath(home)}`);
-    report(`Pinned runtime files verified · ${settings.artifact}`);
+      report(status ? `  ✓ Saved ${displayName()}` : `Saved configuration: ${settingsPath(home)}`);
+    } else if (!status) report(`Configuration ready: ${settingsPath(home)}`);
+    if (!status) report(`Pinned runtime files verified · ${settings.artifact}`);
     return settings;
   } catch (error) {
     if (!saved && (signal.aborted || error instanceof SetupCancelledError)) throw new SetupCancelledError(cancelCode);
     throw error;
   } finally {
+    status?.clear();
     closingInput = true;
     input?.close();
     process.off("SIGINT", cancel);

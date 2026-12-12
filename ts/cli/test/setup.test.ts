@@ -70,10 +70,11 @@ test("only an explicit download choice installs a model; failed installs preserv
   const testHome = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-setup-install-"));
   t.after(() => fs.rmSync(testHome, { recursive: true, force: true }));
   let installed = 0;
-  const result = await runSetup({}, testHome, { ...options(), interactive: true, ask: async () => "download",
+  const result = await runSetup({}, testHome, { ...options(), interactive: true, ask: async (prompt) => prompt.includes("Model number") ? "2" : "download",
     install: async (_destination, flags) => {
       installed++;
       assert.equal(flags?.home, testHome);
+      assert.equal(flags?.definition?.profile, "llama-3.1-8b-4bit");
       return { ok: true, path: path.join(testHome, "models/verified"), errors: [], verified: true };
     },
   });
@@ -99,4 +100,50 @@ test("cancelled verification preserves configuration and releases signal handler
   }), SetupCancelledError);
   assert.equal(fs.existsSync(settingsPath(testHome)), false);
   assert.deepEqual([process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")], before);
+});
+
+test("migrate implicit Qwen once, verify the new selection, and reuse it without prompting", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-picker-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  saveSettings({ ...defaultSettings(root), artifact: "/old/qwen" }, root);
+  const selected = "llama-3.1-8b-8bit";
+  const seen: string[] = [];
+  let questions = 0;
+  const opts: SetupOptions = {
+    ...options(), interactive: true, ask: async () => { questions++; return selected; },
+    discover: async flags => {
+      seen.push(flags!.definition!.profile);
+      return flags?.definition?.profile === selected ? [{ path: "/local/llama", ok: true, verified: false, errors: [] }] : [];
+    },
+    inspect: async (directory, flags) => {
+      assert.equal(directory, "/local/llama");
+      assert.equal(flags?.definition?.profile, selected);
+      assert.equal(flags?.verifyHashes, true);
+      return { path: directory, ok: true, verified: true, errors: [] };
+    },
+  };
+  const first = await runSetup({}, root, opts);
+  assert.equal(first.profile, selected);
+  assert.equal(new Set(seen).size, 17);
+  assert.deepEqual(await runSetup({}, root, opts), first);
+  assert.equal(questions, 1);
+  await assert.rejects(runSetup({}, root, { ...opts, choose: true, ask: async () => "q" }), SetupCancelledError);
+  assert.deepEqual(loadSettings(root), first);
+});
+
+test("preparing a gated model uses its pins and preserves the active profile", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-prepare-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const current = { ...defaultSettings(root), artifact: "/old/qwen" };
+  saveSettings(current, root);
+  const answers = ["smollm3-3b-4bit", "prepare", "download"];
+  const verified = await runSetup({}, root, {
+    ...options(), interactive: true, choose: true, ask: async () => answers.shift() ?? "cancel",
+    install: async (_destination, flags) => {
+      assert.equal(flags?.definition?.repository, "mlx-community/SmolLM3-3B-4bit");
+      return { path: "/new/smollm", ok: true, verified: true, errors: [] };
+    },
+  });
+  assert.equal(verified.profile, "smollm3-3b-4bit");
+  assert.deepEqual(loadSettings(root), current);
 });

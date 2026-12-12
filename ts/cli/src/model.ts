@@ -11,7 +11,7 @@ export type PinnedModel = {
   repository: string;
   revision: string;
   sha256: string;
-  files: ReadonlyArray<{ path: string; sha256: string }>;
+  files: ReadonlyArray<{ path: string; sha256: string; bytes?: number }>;
 };
 
 export type ModelInspection = {
@@ -56,9 +56,9 @@ export type DownloadModelOptions = {
 
 const MiB = 1024 * 1024;
 const MAX_CONFIG_BYTES = 8 * MiB;
-const MAX_TOKENIZER_BYTES = 16 * MiB;
+const MAX_TOKENIZER_BYTES = 40 * MiB;
 const MAX_WEIGHT_BYTES = 8 * 1024 * MiB;
-const MAX_TOTAL_BYTES = MAX_WEIGHT_BYTES + 64 * MiB;
+const MAX_TOTAL_BYTES = 40 * 1024 * MiB;
 const MAX_ENTRIES = 128;
 const DECORATIVE_FILES = new Set(["README.md", ".gitattributes"]);
 const sourceBundle = new URL("../models/starter-model.json", import.meta.url);
@@ -96,17 +96,16 @@ function validateDefinition(definition: PinnedModel): void {
       || hash.digest("hex") !== definition.sha256) throw new Error("Pinned model manifest identity is inconsistent.");
 }
 
-function bundledModel(): PinnedModel {
-  const corpus = object(JSON.parse(readFileSync(STARTER_CORPUS_PATH, "utf8")));
-  const profile = Array.isArray(corpus?.profiles)
-    ? corpus.profiles.map(object).find((entry) => entry?.id === "qwen3-4b-4bit") : null;
+function bundledModel(entry: unknown): PinnedModel {
+  const profile = object(entry);
+  const id = String(profile?.id ?? "");
   const artifact = object(profile?.artifact);
   if (!artifact || !Array.isArray(artifact.files)) throw new Error("Bundled starter model pins are missing.");
   const definition: PinnedModel = {
-    profile: "qwen3-4b-4bit", repository: String(artifact.repository), revision: String(artifact.revision),
+    profile: id, repository: String(artifact.repository), revision: String(artifact.revision),
     sha256: String(artifact.sha256), files: artifact.files.map((entry: unknown) => {
       const file = object(entry);
-      return Object.freeze({ path: String(file?.path), sha256: String(file?.sha256) });
+      return Object.freeze({ path: String(file?.path), sha256: String(file?.sha256), ...(typeof file?.bytes === "number" && { bytes: file.bytes }) });
     }),
   };
   validateDefinition(definition);
@@ -115,7 +114,25 @@ function bundledModel(): PinnedModel {
 }
 
 /** The same frozen identity used by the native corpus verifier. */
-export const STARTER_MODEL = bundledModel();
+const corpus = object(JSON.parse(readFileSync(STARTER_CORPUS_PATH, "utf8")));
+if (!Array.isArray(corpus?.profiles)) throw new Error("Missing model catalog");
+export const MODELS: readonly PinnedModel[] = Object.freeze(corpus.profiles.map(bundledModel));
+export const STARTER_MODEL = modelFor("qwen3-4b-4bit");
+
+export function requiresPackage(profile: string): boolean {
+  return !/^hf-qwen3-[a-f0-9]{40}$/.test(profile) && !["qwen3-4b-4bit", "llama-3.1-8b-4bit", "llama-3.1-8b-8bit"].includes(profile);
+}
+
+export function modelFor(profile: string, manifest?: string | null): PinnedModel {
+  if (manifest && /^hf-qwen3-[a-f0-9]{40}$/.test(profile)) {
+    const model = bundledModel(JSON.parse(readFileSync(manifest, "utf8")).profiles[0]);
+    if (model.profile !== profile || profile !== "hf-qwen3-" + model.revision) throw new Error("Hub revision mismatch.");
+    return model;
+  }
+  const definition = MODELS.find(model => model.profile === profile);
+  if (!definition) throw new Error(`Unsupported profile ${profile}. Run alloy setup --profile ${STARTER_MODEL.profile} or choose a model with alloy setup.`);
+  return definition;
+}
 
 function abortError(signal?: AbortSignal): Error {
   if (signal?.reason instanceof Error) return signal.reason;
@@ -132,8 +149,9 @@ function absolute(directory: string, home = os.homedir()): string {
 }
 
 function fileLimit(name: string): number {
+  if (name === "model-00001-of-00001.safetensors") return 20 * 1024 * MiB;
   return name.endsWith(".safetensors") ? MAX_WEIGHT_BYTES
-    : name === "tokenizer.json" ? MAX_TOKENIZER_BYTES : MAX_CONFIG_BYTES;
+    : ["tokenizer.json", "tekken.json", "vocab.json"].includes(name) ? MAX_TOKENIZER_BYTES : MAX_CONFIG_BYTES;
 }
 
 function progressReporter(callback?: Progress): (value: ModelProgress, force?: boolean) => void {
@@ -282,14 +300,21 @@ export async function inspectModel(directory: string, options: InspectModelOptio
     report({ phase: "inspect", completedFiles: 0, totalFiles: definition.files.length, bytes: 0 }, true);
     const config = await jsonComponent(root, "config.json", pins.get("config.json")!, options.signal);
     const quantization = object(config.quantization) ?? object(config.quantization_config);
-    if (config.model_type !== "qwen3" || !Array.isArray(config.architectures)
-        || config.architectures.length !== 1 || config.architectures[0] !== "Qwen3ForCausalLM"
-        || quantization?.bits !== 4 || quantization.group_size !== 64) {
-      throw new Error("The starter profile requires Qwen3ForCausalLM with 4-bit/group-64 MLX quantization.");
-    }
     const tokenizer = await jsonComponent(root, "tokenizer.json", pins.get("tokenizer.json")!, options.signal);
-    if (object(tokenizer.model)?.type !== "BPE" || object(tokenizer.decoder)?.type !== "ByteLevel") {
-      throw new Error("The starter profile requires the Qwen3 BPE/ByteLevel tokenizer.");
+    // Additional families have their own native loaders. Their config and tokenizer
+    // identities above are still checked against their exact frozen file hashes.
+    if (!definition.profile.startsWith("hf-qwen4-") && (!MODELS.includes(definition) || !requiresPackage(definition.profile))) {
+      const llama = definition.profile.startsWith("llama-3.1-");
+      const architecture = llama ? "LlamaForCausalLM" : "Qwen3ForCausalLM";
+      const bits = definition.profile.endsWith("-8bit") ? 8 : 4;
+      if (config.model_type !== (llama ? "llama" : "qwen3") || !Array.isArray(config.architectures)
+          || config.architectures.length !== 1 || config.architectures[0] !== architecture
+          || quantization?.bits !== bits || quantization.group_size !== 64) {
+        throw new Error(`${definition.profile} requires ${architecture} with ${bits}-bit/group-64 MLX quantization.`);
+      }
+      if (object(tokenizer.model)?.type !== "BPE" || object(tokenizer.decoder)?.type !== "ByteLevel") {
+        throw new Error("This profile requires a BPE/ByteLevel tokenizer.");
+      }
     }
     const indexName = "model.safetensors.index.json";
     if (pins.has(indexName)) {
@@ -328,18 +353,24 @@ export async function inspectModel(directory: string, options: InspectModelOptio
 }
 
 /** Known locations only. Explicit configured/environment paths retain errors. */
-export async function discoverModels(options: { home?: string; configured?: string; env?: NodeJS.ProcessEnv } = {}): Promise<ModelInspection[]> {
+export async function discoverModels(options: { definition?: PinnedModel; signal?: AbortSignal; home?: string; configured?: string; env?: NodeJS.ProcessEnv } = {}): Promise<ModelInspection[]> {
   const home = options.home ?? os.homedir();
+  const definition = options.definition ?? STARTER_MODEL;
   const env = options.env ?? process.env;
-  const externalRoot = process.platform === "darwin" && options.home === undefined
+  const externalRoot = process.platform === "darwin" && home === os.homedir()
     ? "/Volumes/defdisk/alloy-omlx-models" : undefined;
+  const alias = definition.profile === "inkling-2-mini" ? "thinkingmachines-Inkling-2-Mini"
+    : definition.profile === "qwen3.5-0.8b-4bit" ? "alloy-qwen3.5-0.8b-4bit-text" : undefined;
   const candidates = [
     { value: options.configured, explicit: true },
-    { value: env.ALLOY_QWEN3_ARTIFACT, explicit: true },
-    { value: env.ALLOY_MODELS_ROOT && path.join(env.ALLOY_MODELS_ROOT, `alloy-${STARTER_MODEL.profile}`), explicit: true },
-    { value: path.join(home, ".alloy", "models", STARTER_MODEL.profile), explicit: false },
-    { value: externalRoot && path.join(externalRoot, `alloy-${STARTER_MODEL.profile}`), explicit: false },
-    { value: path.join(home, "alloy-omlx-models", `alloy-${STARTER_MODEL.profile}`), explicit: false },
+    { value: definition === STARTER_MODEL ? env.ALLOY_QWEN3_ARTIFACT : undefined, explicit: true },
+    { value: env.ALLOY_MODELS_ROOT && path.join(env.ALLOY_MODELS_ROOT, `alloy-${definition.profile}`), explicit: true },
+    { value: path.join(home, ".alloy", "models", definition.profile), explicit: false },
+    { value: alias && env.ALLOY_MODELS_ROOT && path.join(env.ALLOY_MODELS_ROOT, alias), explicit: false },
+    { value: alias && externalRoot && path.join(externalRoot, alias), explicit: false },
+    { value: alias && path.join(home, "alloy-omlx-models", alias), explicit: false },
+    { value: externalRoot && path.join(externalRoot, `alloy-${definition.profile}`), explicit: false },
+    { value: path.join(home, "alloy-omlx-models", `alloy-${definition.profile}`), explicit: false },
   ];
   const seen = new Set<string>();
   const found: ModelInspection[] = [];
@@ -351,7 +382,7 @@ export async function discoverModels(options: { home?: string; configured?: stri
     if (!candidate.explicit) {
       try { await fs.lstat(selected); } catch (error) { if (missing(error)) continue; }
     }
-    found.push(await inspectModel(selected));
+    found.push(await inspectModel(selected, { definition, ...(options.signal && { signal: options.signal }) }));
   }
   return found;
 }
@@ -468,7 +499,21 @@ export async function downloadModel(destination?: string, options: DownloadModel
     // exclusive root alias atomically publishes complete storage without that
     // overwrite race. The native loader canonicalizes the artifact root; all
     // individual files remain flat regular files inside that canonical root.
-    await fs.symlink(path.basename(storage), selected, "dir");
+    try {
+      await fs.symlink(path.basename(storage), selected, "dir");
+    } catch (error) {
+      if (!["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(String(object(error)?.code))) throw error;
+      // exFAT cannot publish aliases. Reserve the name exclusively and copy
+      // without replacing any files. Publish config last and verify the copy.
+      await fs.mkdir(selected, { mode: 0o700 });
+      for (const pin of [...definition.files].sort((a, b) => Number(a.path === "config.json") - Number(b.path === "config.json"))) {
+        checkAbort(controller.signal);
+        await fs.copyFile(path.join(storage, pin.path), path.join(selected, pin.path), constants.COPYFILE_EXCL);
+      }
+      const copy = await inspectModel(selected, { definition, signal: controller.signal, verifyHashes: true, onProgress: report });
+      if (!copy.verified) throw new Error(`Incomplete model copy at ${selected}: ${copy.errors.join(" ")}`);
+      return copy;
+    }
     published = true;
     return { ok: true, path: selected, errors: [], verified: true };
   } catch (error) {
