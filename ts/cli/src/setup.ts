@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { browseHub, codingBudget, resolveHub, sizeLabel } from "./hub.js";
 import fs from "node:fs";
@@ -57,6 +58,9 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
   let input: readline.Interface | undefined;
   let closingInput = false;
   let saved = false;
+  const filePath = settingsPath(home);
+  const snapshot = () => fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : undefined;
+  const original = snapshot();
   let existing: AlloySettings | null = null;
   try { existing = loadSettings(home); } catch (error) {
     report(error instanceof Error ? error.message : String(error));
@@ -139,7 +143,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
     }
     const choose = !options.hub && interactive && !partial.profile && !partial.artifact && !options.download
       && (options.choose || !existing?.model_selected);
-    const packaged = choose || requiresPackage(definition.profile) ? await packagedProfiles(selected) : undefined;
+    const packaged = choose || definition.profile.startsWith("hf-") || requiresPackage(definition.profile) ? await packagedProfiles(selected) : undefined;
     const needsBuild = (id: string): boolean => packaged ? !packaged.has(id) : requiresPackage(id);
     if (choose) {
       report("\n  " + accent("◆ ALLOY") + "    Choose a model    ·    " + sizeLabel(os.totalmem()) + " system memory");
@@ -213,7 +217,7 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       if (!partial.corpus_models) selected.corpus_models = null;
     }
     selected.profile = definition.profile;
-    if (choose || partial.profile || options.hub) selected.model_selected = true;
+    if (choose || partial.profile || partial.artifact || options.download || options.hub) selected.model_selected = true;
     if (!status) report(`Alloy setup · ${definition.profile}`);
     let artifact: string | null = null;
     const attempted = new Set<string>();
@@ -250,7 +254,15 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
       const file = path.join(folder, definition.profile + ".json");
       const pins = { profiles: [{ id: definition.profile, artifact: definition }] };
-      if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify(pins), { flag: "wx", mode: 0o600 });
+      if (!fs.existsSync(file)) {
+        const temp = path.join(folder, randomUUID() + ".tmp");
+        try {
+          fs.writeFileSync(temp, JSON.stringify(pins), { flag: "wx", mode: 0o600 });
+          fs.linkSync(temp, file);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        } finally { fs.rmSync(temp, { force: true }); }
+      }
       if (!isDeepStrictEqual(JSON.parse(fs.readFileSync(file, "utf8")), pins)) throw new Error("Existing Hub pins disagree with the selected revision.");
       selected.corpus_models = file;
     }
@@ -262,7 +274,16 @@ export async function runSetup(partial: SetupPartial = {}, home = os.homedir(), 
       return settings;
     }
     if (JSON.stringify(settings) !== JSON.stringify(existing)) {
-      saveSettings(settings, home);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+      const lock = filePath + ".lock";
+      const fd = fs.openSync(lock, "wx", 0o600);
+      try {
+        if (snapshot() !== original) throw new Error("Settings changed during setup. Restart Alloy to use the latest selection.");
+        saveSettings(settings, home);
+      } finally {
+        fs.closeSync(fd);
+        fs.unlinkSync(lock);
+      }
       saved = true;
       report(status ? `  ✓ Saved ${displayName()}` : `Saved configuration: ${settingsPath(home)}`);
     } else if (!status) report(`Configuration ready: ${settingsPath(home)}`);

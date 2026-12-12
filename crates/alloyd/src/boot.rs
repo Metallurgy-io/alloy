@@ -301,11 +301,16 @@ fn prepare_native_profile(
         .map_err(|error| RpcError::internal(format!("read config.json: {error}")))?;
     let config: Value = serde_json::from_slice(&config_bytes)
         .map_err(|error| RpcError::internal(format!("parse config.json: {error}")))?;
+    let quant = config
+        .get("quantization")
+        .filter(|q| !q.is_null())
+        .unwrap_or(&config["quantization_config"]);
     if hub_qwen(&request.profile_id)
         && (config["model_type"] != "qwen3"
             || config["architectures"][0] != "Qwen3ForCausalLM"
-            || config["quantization"]["bits"] != 4
-            || config["quantization"]["group_size"] != 64
+            || quant["bits"] != 4
+            || quant["group_size"] != 64
+            || quant.get("mode").is_some_and(|mode| mode != "affine")
             || !matches!(config["hidden_size"].as_u64(), Some(1..=4096))
             || !matches!(config["num_hidden_layers"].as_u64(), Some(1..=36)))
     {
