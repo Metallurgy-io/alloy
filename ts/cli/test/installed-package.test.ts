@@ -59,7 +59,7 @@ test("installed entry resolves packaged version and help without settings or bui
   }
   const help = fixture.cli(["--help"], { ALLOY_CONFIG_DIR: "invalid\nconfiguration" });
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /alloy start/);
+  assert.match(help.stdout, /guided setup and interactive chat/);
   assert.match(help.stdout, /ALLOY_CONFIG_DIR/);
   assert.match(help.stdout, /--version/);
   assert.equal(fs.existsSync(fixture.config), false);

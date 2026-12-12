@@ -1,5 +1,5 @@
 export type CliArgs = {
-  command: "chat" | "monitor" | "setup" | "start" | "doctor";
+  command: "chat" | "monitor" | "setup" | "launch" | "doctor";
   forceSetup: boolean;
   profile?: string;
   socket?: string;
@@ -23,11 +23,9 @@ export type CliArgs = {
 export function parseArgv(argv: string[]): CliArgs {
   const args = argv.slice(2);
   let i = 0;
-  const commands = ["chat", "monitor", "setup", "start", "doctor"] as const;
-  const command: CliArgs["command"] = commands.includes(args[0] as CliArgs["command"]) ? args[0] as CliArgs["command"] : "chat";
-  if (commands.includes(args[0] as CliArgs["command"])) {
-    i = 1;
-  }
+  const commands = ["chat", "monitor", "setup", "doctor"] as const;
+  const command = commands.find((name) => name === args[0]) ?? "launch";
+  if (command !== "launch") i = 1;
 
   const out: CliArgs = {
     command,
@@ -84,7 +82,7 @@ export function parseArgv(argv: string[]): CliArgs {
         out.alloydBin = need();
         break;
       case "--tools-config":
-        if (command !== "start") throw new Error("--tools-config is only valid with alloy start");
+        if (command !== "launch") throw new Error("--tools-config is only valid with alloy");
         out.toolsConfig = need();
         if (!out.toolsConfig.trim()) throw new Error("--tools-config requires a nonempty path");
         break;
@@ -136,14 +134,15 @@ export function parseArgv(argv: string[]): CliArgs {
     }
   }
 
+  if (out.forceSetup && out.toolsConfig) throw new Error("--tools-config requires interactive startup");
   if (out.forceSetup) {
-    if (command !== "chat" && command !== "setup") throw new Error("--setup is a standalone command; use alloy setup");
+    if (command !== "launch" && command !== "chat" && command !== "setup") throw new Error("--setup is a standalone command; use alloy setup");
     out.command = "setup";
   }
-  if (out.download && out.command !== "setup" && out.command !== "start") {
-    throw new Error("--download is only valid with alloy setup or alloy start");
+  if (out.download && out.command !== "setup" && out.command !== "launch") {
+    throw new Error("--download is only valid with alloy setup or alloy");
   }
-  if (["setup", "start", "doctor"].includes(out.command) && (out.message !== undefined || out.resume !== undefined)) {
+  if (["setup", "doctor"].includes(out.command) && (out.message !== undefined || out.resume !== undefined)) {
     throw new Error(`${out.command} does not send chat messages or resume sessions; run alloy chat separately`);
   }
 

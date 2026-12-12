@@ -2,7 +2,7 @@
 
 ## Outcome and command boundaries
 
-An unconfigured user should be able to run `alloy start` and reach an
+An unconfigured user should be able to run `alloy` and reach an
 API-ready foreground daemon without assembling a separate shell script.
 The command reports the stage that failed and preserves existing artifacts
 and configuration when provisioning fails. This is a bootstrap for the
@@ -10,12 +10,12 @@ existing frozen `qwen3-4b-4bit` profile.
 
 | Command | Behavior |
 | --- | --- |
-| `alloy start` | Reuse a compatible daemon, or verify/configure the model, build/select the daemon and supervise it in the foreground |
+| `alloy` | Reuse a compatible daemon, or verify/configure the model, build/select the daemon and open chat in the same terminal |
 | `alloy setup` / `alloy --setup` | Verify/configure a model and exit successfully without opening chat |
 | `alloy setup --download` | Explicitly install the pinned starter, verify it and save configuration |
 | `alloy doctor [--json]` | Read-only configuration, model preflight, API and launch-readiness report |
 | `alloy monitor` | Read-only system/runtime monitoring, with a suggested next action when disconnected |
-| `alloy chat` / bare `alloy` | Connect to an already-running compatible daemon |
+| `alloy chat` | Connect to an already-running compatible daemon |
 
 From an uninstalled source checkout, use `node ts/cli/bin/alloy.js` in place
 of `alloy` after `npm --prefix ts/cli ci` and `npm --prefix ts/cli run build`.
@@ -30,7 +30,7 @@ native monitor as one unit. Its launcher uses a private pinned Node runtime
 and selects the paired daemon without finding a source checkout or requiring
 Cargo at runtime. An explicitly configured daemon or `ALLOYD` override keeps
 its existing precedence. The first source installation needs Apple's Metal
-build tools; normal `alloy start` does not rebuild native code.
+build tools; normal `alloy` does not rebuild native code.
 
 Installation does not provision a model, write user configuration, or start
 a service. Model download remains an explicit `setup --download` / `start --download`
@@ -42,7 +42,7 @@ saved settings remain authoritative.
 
 `brew upgrade Metallurgy-io/alloy/alloy` updates the installed files without
 restarting a live daemon. Stop the old foreground `start` and invoke
-`alloy start` again to select the new daemon. A compatible existing listener
+`alloy` again to select the new daemon. A compatible existing listener
 is otherwise reused. Upgrade and uninstall do not remove external user state.
 
 ## Startup sequence

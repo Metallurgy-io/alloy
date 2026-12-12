@@ -61,12 +61,12 @@ test("startup commands keep provisioning explicit and read-only commands reject 
   assert.equal(setup.download, true);
   assert.equal(setup.artifact, "/models/qwen");
   assert.equal(setup.corpusModels, "/pins.json");
-  assert.equal(parseArgv(["node", "alloy", "start"]).command, "start");
+  assert.throws(() => parseArgv(["node", "alloy", "start"]), /unknown argument/);
   assert.equal(parseArgv(["node", "alloy", "doctor", "--json"]).json, true);
   for (const command of ["chat", "doctor", "monitor"]) {
     assert.throws(() => parseArgv(["node", "alloy", command, "--download"]));
   }
-  for (const command of ["setup", "start", "doctor"]) {
+  for (const command of ["setup", "doctor"]) {
     assert.throws(() => parseArgv(["node", "alloy", command, "-m", "hello"]), /chat messages/);
   }
 });
@@ -101,6 +101,6 @@ test("monitor rejects chat/setup mutations and chat rejects monitor flags", () =
 });
 
 test("tool configuration is an explicit startup option and cannot silently affect chat", () => {
-  assert.equal(parseArgv(["node", "alloy", "start", "--tools-config", "/fixture/tools.json"]).toolsConfig, "/fixture/tools.json");
-  assert.throws(() => parseArgv(["node", "alloy", "--tools-config", "/fixture/tools.json"]), /only valid with alloy start/);
+  assert.equal(parseArgv(["node", "alloy", "--tools-config", "/fixture/tools.json"]).toolsConfig, "/fixture/tools.json");
+  assert.throws(() => parseArgv(["node", "alloy", "chat", "--tools-config", "/fixture/tools.json"]), /only valid with alloy/);
 });

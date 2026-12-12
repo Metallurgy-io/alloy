@@ -28,7 +28,7 @@ brew trust --formula metallurgy-io/alloy/alloy
 brew install Metallurgy-io/alloy/alloy
 alloy --version
 alloyd --check-native
-alloy start
+alloy
 ```
 
 The explicit trust step grants Homebrew permission to load this formula only.
@@ -46,9 +46,8 @@ executable can still cause a link conflict. Resolve its owning installation
 explicitly; installation must not force an overwrite of unrelated commands.
 
 Installation downloads no model, writes no user configuration, and launches
-no daemon. `alloy start` keeps the existing explicit local-model/download
-choice and foreground lifetime. Wait for `READY — Alloy API 1`, then use
-`alloy chat` or `alloy monitor` in another terminal. `alloy setup --download`
+no daemon. Run `alloy` to select a model and chat in the same terminal.
+`alloy setup --download`
 is the separate explicit starter-model provisioning command. See
 [startup.md](startup.md) for model verification and readiness limits.
 
@@ -142,7 +141,7 @@ brew upgrade Metallurgy-io/alloy/alloy
 ```
 
 Upgrading replaces installed files without restarting an existing daemon.
-Stop the old foreground `start` with Ctrl+C and run `alloy start` again to
+Stop the old session with Ctrl+C and run `alloy` again to
 use the new daemon. `Already running` means the compatible listener was
 reused; it does not prove that process runs the newly installed executable.
 Upgrade and uninstall preserve external user data.

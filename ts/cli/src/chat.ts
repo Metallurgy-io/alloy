@@ -25,6 +25,7 @@ export type ChatTurnOptions = {
 };
 
 export type ChatOptions = ChatTurnOptions & {
+  signal?: AbortSignal;
   connect?: (socket: string) => Promise<ChatRpcClient>;
   input?: Readable;
 };
@@ -172,9 +173,16 @@ export async function runChat(
 
   let control: ChatRpcClient | undefined;
   let rl: readline.Interface | undefined;
+  const cancel = (): void => {
+    rl?.close();
+    control?.close();
+    client.close();
+  };
+  options.signal?.addEventListener("abort", cancel, { once: true });
   let askingApproval = false;
   let sending = false;
   try {
+    if (options.signal?.aborted) return 1;
     let sessionId: string;
     if (args.resume) {
       const resumed = (await client.call("sessions.resume", {
@@ -192,6 +200,7 @@ export async function runChat(
       report(`session ${sessionId} profile=${settings.profile}`);
     }
 
+    if (options.signal?.aborted) return 1;
     const input = options.input ?? process.stdin;
     const interactive = (input as Readable & { isTTY?: boolean }).isTTY === true || typeof (input as Readable & { setRawMode?: unknown }).setRawMode === "function";
     if (interactive) {
@@ -254,6 +263,7 @@ export async function runChat(
       if (code !== 0) return code;
     }
   } finally {
+    options.signal?.removeEventListener("abort", cancel);
     rl?.close();
     if (control !== client) control?.close();
     client.close();

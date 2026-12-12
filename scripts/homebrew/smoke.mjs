@@ -233,7 +233,7 @@ export class OwnedProcess {
     const stderrFile = path.join(output, `${label}.stderr.log`);
     fs.writeFileSync(stdoutFile, "", { flag: "wx" });
     fs.writeFileSync(stderrFile, "", { flag: "wx" });
-    this.ownedProcess = spawnOwned(command, args, { cwd, env });
+    this.ownedProcess = spawnOwned(command, args, { cwd, env, keepInputOpen: label === "start" });
     this.child = this.ownedProcess.child;
     this.group = undefined;
     this.ready = this.ownedProcess.ready.then(group => {
@@ -519,7 +519,7 @@ export async function runSmoke(options) {
       assert(model?.revision && model?.sha256 && model.files?.length, "Installed starter pins are incomplete");
       result.model = { path: options.artifact, repository: model.repository, revision: model.revision, sha256: model.sha256 };
       assert(fs.existsSync(path.join(options.artifact, "config.json")), `Pinned model missing at ${options.artifact}; supply the complete local ${model.repository}@${model.revision} artifact (SHA-256 ${model.sha256}). This test does not download models.`);
-      const owner = launch(cli, ["start", "--artifact", options.artifact, "--socket", socket, "--db", path.join(options.output, "sessions.sqlite")], "start");
+      const owner = launch(cli, ["--artifact", options.artifact, "--socket", socket, "--db", path.join(options.output, "sessions.sqlite")], "start");
       assert(await owner.ready, "Could not start foreground CLI supervisor");
       const deadline = Date.now() + 240000;
       let ready;
@@ -561,7 +561,7 @@ export async function runSmoke(options) {
       result.final_residency = metrics.residency;
       jsonFile(path.join(options.output, "final-metrics.json"), metrics);
       // Interrupt only the CLI owner here. Group cleanup below is a failure
-      // fallback, so this gate proves that ordinary `alloy start` stops its child.
+      // fallback, so this gate proves that ordinary `alloy` stops its child.
       assert(owner.ownedProcess.request("SIGINT", true), "Could not interrupt the owned foreground CLI");
       const stopped = await owner.wait(15000, cancellation.signal);
       assert.equal(stopped.error, null);

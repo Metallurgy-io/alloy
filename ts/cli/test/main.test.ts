@@ -31,7 +31,7 @@ test("setup and --setup complete successfully without connecting or falling thro
 test("start performs setup before launching and propagates the actual daemon outcome", async () => {
   const calls: string[] = [];
   const configured = { ...defaultSettings(), artifact: "/verified/model" };
-  const exit = await runCli(["node", "alloy", "start"], { ...dependencies(),
+  const exit = await runCli(["node", "alloy"], { ...dependencies(),
     runSetup: async () => { calls.push("setup"); return configured; },
     startDaemon: async (settings) => { calls.push("start"); assert.equal(settings, configured); return 7; },
   });
@@ -40,30 +40,31 @@ test("start performs setup before launching and propagates the actual daemon out
 });
 
 test("already ready daemon is reused without setup or download", async () => {
-  const exit = await runCli(["node", "alloy", "start"], { ...dependencies(),
+  const exit = await runCli(["node", "alloy"], { ...dependencies(),
     probeDaemon: async () => ({ status: "ready", can_start: false, error: null,
       daemon_status: { api_version: 1, models_resident: 0, memory_reserved: 0, sessions_active: 0 } }),
-    startDaemon: async () => 0,
+    startDaemon: async (_settings, options) => options!.onReady!(new AbortController().signal),
+    runChat: async () => 23,
   });
-  assert.equal(exit, 0);
+  assert.equal(exit, 23);
 });
 
 test("a ready daemon does not conceal configuration errors that would still block chat", async () => {
   const ready: NonNullable<Partial<CliDependencies>["probeDaemon"]> = async () => ({ status: "ready", can_start: false, error: null,
     daemon_status: { api_version: 1, models_resident: 0, memory_reserved: 0, sessions_active: 0 } });
-  await assert.rejects(runCli(["node", "alloy", "start"], { ...dependencies(), probeDaemon: ready,
+  await assert.rejects(runCli(["node", "alloy"], { ...dependencies(), probeDaemon: ready,
     loadSettings: () => { throw new Error("Invalid settings; run alloy setup"); },
   }), /Invalid settings/);
-  await assert.rejects(runCli(["node", "alloy", "start"], { ...dependencies(), probeDaemon: ready,
+  await assert.rejects(runCli(["node", "alloy"], { ...dependencies(), probeDaemon: ready,
     loadSettings: () => ({ ...defaultSettings(), profile: "unsupported" }),
   }), /alloy setup --profile qwen3-4b-4bit/);
 });
 
 test("blocked listener or missing build tools prevents provisioning and another launch", async () => {
-  await assert.rejects(runCli(["node", "alloy", "start"], { ...dependencies(),
+  await assert.rejects(runCli(["node", "alloy"], { ...dependencies(),
     probeDaemon: async () => ({ ...absent, can_start: false, error: "permission denied" }),
   }), /permission denied/);
-  await assert.rejects(runCli(["node", "alloy", "start", "--download"], { ...dependencies(),
+  await assert.rejects(runCli(["node", "alloy", "--download"], { ...dependencies(),
     resolveDaemonLaunch: async () => ({ kind: "unavailable", error: "cargo is missing" }),
   }), /cargo is missing/);
 });

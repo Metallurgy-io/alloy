@@ -54,15 +54,12 @@ brew install Metallurgy-io/alloy/alloy
 ## Start
 
 ```bash
-alloy start
+alloy
 ```
 
-Choose an existing model directory or explicitly choose download. Wait for
-`READY — Alloy API 1`, keep that terminal open, then use another terminal:
-
-```bash
-alloy chat
-```
+Choose an existing model or explicitly download one on first use. Chat opens
+at the `>` prompt in the same terminal. Ctrl+D exits and stops the daemon
+this session started. An existing daemon stays running.
 
 Run `alloy monitor` in another terminal to view system and model activity.
 

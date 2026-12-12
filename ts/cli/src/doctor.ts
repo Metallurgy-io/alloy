@@ -102,8 +102,8 @@ export async function collectDoctorReport(
     report.next_step = "The compatible daemon is already running. Run alloy chat; local model setup is only needed to start a new daemon.";
   } else if (daemon.status === "incompatible") {
     report.readiness = "blocked";
-    report.next_command = "alloy start";
-    report.next_step = "Stop the incompatible daemon, update alloy and alloyd together, then run alloy start.";
+    report.next_command = "alloy";
+    report.next_step = "Stop the incompatible daemon, update alloy and alloyd together, then run alloy.";
   } else if (daemon.status === "unavailable" && !daemon.can_start) {
     report.readiness = "blocked";
     report.next_command = "alloy doctor";
@@ -114,18 +114,18 @@ export async function collectDoctorReport(
     report.next_step = `Fix the launch prerequisite before provisioning a model: ${launch.error}. Then run alloy doctor again.`;
   } else if (!configured) {
     report.readiness = "setup_required";
-    report.next_command = "alloy start";
-    report.next_step = "Run alloy start for guided setup, model selection, and daemon start.";
+    report.next_command = "alloy";
+    report.next_step = "Run alloy for guided setup, model selection, and daemon start.";
   } else if (!model.ok) {
     report.readiness = "setup_required";
     report.next_command = "alloy setup";
     report.next_step = "Select or prepare a supported model with alloy setup; the configured model failed preflight.";
   } else if (daemon.status === "unavailable") {
     report.readiness = "start_required";
-    report.next_command = "alloy start";
+    report.next_command = "alloy";
     report.next_step = launch.kind === "source"
-      ? "Run alloy start; the source checkout is available and the first start will build alloyd."
-      : "Run alloy start to launch the configured daemon.";
+      ? "Run alloy; the source checkout is available and the first start will build alloyd."
+      : "Run alloy to launch the configured daemon.";
   }
   return report;
 }
@@ -218,7 +218,7 @@ export class MonitorReadiness {
       }
     }
     const socketFlag = this.#socketOverride ? ` --socket '${this.#socketOverride.replaceAll("'", "'\\''")}'` : "";
-    const start = `alloy start${socketFlag}`;
+    const start = `alloy${socketFlag}`;
     let nextStep: string;
     if (this.#configurationError) nextStep = `Next: alloy setup · Configuration: ${this.#configurationError}`;
     else if (unsupportedProfile(this.#settings)) nextStep = `Next: ${supportedProfileCommand} · Unsupported profile ${this.#settings.profile}`;

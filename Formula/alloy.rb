@@ -74,8 +74,8 @@ class Alloy < Formula
 
   def caveats
     <<~EOS
-      Start Alloy with: alloy start
-      Then use alloy chat or alloy monitor in another terminal.
+      Start Alloy with: alloy
+      Chat opens in this terminal. Press Ctrl+D to exit.
       The first start needs a local model or an explicit download choice.
 
       This development preview is built from a pinned source commit.
@@ -84,7 +84,7 @@ class Alloy < Formula
       Settings, sessions, and model/cache data stay outside the Cellar.
 
       After an upgrade, stop the old foreground daemon with Ctrl+C, then
-      run alloy start again. A compatible running daemon is otherwise reused.
+      run alloy again. A compatible running daemon is otherwise reused.
     EOS
   end
 
