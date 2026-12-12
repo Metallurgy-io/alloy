@@ -392,7 +392,7 @@ fn prepare_native_profile(
         prefill_chunk_tokens: NonZeroUsize::new(if coder {
             // Short requests retain their 32-token limit in the backend plan.
             128
-        } else if hybrid || gemma || inkling {
+        } else if hybrid || gemma || inkling || request.profile_id == "qwen3-14b-4bit" {
             32
         } else if request.tools_enabled || llama || smollm || phi || ministral {
             64
