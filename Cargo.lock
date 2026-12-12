@@ -47,6 +47,7 @@ dependencies = [
  "harness-core",
  "inference-infra",
  "inkling",
+ "libc",
  "llama3",
  "mlx-ffi",
  "qwen3",

@@ -438,7 +438,7 @@ function summary(result) {
 
 export async function runSmoke(options) {
   fs.mkdirSync(path.dirname(options.output), { recursive: true });
-  fs.mkdirSync(options.output); // Never overwrite an earlier acceptance run.
+  fs.mkdirSync(options.output, { mode: 0o700 }); // Never overwrite an earlier acceptance run.
   const runtime = fs.mkdtempSync("/tmp/alloy-install-smoke-");
   const cwd = path.join(runtime, "cwd");
   fs.mkdirSync(cwd);
